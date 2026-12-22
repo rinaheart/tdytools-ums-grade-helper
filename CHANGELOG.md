@@ -2,6 +2,11 @@
 
 Tất cả các thay đổi đáng chú ý của dự án được ghi nhận tại đây theo chuẩn [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) và quy ước phiên bản GMT+7 (`vyyyy.MM.dd.HHmm`).
 
+## [2026.12.22.2150]
+### Fixed
+- Điều chỉnh quy tắc xử lý ô điểm từ Excel đúng nghiệp vụ thực tế UMS: chỉ **ô để trống** mới bỏ qua không nhập; ô ghi **`0`** luôn được coi là điểm `0` hợp lệ để gán `0` điểm (bỏ tùy chọn *"Bỏ qua ô 0 từ Excel"* và trạng thái `zero_conflict` *"Giữ X (file = 0)"*).
+- Đồng bộ dữ liệu mô phỏng Preview Studio sát thực tế UMS (bỏ trạng thái giả lập khóa từng mã SV) và sửa lỗi chồng khung iframe khi bấm nút điều hướng trong Preview.
+
 ## [2026.12.22.1908]
 ### Changed
 - Tinh giản 25 điểm UI/text (#1–#25) trên toàn bộ 4 màn hình mà giữ nguyên 100% logic nghiệp vụ và độ rõ nghĩa:

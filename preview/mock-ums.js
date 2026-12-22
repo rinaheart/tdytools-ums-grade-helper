@@ -60,7 +60,7 @@ const INITIAL_CLASSES = [
       },
       "3": {},
     },
-    lockedMsvs: ["24Y1004"],
+    lockedMsvs: [],
   },
   {
     code: "2026-2027.1.SIN204.002",
@@ -133,8 +133,7 @@ export function createMockUmsStore() {
     const colScores = cls.scores[col] || {};
     const rows = DEMO_STUDENTS.map((sv, idx) => {
       const val = colScores[sv.msv] ?? "0.0";
-      const locked = cls.lockedMsvs.includes(sv.msv) ? " readonly" : "";
-      return `<tr><td>${idx + 1}</td><td>${escapeXml(sv.msv)}<input type="hidden" name="sinhvien[]" value="${escapeXml(sv.msv)}" /></td><td>${escapeXml(sv.name)}</td><td><input type="text" class="input-diem" name="diem[]" value="${escapeXml(val)}"${locked} /></td></tr>`;
+      return `<tr><td>${idx + 1}</td><td>${escapeXml(sv.msv)}<input type="hidden" name="sinhvien[]" value="${escapeXml(sv.msv)}" /></td><td>${escapeXml(sv.name)}</td><td><input type="text" class="input-diem" name="diem[]" value="${escapeXml(val)}" /></td></tr>`;
     }).join("");
     return `<!doctype html><html><body><form id="formDiemQTHT"><input type="hidden" name="__RequestVerificationToken" value="preview-demo-token" /><input type="hidden" name="lophocphan" value="${escapeXml(cls.code)}" /><input type="hidden" name="cotdiem" value="${escapeXml(col)}" /><table class="table"><tbody>${rows}</tbody></table></form></body></html>`;
   }
@@ -217,9 +216,7 @@ export function createMockUmsStore() {
         const cls = getClass(lop);
         if (!cls.scores[col]) cls.scores[col] = {};
         svs.forEach((sv, idx) => {
-          if (!cls.lockedMsvs.includes(sv)) {
-            cls.scores[col][sv] = diems[idx] ?? "";
-          }
+          cls.scores[col][sv] = diems[idx] ?? "";
         });
         return new Response(JSON.stringify({ Code: 1, Msg: "Đã lưu điểm thành công (Mock)" }), {
           status: 200,
@@ -270,12 +267,13 @@ export function createDemoXlsxFile(fileName = "DSSV_2026-2027.1.SIN204.001.xlsx"
     ["4", "24Y1004", "Phạm Đức Duy", "9.5", "9.0", "9.0", "9.0"],
     ["5", "24Y1005", "Hoàng Thảo Nguyên", "0", "7.0", "7.5", "7.0"],
     ["6", "24Y1006", "Vũ Gia Huy", "8.5", "8.0", "8.0", "8.0"],
-    ["7", "24Y1007", "Đặng Khánh Linh", "8.5", "8.5", "9.0", "8.5"],
+    ["7", "24Y1007", "Đặng Khánh Linh", "", "8.5", "9.0", "8.5"],
     ["8", "24Y1008", "Bùi Thanh Tùng", "7.5", "7.0", "7.5", "7.5"],
   ]
     .map((cols, rIdx) => {
       const cells = cols
         .map((val, cIdx) => {
+          if (val === "") return "";
           const ref = String.fromCharCode(65 + cIdx) + (rIdx + 1);
           const isNumeric = rIdx > 0 && cIdx >= 3 && /^\d+(\.\d+)?$/.test(val);
           if (isNumeric) return `<c r="${ref}"><v>${val}</v></c>`;

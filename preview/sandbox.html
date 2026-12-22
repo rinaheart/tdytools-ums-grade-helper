@@ -162,7 +162,7 @@
   </script>
   <script type="module">
     import { createMockUmsStore, createDemoXlsxFile } from "./mock-ums.js";
-    import { buildPreviewCssOverrides } from "./preview-logic.mjs";
+    import { buildPreviewCssOverrides, resolvePreviewScreenForUrl } from "./preview-logic.mjs";
 
     const store = createMockUmsStore();
     try {
@@ -297,14 +297,12 @@
       const colScores = cls.scores[currentCol] || {};
       store.students.forEach((sv, idx) => {
         const val = colScores[sv.msv] ?? "0.0";
-        const isLocked = cls.lockedMsvs.includes(sv.msv);
         const inp = el("input", {
           type: "text",
           class: "input-diem",
           name: "diem[]",
           value: val,
         });
-        if (isLocked) inp.readOnly = true;
         tbody.append(
           el("tr", {}, [
             el("td", { text: String(idx + 1) }),
@@ -312,7 +310,7 @@
               sv.msv,
               el("input", { type: "hidden", name: "sinhvien[]", value: sv.msv }),
             ]),
-            el("td", { text: sv.name + (isLocked ? " (Ô khóa)" : "") }),
+            el("td", { text: sv.name }),
             el("td", { class: "num" }, [inp]),
           ])
         );
@@ -393,8 +391,7 @@
         text: "Sang trang Nhập điểm QTHT",
         onclick: (e) => {
           e.preventDefault();
-          renderScreen("markInput");
-          runCore();
+          navigateToScreen("markInput");
         },
       });
       const cfgBtn = el("button", {
@@ -442,6 +439,33 @@
       else if (currentScreen === "other") renderOther();
       else renderMarkInput();
     }
+
+    function notifyParentScreen(screen) {
+      if (window.parent && window.parent !== window) {
+        window.parent.postMessage({ type: "screenChanged", screen }, window.location.origin);
+      }
+    }
+
+    function navigateToScreen(screen) {
+      renderScreen(screen);
+      notifyParentScreen(currentScreen);
+      runCore();
+    }
+
+    window.__TDY_PREVIEW_NAVIGATE__ = (targetUrl) => {
+      const nextScreen = resolvePreviewScreenForUrl(String(targetUrl || ""));
+      if (nextScreen) {
+        navigateToScreen(nextScreen);
+      } else {
+        showToast("Điều hướng mô phỏng bị chặn: " + String(targetUrl || ""));
+      }
+    };
+
+    window.__TDY_PREVIEW_RELOAD__ = () => {
+      renderScreen(currentScreen);
+      runCore();
+      showToast("Đã tải lại màn hình mô phỏng hiện tại.");
+    };
 
     function runCore() {
       removeOverlay();
@@ -508,15 +532,15 @@
           "7\t24Y1007\tĐặng Khánh Linh\t8.5\t8.5\t9.0",
           "8\t24Y1008\tBùi Thanh Tùng\t7.5\t7.0\t7.5",
         ].join("\n"),
-        zero_conflict: [
+        empty_vs_zero: [
           "Mã sinh viên\tĐiểm KT1\tĐiểm KT2",
-          "24Y1001\t0\t8.5",
+          "24Y1001\t\t8.5",
           "24Y1002\t0\t7.5",
-          "24Y1003\t7.5\t8.0",
+          "24Y1003\t7.5\t",
           "24Y1004\t9.0\t9.5",
-          "24Y1005\t0\t6.5",
+          "24Y1005\t0\t0",
           "24Y1006\t8.0\t8.0",
-          "24Y1007\t8.5\t7.5",
+          "24Y1007\t\t7.5",
           "24Y1008\t7.0\t8.0",
         ].join("\n"),
         wrong_class: [
@@ -542,18 +566,6 @@
 
       ta.value = samples[scenarioId] || samples.multi_col;
       nextBtn.click();
-
-      if (scenarioId === "zero_conflict") {
-        setTimeout(() => {
-          const ov2 = document.getElementById("tdy-nhapdiem-overlay");
-          const chks = ov2 ? [...ov2.querySelectorAll('input[type="checkbox"]')] : [];
-          const skipZero = chks.find((c) => (c.parentElement?.textContent || "").includes("Bỏ qua ô 0"));
-          if (skipZero && !skipZero.checked) {
-            skipZero.checked = true;
-            skipZero.dispatchEvent(new Event("change", { bubbles: true }));
-          }
-        }, 350);
-      }
     }
 
     window.addEventListener("message", (ev) => {

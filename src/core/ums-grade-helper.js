@@ -141,7 +141,6 @@
     O + " .tdy-b-info{color:#004275;background:#eaf3fb;border-color:#bcd7ee}" +
     O + " .tdy-c-new{color:#1e6b34;background:#eef9f0;font-weight:700}" +
     O + " .tdy-c-ow{color:#8a5300;background:#fcf8e3;font-weight:700}" +
-    O + " .tdy-c-zc{color:#b84400;background:#fff3e0;font-weight:700}" +
     O + " .tdy-c-err{color:#a94442;background:#f2dede;font-weight:700}" +
     O + " .tdy-c-neu{color:#555}" +
     O + " .tdy-log{display:none;margin-top:10px;padding:9px 10px;background:#062f3c;color:#e6eef2;border:1px solid #04212b;border-radius:4px;font:12px/1.5 Consolas,Menlo,monospace;max-height:200px;overflow-y:auto;white-space:pre-wrap}" +
@@ -1813,14 +1812,7 @@
         onlyEmptyChk.type = "checkbox";
         onlyEmptyChk.onchange = () => rebuildPreview();
         onlyEmptyLbl.append(onlyEmptyChk, document.createTextNode("Ch\u1ec9 \u0111i\u1ec1n \u00f4 tr\u1ed1ng"));
-        const skipZeroLbl = mkCls("label", "tdy-chk-lbl");
-        skipZeroLbl.title = "UMS m\u1eb7c \u0111\u1ecbnh hi\u1ec3n th\u1ecb 0 cho \u00f4 ch\u01b0a nh\u1eadp";
-        const skipZeroChk = document.createElement("input");
-        skipZeroChk.type = "checkbox";
-        skipZeroChk.checked = Boolean(st.fromXlsx);
-        skipZeroChk.onchange = () => rebuildPreview();
-        skipZeroLbl.append(skipZeroChk, document.createTextNode("B\u1ecf qua \u00f4 0 t\u1eeb Excel"));
-        optRow.append(onlyEmptyLbl, skipZeroLbl);
+        optRow.append(onlyEmptyLbl);
         mapBar.append(optRow);
 
         let noMsvChk = null;
@@ -1876,8 +1868,7 @@
             cntSame = 0,
             cntLocked = 0,
             cntUnmatched = 0,
-            cntMultiDec = 0,
-            cntZeroConflict = 0;
+            cntMultiDec = 0;
 
           const colAssignments = new Map();
           activeCols.forEach((ac) => colAssignments.set(ac.colCode, new Map()));
@@ -1919,17 +1910,9 @@
               }
               const cached = colCache.get(ac.colCode)?.get(targetRow.msv) || { val: "", locked: false };
               const oldVal = cached.val;
-              const skipZero = skipZeroChk.checked && !ns.empty && Number(ns.val) === 0;
               let status = "new";
               if (ns.empty) {
                 status = "skip";
-              } else if (skipZero) {
-                if (!isExistingScoreEmpty(oldVal)) {
-                  status = "zero_conflict";
-                  cntZeroConflict++;
-                } else {
-                  status = "skip";
-                }
               } else if (cached.locked) {
                 status = "locked";
                 cntLocked++;
@@ -1960,7 +1943,6 @@
           if (cntSame) addStat("Kh\u00f4ng \u0111\u1ed5i: " + cntSame, "tdy-b-neu");
           if (cntLocked) addStat("\u00d4 kh\u00f3a: " + cntLocked, "tdy-b-neu");
           if (cntUnmatched) addStat("Kh\u00f4ng kh\u1edbp: " + cntUnmatched, "tdy-b-err");
-          if (cntZeroConflict) addStat("File = 0 (gi\u1eef c\u0169): " + cntZeroConflict, "tdy-b-zc");
           if (cntMultiDec) addStat(cntMultiDec + " \u00f4 \u22652 th\u1eadp ph\u00e2n", "tdy-b-zc");
           if (!statsBar.childNodes.length) addStat("Kh\u00f4ng c\u00f3 thay \u0111\u1ed5i", "tdy-b-neu");
 
@@ -2011,8 +1993,7 @@
               let tip = "\u0110i\u1ec1n m\u1edbi";
               if (c.status === "err") { cls = "tdy-c-err"; txt = "L\u1ed7i: " + c.val; tip = "\u0110i\u1ec3m kh\u00f4ng h\u1ee3p l\u1ec7"; }
               else if (c.status === "unmatched") { cls = "tdy-c-neu"; txt = "\u2014"; tip = "Kh\u00f4ng kh\u1edbp MSSV"; }
-              else if (c.status === "skip") { cls = "tdy-c-neu"; txt = "\u2014"; tip = "B\u1ecf qua \u00f4 tr\u1ed1ng"; }
-              else if (c.status === "zero_conflict") { cls = "tdy-c-zc"; txt = "Gi\u1eef " + c.oldVal + " (file = 0)"; tip = "File ghi 0 nh\u01b0ng UMS \u0111\u00e3 c\u00f3 \u0111i\u1ec3m"; }
+              else if (c.status === "skip") { cls = "tdy-c-neu"; txt = "\u2014"; tip = c.oldVal ? "\u00d4 tr\u1ed1ng trong file, gi\u1eef nguy\u00ean (" + c.oldVal + ")" : "\u00d4 tr\u1ed1ng trong file, b\u1ecf qua"; }
               else if (c.status === "locked") { cls = "tdy-c-neu"; txt = c.oldVal ? "Kh\u00f3a \u00b7 " + c.oldVal : "Kh\u00f3a"; tip = "\u00d4 \u0111ang kh\u00f3a tr\u00ean UMS"; }
               else if (c.status === "skip_filled") { cls = "tdy-c-neu"; txt = "Gi\u1eef " + c.oldVal; tip = "B\u1ecf qua do \u0111\u00e3 c\u00f3 \u0111i\u1ec3m"; }
               else if (c.status === "same") { cls = "tdy-c-neu"; txt = c.val; tip = "Kh\u00f4ng \u0111\u1ed5i"; }
@@ -2031,7 +2012,7 @@
           const isSingleCurCol = changedCols.length === 1 && changedCols[0].colCode === curCol;
           footNote.textContent =
             changedCols.length === 0
-              ? "Kh\u00f4ng c\u00f3 \u00f4 \u0111i\u1ec3m thay \u0111\u1ed5i." + (cntZeroConflict ? " B\u1ecf tick 'B\u1ecf qua \u00f4 0' n\u1ebfu mu\u1ed1n ghi \u0111\u00e8 0." : "")
+              ? "Kh\u00f4ng c\u00f3 \u00f4 \u0111i\u1ec3m thay \u0111\u1ed5i."
               : isSingleCurCol
               ? "S\u1ebd \u0111i\u1ec1n v\u00e0 l\u01b0u c\u1ed9t " + colLabel(curCol) + "."
               : "S\u1ebd l\u01b0u " + changedCols.length + " c\u1ed9t: " + changedCols.map((a) => colLabel(a.colCode)).join(", ") + ".";

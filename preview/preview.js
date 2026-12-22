@@ -88,15 +88,27 @@ function syncTokenUI() {
   postToSandbox({ type: "applyTokens", tokens });
 }
 
-function selectScreen(screen) {
+function updateScreenChrome(screen) {
   currentScreen = SCREEN_META[screen] ? screen : "markInput";
   navButtons.forEach((b) => {
     if (b.dataset.screen === currentScreen) b.setAttribute("aria-current", "page");
     else b.removeAttribute("aria-current");
   });
   addressBar.textContent = SCREEN_META[currentScreen].url;
+}
+
+function selectScreen(screen) {
+  updateScreenChrome(screen);
   postToSandbox({ type: "setScreen", screen: currentScreen, autoRun: true });
 }
+
+window.addEventListener("message", (ev) => {
+  if (ev.origin !== window.location.origin || ev.source !== iframe.contentWindow) return;
+  const msg = ev.data || {};
+  if (msg.type === "screenChanged" && SCREEN_META[msg.screen]) {
+    updateScreenChrome(msg.screen);
+  }
+});
 
 navButtons.forEach((btn) => {
   btn.addEventListener("click", () => selectScreen(btn.dataset.screen));

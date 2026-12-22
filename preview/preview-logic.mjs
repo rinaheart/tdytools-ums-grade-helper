@@ -59,6 +59,21 @@ export function formatTokenDiffSnippet(rawTokens = {}) {
   return lines.join("\n");
 }
 
+export function resolvePreviewScreenForUrl(urlOrPath) {
+  if (typeof urlOrPath !== "string" || !urlOrPath.trim()) return null;
+  let pathname = urlOrPath.trim();
+  try {
+    pathname = new URL(pathname, "https://cd.huemed-univ.edu.vn").pathname;
+  } catch (_) {
+    return null;
+  }
+  if (/\/Teaching\/CourseList\/?/i.test(pathname)) return "courseList";
+  if (/\/Teaching\/MiddleCourseMarkInput\b/i.test(pathname)) return "markInput";
+  if (/\/Teaching\/MiddleCourseMark\/?/i.test(pathname)) return "markView";
+  if (/^\/giangvien\b/i.test(pathname)) return "other";
+  return null;
+}
+
 export function instrumentCoreForPreview(rawSource, pkgVer) {
   if (typeof rawSource !== "string" || !rawSource.includes("__TDY_VERSION_NAME__")) {
     throw new Error("Invalid core source template");
@@ -78,5 +93,13 @@ export function instrumentCoreForPreview(rawSource, pkgVer) {
     .replaceAll(
       "await fetch(",
       "await (window.__TDY_PREVIEW_FETCH__ || window.fetch)("
+    )
+    .replace(
+      /\blocation\.href\s*=\s*([^;]+);/g,
+      "(window.__TDY_PREVIEW_NAVIGATE__ ? window.__TDY_PREVIEW_NAVIGATE__($1) : (location.href = $1));"
+    )
+    .replace(
+      /\blocation\.reload\(\)/g,
+      "(window.__TDY_PREVIEW_RELOAD__ ? window.__TDY_PREVIEW_RELOAD__() : location.reload())"
     );
 }

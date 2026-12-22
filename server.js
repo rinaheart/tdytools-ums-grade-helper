@@ -66,8 +66,18 @@ app.get("/", (_req, res) => {
 // Preserve direct access to docs assets if visited at root paths
 app.use(express.static(docsDir));
 
+app.get(/^\/giangvien(\/|$)/i, async (req, res) => {
+  try {
+    const { resolvePreviewScreenForUrl } = await getPreviewLogic();
+    const screen = resolvePreviewScreenForUrl(req.path) || "other";
+    res.redirect("/preview/sandbox.html?screen=" + encodeURIComponent(screen));
+  } catch (_) {
+    res.redirect("/preview/sandbox.html?screen=other");
+  }
+});
+
 app.use((_req, res) => {
-  res.status(404).sendFile(path.join(previewDir, "index.html"));
+  res.status(404).type("text/plain").send("Not found");
 });
 
 app.listen(PORT, HOST, () => {

@@ -7,6 +7,7 @@ import {
   sanitizeUiTokens,
   buildPreviewCssOverrides,
   formatTokenDiffSnippet,
+  resolvePreviewScreenForUrl,
   instrumentCoreForPreview,
 } from "./preview-logic.mjs";
 
@@ -52,6 +53,21 @@ test("formatTokenDiffSnippet includes all edited token values", () => {
   assert.ok(txt.includes("2px"));
 });
 
+test("resolvePreviewScreenForUrl maps UMS routes to sandbox screens safely", () => {
+  assert.equal(resolvePreviewScreenForUrl("/giangvien/Teaching/CourseList"), "courseList");
+  assert.equal(
+    resolvePreviewScreenForUrl("https://cd.huemed-univ.edu.vn/giangvien/Teaching/MiddleCourseMarkInput/2026-2027.1.SIN204.001/"),
+    "markInput"
+  );
+  assert.equal(
+    resolvePreviewScreenForUrl("/giangvien/Teaching/MiddleCourseMark/2026-2027.1.SIN204.001/"),
+    "markView"
+  );
+  assert.equal(resolvePreviewScreenForUrl("/giangvien/TimeTable"), "other");
+  assert.equal(resolvePreviewScreenForUrl("https://example.com/unknown"), null);
+  assert.equal(resolvePreviewScreenForUrl(""), null);
+});
+
 test("instrumentCoreForPreview transforms real core source cleanly without leaving placeholders", () => {
   const raw = fs.readFileSync(path.join(process.cwd(), "src/core/ums-grade-helper.js"), "utf8");
   const ver = JSON.parse(fs.readFileSync(path.join(process.cwd(), "version.json"), "utf8"));
@@ -61,7 +77,10 @@ test("instrumentCoreForPreview transforms real core source cleanly without leavi
   assert.ok(out.includes("window.__TDY_PREVIEW_ORIGIN__"));
   assert.ok(out.includes("window.__TDY_PREVIEW_PATH__"));
   assert.ok(out.includes("window.__TDY_PREVIEW_FETCH__"));
+  assert.ok(out.includes("window.__TDY_PREVIEW_NAVIGATE__"));
+  assert.ok(out.includes("window.__TDY_PREVIEW_RELOAD__"));
   // Verify original file on disk was NOT mutated
   assert.ok(raw.includes('const ALLOWED_ORIGIN = "https://cd.huemed-univ.edu.vn";'));
   assert.ok(!raw.includes("__TDY_PREVIEW_FETCH__"));
+  assert.ok(!raw.includes("__TDY_PREVIEW_NAVIGATE__"));
 });
