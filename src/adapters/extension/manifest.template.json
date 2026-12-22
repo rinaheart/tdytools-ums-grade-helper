@@ -1,0 +1,30 @@
+{
+  "manifest_version": 3,
+  "name": "TdyTools - UMS Grade Helper (Trợ lý Nhập điểm Tín chỉ)",
+  "short_name": "TdyTools",
+  "version": "__TDY_VERSION__",
+  "version_name": "__TDY_VERSION_NAME__",
+  "description": "Công cụ hỗ trợ không chính thức giúp giảng viên nhập điểm QTHT từ Excel (.xlsx) và cấu hình hệ số trên cổng UMS.",
+  "permissions": [
+    "activeTab",
+    "scripting"
+  ],
+  "action": {
+    "default_title": "Mở TdyTools - UMS Grade Helper",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "background": {
+    "service_worker": "background.js"
+  }
+}

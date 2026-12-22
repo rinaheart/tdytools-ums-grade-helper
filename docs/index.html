@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TdyTools - UMS Grade Helper (Trợ lý Nhập điểm Tín chỉ)</title>
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <style>
+    :root { --brand: #0b5d56; --bg: #f8fafc; --card: #ffffff; --text: #0f172a; --muted: #475569; --border: #e2e8f0; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font: 15px/1.65 system-ui, -apple-system, Segoe UI, Roboto, sans-serif; color: var(--text); background: var(--bg); }
+    .wrap { max-width: 820px; margin: 36px auto; padding: 0 20px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 32px; box-shadow: 0 4px 20px rgba(15, 23, 42, .05); }
+    .hero { display: flex; align-items: center; gap: 18px; margin-bottom: 20px; }
+    .hero img { width: 64px; height: 64px; }
+    h1 { margin: 0; font-size: 24px; color: var(--brand); }
+    .sub { margin: 4px 0 0; color: var(--muted); font-size: 14px; }
+    h2 { margin: 24px 0 10px; font-size: 17px; color: var(--brand); }
+    ul { margin: 8px 0 12px 20px; padding: 0; }
+    li { margin-bottom: 6px; }
+    .btns { display: flex; flex-wrap: wrap; gap: 10px; margin: 20px 0; }
+    .btn { display: inline-block; padding: 10px 16px; border-radius: 10px; text-decoration: none; font-weight: 600; font-size: 14px; }
+    .btn-primary { background: var(--brand); color: #fff; }
+    .btn-outline { border: 1px solid var(--brand); color: var(--brand); background: #fff; }
+    .note { background: #f1f5f9; border-left: 4px solid var(--brand); padding: 12px 14px; border-radius: 8px; font-size: 13.5px; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <div class="hero">
+        <img src="./icon.svg" alt="TdyTools Logo" />
+        <div>
+          <h1>TdyTools - UMS Grade Helper</h1>
+          <p class="sub">Trợ lý Nhập điểm Tín chỉ (Công cụ hỗ trợ không chính thức cho cổng UMS)</p>
+        </div>
+      </div>
+
+      <p>Hỗ trợ giảng viên kéo thả trực tiếp tệp <code>.xlsx</code> xuất từ UMS để nhập điểm quá trình học tập (đơn cột hoặc đa cột KT1–KT5) và cấu hình/đồng bộ hệ số QTHT an toàn, nhanh chóng, xử lý 100% cục bộ trên trình duyệt.</p>
+
+      <div class="btns">
+        <a class="btn btn-primary" href="./privacy-policy.html">Xem Chính sách Quyền riêng tư</a>
+        <a class="btn btn-outline" href="./latest.json">Xem thông tin phiên bản (latest.json)</a>
+      </div>
+
+      <h2>Tính năng bảo vệ an toàn dữ liệu</h2>
+      <ul>
+        <li><strong>Chặn cứng nhập nhầm lớp:</strong> Tự động từ chối lưu nếu tỷ lệ khớp MSSV với lớp hiện tại dưới 80%, hiển thị đối chiếu <code>MSSV (File)</code> cạnh <code>MSSV (UMS)</code>.</li>
+        <li><strong>Bảo vệ điểm đã nhập:</strong> Tùy chọn <em>"Chỉ điền ô trống"</em> nhận diện chính xác ô <code>0.0</code> chưa có điểm và giữ nguyên các điểm đã nhập.</li>
+        <li><strong>Làm sạch sai số Excel:</strong> Tự động chuẩn hóa sai số dấu phẩy động IEEE-754 (ví dụ <code>8.1999999999999993</code> → <code>8.2</code>) và thông báo rõ các cột KT bị tắt trên UMS.</li>
+        <li><strong>Cấu hình hệ số hàng loạt:</strong> Quét trạng thái tuần tự theo học kỳ, đồng bộ theo mã môn học, mặc định bảo vệ lớp đã có điểm.</li>
+      </ul>
+
+      <div class="note">
+        Tiện ích chỉ kích hoạt khi người dùng chủ động bấm biểu tượng trên thanh công cụ tại <code>https://cd.huemed-univ.edu.vn</code> và không thu thập bất kỳ dữ liệu nào.
+      </div>
+    </div>
+  </div>
+</body>
+</html>

@@ -1,0 +1,48 @@
+name: Build & Release Extension + Bookmarklet
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install build dependencies
+        run: npm install
+
+      - name: Build Extension ZIP & Bookmarklet
+        run: npm run build
+
+      - name: Run automated verification & privacy audit
+        run: npm run verify
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: tdytools-ums-grade-helper-dist
+          path: |
+            dist/*.zip
+            dist/*_Bookmarklet.js
+
+      - name: Create GitHub Release (on tag push)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/*.zip
+            dist/*_Bookmarklet.js
+          generate_release_notes: true
