@@ -12,7 +12,7 @@ function isAllowedTabUrl(rawUrl) {
 
 async function showWrongSiteBadge(tabId) {
   try {
-    await chrome.action.setBadgeBackgroundColor({ tabId, color: "#b91c1c" });
+    await chrome.action.setBadgeBackgroundColor({ tabId, color: "#062f3c" });
     await chrome.action.setBadgeText({ tabId, text: "!" });
     await chrome.action.setTitle({
       tabId,

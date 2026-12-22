@@ -52,8 +52,8 @@ npm run release   # Chạy build.mjs -> sinh dist/*.zip & dist/*_Bookmarklet.js 
 4. Commit & đẩy tag phiên bản mới:
    ```bash
    git add .
-   git commit -m "release: v2026.12.22 - 14:45"
-   git tag v2026.12.22-1445
+   git commit -m "release: v2026.12.22.1908"
+   git tag v2026.12.22.1908
    git push origin main --tags
    ```
 5. GitHub Actions sẽ tự động tạo Release kèm sẵn file `.zip` để tải lên Chrome Web Store Developer Dashboard và file Bookmarklet dự phòng.

@@ -1,10 +1,10 @@
 export const DEFAULT_UI_TOKENS = Object.freeze({
-  primaryColor: "#1b365d",
-  modalRadius: 4,
-  buttonRadius: 2,
-  modalMaxWidth: 900,
+  primaryColor: "#365f91",
+  modalRadius: 6,
+  buttonRadius: 4,
+  modalMaxWidth: 920,
   fontSize: 13,
-  backdropOpacity: 0.48,
+  backdropOpacity: 0.45,
 });
 
 const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
@@ -32,25 +32,29 @@ export function sanitizeUiTokens(input = {}) {
 
 export function buildPreviewCssOverrides(rawTokens = {}) {
   const t = sanitizeUiTokens(rawTokens);
-  return [
-    `#tdy-nhapdiem-overlay { background: rgba(20, 25, 35, ${t.backdropOpacity}) !important; }`,
-    `#tdy-nhapdiem-overlay > div { border-radius: ${t.modalRadius}px !important; max-width: min(${t.modalMaxWidth}px, 96vw) !important; font-size: ${t.fontSize}px !important; }`,
-    `#tdy-nhapdiem-overlay [style*="color: rgb(27, 54, 93)"], #tdy-nhapdiem-overlay [style*="color:#1b365d"], #tdy-nhapdiem-overlay [style*="color: rgb(17, 51, 119)"], #tdy-nhapdiem-overlay [style*="color:#113377"] { color: ${t.primaryColor} !important; }`,
-    `#tdy-nhapdiem-overlay button[style*="background: rgb(27, 54, 93)"], #tdy-nhapdiem-overlay button[style*="background:#1b365d"], #tdy-nhapdiem-overlay div[style*="background: rgb(27, 54, 93)"], #tdy-nhapdiem-overlay button[style*="background: rgb(17, 51, 119)"], #tdy-nhapdiem-overlay div[style*="background: rgb(17, 51, 119)"] { background: ${t.primaryColor} !important; }`,
-    `#tdy-nhapdiem-overlay button, #tdy-nhapdiem-overlay input[type="text"], #tdy-nhapdiem-overlay textarea, #tdy-nhapdiem-overlay select { border-radius: ${t.buttonRadius}px !important; }`,
-  ].join("\n");
+  const rules = [
+    `#tdy-nhapdiem-overlay { background: rgba(0, 0, 0, ${t.backdropOpacity}) !important; font-size: ${t.fontSize}px !important; }`,
+    `#tdy-nhapdiem-overlay .tdy-box { border-radius: ${t.modalRadius}px !important; max-width: min(${t.modalMaxWidth}px, 96vw) !important; }`,
+    `#tdy-nhapdiem-overlay .tdy-head { background: ${t.primaryColor} !important; border-bottom-color: ${t.primaryColor} !important; }`,
+    `#tdy-nhapdiem-overlay .tdy-sec-title { color: ${t.primaryColor} !important; }`,
+    `#tdy-nhapdiem-overlay .tdy-btn, #tdy-nhapdiem-overlay .tdy-inp, #tdy-nhapdiem-overlay .tdy-ta, #tdy-nhapdiem-overlay .tdy-sel, #tdy-nhapdiem-overlay .tdy-panel, #tdy-nhapdiem-overlay .tdy-dz { border-radius: ${t.buttonRadius}px !important; }`,
+  ];
+  if (t.primaryColor.toLowerCase() !== DEFAULT_UI_TOKENS.primaryColor.toLowerCase()) {
+    rules.splice(3, 0, `#tdy-nhapdiem-overlay .tdy-btn-primary { background: ${t.primaryColor} !important; border-color: ${t.primaryColor} !important; }`);
+  }
+  return rules.join("\n");
 }
 
 export function formatTokenDiffSnippet(rawTokens = {}) {
   const t = sanitizeUiTokens(rawTokens);
   const lines = [
-    "/* TdyTools UI/UX Token Values (Academic Minimalist) */",
-    `Primary color (#1b365d -> ${t.primaryColor})`,
+    "/* TdyTools UI/UX Token Values (UMS Bootstrap 3 + Hitec Flat) */",
+    `Header/Primary color (#365f91 -> ${t.primaryColor})`,
     `Modal border-radius: ${t.modalRadius}px`,
-    `Control border-radius: ${t.buttonRadius}px`,
+    `Control/Panel border-radius: ${t.buttonRadius}px`,
     `Modal max-width: ${t.modalMaxWidth}px`,
     `Base font-size: ${t.fontSize}px`,
-    `Overlay backdrop: rgba(20,25,35,${t.backdropOpacity})`,
+    `Overlay backdrop: rgba(0,0,0,${t.backdropOpacity})`,
   ];
   return lines.join("\n");
 }

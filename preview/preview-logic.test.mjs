@@ -27,21 +27,23 @@ test("sanitizeUiTokens clamps out-of-range values and rejects invalid hex colors
   assert.equal(safe.backdropOpacity, 0.85);
 });
 
-test("buildPreviewCssOverrides applies academic low-radius tokens and serialized rgb selectors", () => {
+test("buildPreviewCssOverrides applies UMS flat theme tokens and scoped class selectors", () => {
   const css = buildPreviewCssOverrides({
-    primaryColor: "#0F524C",
-    modalRadius: 4,
-    buttonRadius: 2,
-    modalMaxWidth: 900,
+    primaryColor: "#062F3C",
+    modalRadius: 6,
+    buttonRadius: 4,
+    modalMaxWidth: 920,
     fontSize: 13,
-    backdropOpacity: 0.48,
+    backdropOpacity: 0.45,
   });
-  assert.ok(css.includes("#0f524c"));
-  assert.ok(css.includes("rgb(27, 54, 93)"));
+  assert.ok(css.includes("#062f3c"));
+  assert.ok(css.includes(".tdy-box"));
+  assert.ok(css.includes(".tdy-head"));
+  assert.ok(css.includes(".tdy-btn-primary"));
+  assert.ok(css.includes("border-radius: 6px"));
   assert.ok(css.includes("border-radius: 4px"));
-  assert.ok(css.includes("border-radius: 2px"));
-  assert.ok(css.includes("900px"));
-  assert.ok(css.includes("rgba(20, 25, 35, 0.48)"));
+  assert.ok(css.includes("920px"));
+  assert.ok(css.includes("rgba(0, 0, 0, 0.45)"));
 });
 
 test("formatTokenDiffSnippet includes all edited token values", () => {
