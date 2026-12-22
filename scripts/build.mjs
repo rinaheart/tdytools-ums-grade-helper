@@ -104,16 +104,16 @@ function findTerser() {
 
 // 1. Build Chrome Extension (MV3)
 const extContentJs = coreTemplate
-  .replace("__TDY_VERSION_NAME__", pkgVer.version_name)
-  .replace("__TDY_TITLE_PREFIX__", "TdyTools - UMS Grade Helper");
+  .replaceAll("__TDY_VERSION_NAME__", pkgVer.version_name)
+  .replaceAll("__TDY_TITLE_PREFIX__", "TdyTools - UMS Grade Helper");
 
 fs.writeFileSync(path.join(extDir, "content.js"), extContentJs, "utf8");
 fs.copyFileSync(path.join(ROOT, "src/adapters/extension/background.js"), path.join(extDir, "background.js"));
 
 const manifestRaw = fs
   .readFileSync(path.join(ROOT, "src/adapters/extension/manifest.template.json"), "utf8")
-  .replace("__TDY_VERSION__", pkgVer.version)
-  .replace("__TDY_VERSION_NAME__", pkgVer.version_name);
+  .replaceAll("__TDY_VERSION__", pkgVer.version)
+  .replaceAll("__TDY_VERSION_NAME__", pkgVer.version_name);
 fs.writeFileSync(path.join(extDir, "manifest.json"), manifestRaw, "utf8");
 
 for (const icon of ["icon16.png", "icon32.png", "icon48.png", "icon128.png"]) {
@@ -127,8 +127,8 @@ console.log(`[BUILD] Chrome Extension ZIP: dist/${zipName} (${fs.statSync(zipPat
 
 // 2. Build Bookmarklet (single-line ASCII-only)
 const bmSrc = coreTemplate
-  .replace("__TDY_VERSION_NAME__", pkgVer.version_name)
-  .replace("__TDY_TITLE_PREFIX__", "\u2705 TdyTools - UMS Grade Helper");
+  .replaceAll("__TDY_VERSION_NAME__", pkgVer.version_name)
+  .replaceAll("__TDY_TITLE_PREFIX__", "\u2705 TdyTools - UMS Grade Helper");
 const bmTmpPath = path.join(distDir, "_bookmarklet_src.tmp.js");
 fs.writeFileSync(bmTmpPath, bmSrc, "utf8");
 

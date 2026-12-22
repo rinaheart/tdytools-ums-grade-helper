@@ -1,24 +1,75 @@
 const express = require("express");
-const path = require("path");
+const fs = require("node:fs");
+const path = require("node:path");
 
 const app = express();
+app.disable("x-powered-by");
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = "0.0.0.0";
 
+const previewDir = path.join(__dirname, "preview");
 const docsDir = path.join(__dirname, "docs");
 const distDir = path.join(__dirname, "dist");
+const corePath = path.join(__dirname, "src", "core", "ums-grade-helper.js");
+const versionPath = path.join(__dirname, "version.json");
 
-app.use(express.static(docsDir));
-app.use("/dist", express.static(distDir));
+let logicModPromise = null;
+function getPreviewLogic() {
+  if (!logicModPromise) {
+    logicModPromise = import("./preview/preview-logic.mjs");
+  }
+  return logicModPromise;
+}
+
+app.use((_req, res, next) => {
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("Referrer-Policy", "no-referrer");
+  next();
+});
 
 app.get("/health", (_req, res) => {
   res.json({ ok: true });
 });
 
+// Serve live-instrumented core script strictly in memory for the local UI/UX preview.
+// Never mutates src/core/ums-grade-helper.js and never ships in dist/ releases.
+app.get("/preview/api/core.js", async (_req, res) => {
+  try {
+    const { instrumentCoreForPreview } = await getPreviewLogic();
+    const rawCore = fs.readFileSync(corePath, "utf8");
+    const pkgVer = JSON.parse(fs.readFileSync(versionPath, "utf8"));
+    const code = instrumentCoreForPreview(rawCore, pkgVer);
+    res.setHeader("Content-Type", "application/javascript; charset=utf-8");
+    res.setHeader("Cache-Control", "no-store");
+    res.send(code);
+  } catch (err) {
+    res.status(500).type("text/plain").send("Failed to load core preview script: " + err.message);
+  }
+});
+
+const staticOptions = {
+  setHeaders(res, filePath) {
+    if (filePath.endsWith(".mjs")) {
+      res.setHeader("Content-Type", "application/javascript; charset=utf-8");
+    }
+  },
+};
+
+app.use("/preview", express.static(previewDir, staticOptions));
+app.use("/docs", express.static(docsDir));
+app.use("/dist", express.static(distDir));
+
+app.get("/", (_req, res) => {
+  res.sendFile(path.join(previewDir, "index.html"));
+});
+
+// Preserve direct access to docs assets if visited at root paths
+app.use(express.static(docsDir));
+
 app.use((_req, res) => {
-  res.status(404).sendFile(path.join(docsDir, "index.html"));
+  res.status(404).sendFile(path.join(previewDir, "index.html"));
 });
 
 app.listen(PORT, HOST, () => {
-  console.log(`TdyTools - UMS Grade Helper docs server listening on http://${HOST}:${PORT}`);
+  console.log(`TdyTools UI/UX Preview Studio listening on http://${HOST}:${PORT}`);
 });

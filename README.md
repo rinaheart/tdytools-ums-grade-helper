@@ -27,9 +27,17 @@ tdytools-ums-grade-helper/
 │   ├── build.mjs                        # Build đồng thời Extension (.zip) + Bookmarklet (.js)
 │   └── verify.mjs                       # Kiểm thử tĩnh, hồi quy & rà soát rò rỉ dữ liệu
 ├── docs/                                # GitHub Pages (privacy-policy.html, index.html, latest.json)
+├── preview/                             # UI/UX Preview Studio cục bộ (dev-only, không đóng gói release)
 ├── store-assets/                        # Bộ văn bản nộp duyệt Chrome Web Store
 └── .github/workflows/release.yml        # Tự động build & tạo GitHub Release khi push tag v*
 ```
+
+## Xem trước & chỉnh sửa UI/UX cục bộ (Dev Preview)
+```bash
+npm install
+npm run preview   # Mở TdyTools Studio tại http://localhost:3000 để xem trước trực quan cả 4 màn hình UMS
+```
+> Thư mục `preview/` và `server.js` chỉ phục vụ phát triển & kiểm thử giao diện, **không bao giờ** được đóng gói vào file `.zip` Extension hay Bookmarklet khi chạy `npm run release` (được xác minh tự động trong `scripts/verify.mjs`).
 
 ## Lệnh build & kiểm thử
 ```bash

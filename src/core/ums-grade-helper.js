@@ -1,5 +1,9 @@
 (async () => {
   const HS_ALLOWED = [1, 2];
+  const ALLOWED_ORIGIN = "https://cd.huemed-univ.edu.vn";
+  const MAX_XLSX_BYTES = 15 * 1024 * 1024;
+  const MAX_XML_BYTES = 20 * 1024 * 1024;
+  const MAX_XLSX_COLS = 500;
   const VER = "v__TDY_VERSION_NAME__";
   const TITLE = "__TDY_TITLE_PREFIX__ | " + VER;
   const OVERLAY_ID = "tdy-nhapdiem-overlay";
@@ -7,12 +11,13 @@
   const path = location.pathname;
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-  const escHtml = (s) =>
-    String(s ?? "")
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;");
+  const parseJsonSafe = (res, txt) => {
+    try {
+      return JSON.parse(txt);
+    } catch (_) {
+      throw new Error("Ph\u1ea3n h\u1ed3i m\u00e1y ch\u1ee7 kh\u00f4ng h\u1ee3p l\u1ec7 (HTTP " + (res ? res.status : "?") + ")");
+    }
+  };
 
   const normText = (s) =>
     String(s || "")
@@ -44,11 +49,16 @@
   const SEM_LABEL = getSemesterLabel();
 
   const lsLoad = () => {
+    const out = Object.create(null);
     try {
-      return JSON.parse(localStorage.getItem(LS_KEY) || "{}") || {};
-    } catch (_) {
-      return {};
-    }
+      const parsed = JSON.parse(localStorage.getItem(LS_KEY) || "{}");
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        for (const k of Object.keys(parsed)) {
+          if (typeof parsed[k] === "string") out[k] = parsed[k];
+        }
+      }
+    } catch (_) {}
+    return out;
   };
   const lsSave = (map) => {
     try {
@@ -91,46 +101,46 @@
 
     const ov = mkEl(
       "div",
-      "position:fixed;inset:0;background:rgba(15,23,42,.56);z-index:999999;display:flex;align-items:center;justify-content:center;padding:12px;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif"
+      "position:fixed;inset:0;background:rgba(20,25,35,.48);z-index:999999;display:flex;align-items:center;justify-content:center;padding:16px;font-family:system-ui,-apple-system,Segoe UI,sans-serif"
     );
     ov.id = OVERLAY_ID;
     const box = mkEl(
       "div",
-      "background:#fff;color:#111827;border-radius:12px;width:100%;max-width:" +
+      "background:#fff;color:#141923;border:1px solid #cbd5e1;border-radius:4px;width:100%;max-width:" +
         maxW +
-        "px;max-height:92vh;display:flex;flex-direction:column;box-shadow:0 20px 50px rgba(0,0,0,.28);overflow:hidden;font-size:13.5px"
+        "px;max-height:92vh;display:flex;flex-direction:column;box-shadow:0 12px 32px rgba(15,23,42,.18);overflow:hidden;font-size:13px"
     );
     const head = mkEl(
       "div",
-      "padding:14px 18px 10px;border-bottom:1px solid #e5e7eb;display:flex;align-items:flex-start;justify-content:space-between;gap:12px;background:#fff;flex-shrink:0"
+      "padding:14px 20px 12px;border-bottom:1px solid #dce1e7;display:flex;align-items:flex-start;justify-content:space-between;gap:16px;background:#fff;flex-shrink:0"
     );
     const headLeft = mkEl("div", "min-width:0;flex:1");
-    const titleRow = mkEl("div", "display:flex;flex-wrap:wrap;align-items:center;gap:8px");
-    const hTitle = mkEl("div", "font-size:16px;font-weight:700;color:#113377;line-height:1.3", TITLE);
+    const titleRow = mkEl("div", "display:flex;flex-wrap:wrap;align-items:baseline;gap:8px");
+    const hTitle = mkEl("div", "font-size:15px;font-weight:700;color:#1b365d;letter-spacing:-0.01em;line-height:1.3", TITLE);
     titleRow.append(hTitle);
     if (SEM_LABEL) {
-      const semPill = mkEl(
+      const semMeta = mkEl(
         "span",
-        "display:inline-flex;align-items:center;padding:2px 9px;border-radius:99px;background:#e0e7ff;color:#1e3a8a;font-size:12px;font-weight:700;white-space:nowrap",
-        "\u{1F4C5} " + SEM_LABEL
+        "color:#525c6b;font-size:12px;font-weight:400;white-space:nowrap",
+        "\u00b7 " + SEM_LABEL
       );
-      titleRow.append(semPill);
+      titleRow.append(semMeta);
     }
-    const hSub = mkEl("div", "font-size:12.5px;color:#4b5563;margin-top:4px;line-height:1.4", subtitle || "");
+    const hSub = mkEl("div", "font-size:12px;color:#525c6b;margin-top:3px;line-height:1.45", subtitle || "");
     headLeft.append(titleRow, hSub);
 
     const closeBtn = mkEl(
       "button",
-      "border:0;background:#f3f4f6;color:#374151;width:28px;height:28px;border-radius:7px;cursor:pointer;font-size:16px;font-weight:700;line-height:1;flex-shrink:0",
+      "border:1px solid #dce1e7;background:#fff;color:#525c6b;width:28px;height:28px;border-radius:2px;cursor:pointer;font-size:16px;font-weight:400;line-height:1;flex-shrink:0",
       "\u00d7"
     );
     closeBtn.title = "\u0110\u00f3ng (Esc)";
     head.append(headLeft, closeBtn);
 
-    const body = mkEl("div", "padding:14px 18px;overflow-y:auto;flex:1;min-height:0");
+    const body = mkEl("div", "padding:16px 20px;overflow-y:auto;flex:1;min-height:0");
     const footer = mkEl(
       "div",
-      "padding:12px 18px;border-top:1px solid #e5e7eb;background:#f8fafc;display:none;flex-shrink:0"
+      "padding:12px 20px;border-top:1px solid #dce1e7;background:#f8f9fa;display:none;flex-shrink:0"
     );
 
     const onKey = (ev) => {
@@ -336,7 +346,11 @@
     if (typeof DecompressionStream !== "function") {
       throw new Error("Tr\u00ecnh duy\u1ec7t kh\u00f4ng h\u1ed7 tr\u1ee3 \u0111\u1ecdc .xlsx tr\u1ef1c ti\u1ebfp. H\u00e3y c\u1eadp nh\u1eadt Chrome/Edge ho\u1eb7c copy-d\u00e1n t\u1eeb Excel.");
     }
+    if (!arrayBuffer || arrayBuffer.byteLength > MAX_XLSX_BYTES) {
+      throw new Error("T\u1ec7p .xlsx v\u01b0\u1ee3t qu\u00e1 gi\u1edbi h\u1ea1n an to\u00e0n (15 MB).");
+    }
     const bytes = new Uint8Array(arrayBuffer);
+    if (bytes.length < 22) throw new Error("T\u1ec7p kh\u00f4ng \u0111\u00fang \u0111\u1ecbnh d\u1ea1ng .xlsx h\u1ee3p l\u1ec7.");
     const dv = new DataView(arrayBuffer);
     let eocd = -1;
     for (let i = bytes.length - 22; i >= Math.max(0, bytes.length - 65558); i--) {
@@ -345,40 +359,57 @@
     if (eocd < 0) throw new Error("T\u1ec7p kh\u00f4ng \u0111\u00fang \u0111\u1ecbnh d\u1ea1ng .xlsx h\u1ee3p l\u1ec7.");
     const cdCount = dv.getUint16(eocd + 10, true);
     const cdOffset = dv.getUint32(eocd + 16, true);
+    if (cdCount > 4096 || cdOffset >= bytes.length) {
+      throw new Error("C\u1ea5u tr\u00fac ZIP c\u1ee7a t\u1ec7p .xlsx kh\u00f4ng h\u1ee3p l\u1ec7.");
+    }
     const dec = new TextDecoder("utf-8");
     const files = new Map();
     let pos = cdOffset;
     for (let i = 0; i < cdCount; i++) {
-      if (dv.getUint32(pos, true) !== 0x02014b50) break;
+      if (pos + 46 > bytes.length || dv.getUint32(pos, true) !== 0x02014b50) break;
       const method = dv.getUint16(pos + 10, true);
       const compSize = dv.getUint32(pos + 20, true);
+      const uncompSize = dv.getUint32(pos + 24, true);
       const nameLen = dv.getUint16(pos + 28, true);
       const extraLen = dv.getUint16(pos + 30, true);
       const commLen = dv.getUint16(pos + 32, true);
       const lfhOffset = dv.getUint32(pos + 42, true);
+      if (pos + 46 + nameLen > bytes.length) break;
       const name = dec.decode(bytes.subarray(pos + 46, pos + 46 + nameLen));
       pos += 46 + nameLen + extraLen + commLen;
       if (name === "xl/sharedStrings.xml" || /^xl\/worksheets\/sheet\d+\.xml$/i.test(name)) {
+        if (uncompSize > MAX_XML_BYTES || lfhOffset + 30 > bytes.length || dv.getUint32(lfhOffset, true) !== 0x04034b50) {
+          throw new Error("T\u1ec7p .xlsx kh\u00f4ng h\u1ee3p l\u1ec7 ho\u1eb7c qu\u00e1 l\u1edbn \u0111\u1ec3 x\u1eed l\u00fd an to\u00e0n.");
+        }
         const lfhNameLen = dv.getUint16(lfhOffset + 26, true);
         const lfhExtraLen = dv.getUint16(lfhOffset + 28, true);
         const dataStart = lfhOffset + 30 + lfhNameLen + lfhExtraLen;
+        if (dataStart + compSize > bytes.length) {
+          throw new Error("D\u1eef li\u1ec7u n\u00e9n trong t\u1ec7p .xlsx b\u1ecb l\u1ed7i.");
+        }
         const raw = bytes.subarray(dataStart, dataStart + compSize);
         let outBytes;
         if (method === 0) {
+          if (raw.length > MAX_XML_BYTES) throw new Error("D\u1eef li\u1ec7u trang t\u00ednh v\u01b0\u1ee3t gi\u1edbi h\u1ea1n an to\u00e0n.");
           outBytes = raw;
         } else if (method === 8) {
           const ds = new DecompressionStream("deflate-raw");
           const w = ds.writable.getWriter();
-          w.write(raw);
-          w.close();
+          const writeDone = w.write(raw).then(() => w.close()).catch(() => {});
           const chunks = [];
+          let total = 0;
           const rd = ds.readable.getReader();
           while (true) {
             const { value, done } = await rd.read();
             if (done) break;
+            total += value.length;
+            if (total > MAX_XML_BYTES) {
+              await rd.cancel().catch(() => {});
+              throw new Error("D\u1eef li\u1ec7u gi\u1ea3i n\u00e9n v\u01b0\u1ee3t qu\u00e1 gi\u1edbi h\u1ea1n an to\u00e0n (20 MB).");
+            }
             chunks.push(value);
           }
-          const total = chunks.reduce((a, b) => a + b.length, 0);
+          await writeDone;
           outBytes = new Uint8Array(total);
           let off = 0;
           for (const ch of chunks) { outBytes.set(ch, off); off += ch.length; }
@@ -398,6 +429,9 @@
     const ssXml = files.get("xl/sharedStrings.xml");
     if (ssXml) {
       const ssDoc = parser.parseFromString(ssXml, "application/xml");
+      if (ssDoc.getElementsByTagName("parsererror").length) {
+        throw new Error("Kh\u00f4ng \u0111\u1ecdc \u0111\u01b0\u1ee3c chu\u1ed7i d\u1eef li\u1ec7u (sharedStrings.xml) trong t\u1ec7p .xlsx.");
+      }
       const sis = [...ssDoc.getElementsByTagNameNS("*", "si")];
       sis.forEach((si) => {
         const ts = [...si.getElementsByTagNameNS("*", "t")];
@@ -405,13 +439,17 @@
       });
     }
     const colIdx = (ref) => {
-      const m = String(ref || "").match(/^([A-Z]+)/i);
+      const m = String(ref || "").match(/^([A-Z]{1,3})\d+$/i);
       if (!m) return -1;
       let n = 0;
       for (const ch of m[1].toUpperCase()) n = n * 26 + (ch.charCodeAt(0) - 64);
-      return n - 1;
+      const idx = n - 1;
+      return idx >= 0 && idx < MAX_XLSX_COLS ? idx : -1;
     };
     const shDoc = parser.parseFromString(shXml, "application/xml");
+    if (shDoc.getElementsByTagName("parsererror").length) {
+      throw new Error("Kh\u00f4ng \u0111\u1ecdc \u0111\u01b0\u1ee3c n\u1ed9i dung XML trang t\u00ednh trong t\u1ec7p .xlsx.");
+    }
     const xmlRows = [...shDoc.getElementsByTagNameNS("*", "row")];
     const matrix = [];
     let maxCols = 0;
@@ -452,6 +490,17 @@
   };
 
   try {
+    if (location.origin !== ALLOWED_ORIGIN) {
+      const wm = mkModal("TdyTools - UMS Grade Helper ch\u1ec9 ho\u1ea1t \u0111\u1ed9ng tr\u00ean c\u1ed5ng " + ALLOWED_ORIGIN + ".", 520);
+      wm.body.append(
+        mkEl(
+          "div",
+          "font-size:13px;color:#374151;line-height:1.55",
+          "Trang hi\u1ec7n t\u1ea1i (" + location.origin + ") kh\u00f4ng ph\u1ea3i c\u1ed5ng \u0111\u00e0o t\u1ea1o UMS \u0111\u01b0\u1ee3c h\u1ed7 tr\u1ee3. H\u00e3y m\u1edf \u0111\u00fang " + ALLOWED_ORIGIN + " r\u1ed3i b\u1ea5m l\u1ea1i."
+        )
+      );
+      return;
+    }
     // =========================================================================
     // 1. COURSELIST FLOW
     // =========================================================================
@@ -535,10 +584,10 @@
           { lockBackdrop: true, onClose: () => { cancelScan = true; } }
         );
         const progTxt = mkEl("div", "font-size:13px;color:#374151;margin-bottom:8px", "Chu\u1ea9n b\u1ecb qu\u00e9t tu\u1ea7n t\u1ef1 (b\u1ea3o \u0111\u1ea3m \u0111\u00fang phi\u00ean UMS)...");
-        const barWrap = mkEl("div", "height:8px;background:#e5e7eb;border-radius:99px;overflow:hidden;margin-bottom:12px");
-        const bar = mkEl("div", "height:100%;width:0%;background:#113377;transition:width .15s");
+        const barWrap = mkEl("div", "height:4px;background:#e2e8f0;border-radius:2px;overflow:hidden;margin-bottom:12px");
+        const bar = mkEl("div", "height:100%;width:0%;background:#1b365d;transition:width .15s");
         barWrap.append(bar);
-        const bStop = mkEl("button", "padding:6px 14px;border:1px solid #d1d5db;background:#fff;border-radius:6px;cursor:pointer;font-size:12.5px", "H\u1ee7y qu\u00e9t");
+        const bStop = mkEl("button", "padding:6px 14px;border:1px solid #cbd5e1;background:#fff;color:#141923;border-radius:2px;cursor:pointer;font-size:12px", "H\u1ee7y qu\u00e9t");
         bStop.onclick = () => {
           cancelScan = true;
           sm.close(true);
@@ -586,8 +635,8 @@
       );
       m.showFooter();
 
-      const banner = mkEl("div", "padding:10px 12px;border-radius:8px;margin-bottom:10px;font-size:13px;line-height:1.45");
-      const rescanBar = mkEl("div", "display:none;padding:8px 12px;border-radius:8px;margin-bottom:10px;background:#eff6ff;border:1px solid #93c5fd;font-size:12.5px;color:#1e3a8a");
+      const banner = mkEl("div", "padding:9px 12px;border-radius:3px;margin-bottom:10px;font-size:12.5px;line-height:1.45");
+      const rescanBar = mkEl("div", "display:none;padding:8px 12px;border-radius:3px;margin-bottom:10px;background:#f4f6f9;border:1px solid #cbd5e1;font-size:12px;color:#1b365d");
 
       const updateBanner = () => {
         let setCnt = 0,
@@ -647,7 +696,7 @@
       updateBanner();
 
       // Mode Radio Group
-      const modeBox = mkEl("div", "padding:10px 12px;border:1px solid #e5e7eb;border-radius:8px;background:#f8fafc;margin-bottom:12px");
+      const modeBox = mkEl("div", "padding:10px 12px;border:1px solid #dce1e7;border-radius:3px;background:#f8f9fa;margin-bottom:12px");
       modeBox.append(mkEl("div", "font-weight:700;font-size:12.5px;color:#1f2937;margin-bottom:6px", "Ch\u1ebf \u0111\u1ed9 \u00e1p d\u1ee5ng h\u1ec7 s\u1ed1:"));
       const modeDefs = [
         ["only_unset", "Ch\u1ec9 c\u00e0i cho l\u1edbp CH\u01afA c\u00e0i h\u1ec7 s\u1ed1 (khuy\u1ebfn ngh\u1ecb \u2014 an to\u00e0n nh\u1ea5t)"],
@@ -671,20 +720,20 @@
       });
 
       // Department Sync Bar
-      const syncBar = mkEl("div", "padding:10px 12px;border:1px solid #bfdbfe;background:#eff6ff;border-radius:8px;margin-bottom:12px");
+      const syncBar = mkEl("div", "padding:10px 12px;border:1px solid #dce1e7;background:#f8f9fa;border-radius:3px;margin-bottom:12px");
       const syncTop = mkEl("div", "display:flex;flex-wrap:wrap;align-items:center;gap:8px");
-      syncTop.append(mkEl("span", "font-weight:700;color:#1e3a8a;font-size:12.5px", "\u{1F91D} \u0110\u1ed3ng b\u1ed9 B\u1ed9 m\u00f4n:"));
-      const bExpTsv = mkEl("button", "padding:5px 10px;border:1px solid #93c5fd;background:#fff;color:#1e3a8a;border-radius:6px;cursor:pointer;font-size:12px;font-weight:600", "\u{1F4CB} Copy danh s\u00e1ch m\u00f4n h\u1ecdc + h\u1ec7 s\u1ed1 b\u00e0i ki\u1ec3m tra");
-      const bExpZalo = mkEl("button", "padding:5px 10px;border:1px solid #93c5fd;background:#fff;color:#1e3a8a;border-radius:6px;cursor:pointer;font-size:12px;font-weight:600", "\u{1F4AC} Copy g\u1eedi Zalo");
-      const bImpToggle = mkEl("button", "padding:5px 10px;border:0;background:#1d4ed8;color:#fff;border-radius:6px;cursor:pointer;font-size:12px;font-weight:600", "\u{1F4E5} D\u00e1n quy \u0111\u1ecbnh chung");
+      syncTop.append(mkEl("span", "font-weight:600;color:#141923;font-size:12px", "\u0110\u1ed3ng b\u1ed9 B\u1ed9 m\u00f4n:"));
+      const bExpTsv = mkEl("button", "padding:5px 10px;border:1px solid #cbd5e1;background:#fff;color:#141923;border-radius:2px;cursor:pointer;font-size:12px;font-weight:500", "Copy danh s\u00e1ch m\u00f4n + h\u1ec7 s\u1ed1");
+      const bExpZalo = mkEl("button", "padding:5px 10px;border:1px solid #cbd5e1;background:#fff;color:#141923;border-radius:2px;cursor:pointer;font-size:12px;font-weight:500", "Copy g\u1eedi Zalo");
+      const bImpToggle = mkEl("button", "padding:5px 10px;border:0;background:#1b365d;color:#fff;border-radius:2px;cursor:pointer;font-size:12px;font-weight:600", "D\u00e1n quy \u0111\u1ecbnh chung");
       syncTop.append(bExpTsv, bExpZalo, bImpToggle);
-      const syncMsg = mkEl("div", "font-size:12px;margin-top:6px;color:#1e40af;display:none");
+      const syncMsg = mkEl("div", "font-size:12px;margin-top:6px;color:#1b365d;display:none");
       const impBox = mkEl("div", "margin-top:8px;display:none");
-      const impTa = mkEl("textarea", "width:100%;height:96px;padding:8px;border:1px solid #93c5fd;border-radius:6px;font-family:monospace;font-size:12px;box-sizing:border-box");
+      const impTa = mkEl("textarea", "width:100%;height:96px;padding:8px;border:1px solid #cbd5e1;border-radius:2px;font-family:monospace;font-size:12px;box-sizing:border-box");
       impTa.placeholder = "D\u00e1n b\u1ea3ng Excel (TSV), Zalo (|), ho\u1eb7c d\u1ea1ng M\u00e3M\u00f4n=1,2 ho\u1eb7c M\u00e3M\u00f4n;1,2...";
       const impBtnRow = mkEl("div", "margin-top:6px;display:flex;gap:8px;align-items:center");
-      const bImpApply = mkEl("button", "padding:5px 12px;border:0;background:#059669;color:#fff;border-radius:6px;cursor:pointer;font-size:12px;font-weight:600", "Kh\u1edbp theo M\u00e3 m\u00f4n & \u0110i\u1ec1n");
-      const bImpCancel = mkEl("button", "padding:5px 10px;border:1px solid #d1d5db;background:#fff;border-radius:6px;cursor:pointer;font-size:12px", "\u1ea8n");
+      const bImpApply = mkEl("button", "padding:5px 12px;border:0;background:#166534;color:#fff;border-radius:2px;cursor:pointer;font-size:12px;font-weight:600", "Kh\u1edbp theo M\u00e3 m\u00f4n & \u0110i\u1ec1n");
+      const bImpCancel = mkEl("button", "padding:5px 10px;border:1px solid #cbd5e1;background:#fff;border-radius:2px;cursor:pointer;font-size:12px", "\u1ea8n");
       impBtnRow.append(bImpApply, bImpCancel);
       impBox.append(impTa, impBtnRow);
       syncBar.append(syncTop, syncMsg, impBox);
@@ -697,6 +746,7 @@
 
       const formWrap = mkEl("div", "display:flex;flex-direction:column;gap:10px");
       const inputs = [];
+      let isBusy = false;
 
       const getSubjectConsistency = (g) => {
         const distinct = new Set();
@@ -732,10 +782,10 @@
         };
       };
 
-      const footerCount = mkEl("div", "font-size:12.5px;font-weight:600;color:#113377");
+      const footerCount = mkEl("div", "font-size:12px;font-weight:600;color:#1b365d;font-variant-numeric:tabular-nums");
       const logBox = mkEl(
         "pre",
-        "display:none;margin-top:12px;padding:10px;background:#0f172a;color:#e2e8f0;border-radius:8px;font-size:12px;max-height:220px;overflow-y:auto;white-space:pre-wrap;line-height:1.5"
+        "display:none;margin-top:12px;padding:10px;background:#141923;color:#e2e8f0;border-radius:3px;font-size:12px;max-height:220px;overflow-y:auto;white-space:pre-wrap;line-height:1.5"
       );
       const appendLog = (line) => {
         logBox.style.display = "block";
@@ -817,26 +867,26 @@
       };
 
       list.forEach((g, idx) => {
-        const card = mkEl("div", "border:1px solid #e5e7eb;border-radius:9px;padding:11px 13px;background:#fff");
+        const card = mkEl("div", "border:1px solid #dce1e7;border-radius:3px;padding:12px 14px;background:#fff");
         const topRow = mkEl("div", "display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px");
-        const titleEl = mkEl("div", "font-weight:700;font-size:13.5px;color:#111827", "M\u00f4n " + (idx + 1) + ': "' + g.subjectName + '" (' + g.subjectCode + ")");
+        const titleEl = mkEl("div", "font-weight:600;font-size:13px;color:#141923", (idx + 1) + ". " + g.subjectName + " (" + g.subjectCode + ")");
         const topBtns = mkEl("div", "display:flex;align-items:center;gap:6px");
-        const bToggleCls = mkEl("button", "padding:3px 8px;border:1px solid #d1d5db;background:#f9fafb;border-radius:5px;cursor:pointer;font-size:11.5px;color:#374151", "\u25b6 Xem " + g.classes.length + " l\u1edbp");
-        const bResetSub = mkEl("button", "padding:3px 8px;border:1px solid #fecaca;background:#fef2f2;border-radius:5px;cursor:pointer;font-size:11.5px;color:#b91c1c", "\u0110\u1eb7t l\u1ea1i 0");
+        const bToggleCls = mkEl("button", "padding:3px 8px;border:1px solid #cbd5e1;background:#f8f9fa;border-radius:2px;cursor:pointer;font-size:11.5px;color:#334155", "\u25b6 Xem " + g.classes.length + " l\u1edbp");
+        const bResetSub = mkEl("button", "padding:3px 8px;border:1px solid #fecaca;background:#fff;border-radius:2px;cursor:pointer;font-size:11.5px;color:#991b1b", "\u0110\u1eb7t l\u1ea1i 0");
         topBtns.append(bToggleCls, bResetSub);
         topRow.append(titleEl, topBtns);
 
-        const subSummary = mkEl("div", "font-size:12px;margin-top:3px;color:#4b5563");
-        const clsList = mkEl("div", "display:none;margin-top:8px;padding:6px 8px;background:#f8fafc;border:1px solid #e5e7eb;border-radius:6px;max-height:170px;overflow-y:auto");
+        const subSummary = mkEl("div", "font-size:12px;margin-top:3px;color:#525c6b");
+        const clsList = mkEl("div", "display:none;margin-top:8px;padding:6px 8px;background:#f8f9fa;border:1px solid #dce1e7;border-radius:2px;max-height:170px;overflow-y:auto");
         g.classes.forEach((cls) => {
           const row = mkEl("label", "display:flex;align-items:center;gap:8px;padding:3px 2px;font-size:12px;cursor:pointer");
           const chk = mkEl("input");
           chk.type = "checkbox";
           chk.checked = !cls.err;
           chk.onchange = syncAllStates;
-          const badge = mkEl("span", "padding:1px 6px;border-radius:99px;font-size:11px;font-weight:600;white-space:nowrap");
-          const codeSpan = mkEl("span", "font-family:monospace;font-weight:600;color:#113377", cls.code);
-          const cfgSpan = mkEl("span", "font-family:monospace;color:#4b5563;font-size:11.5px");
+          const badge = mkEl("span", "padding:1px 6px;border-radius:2px;font-size:11px;font-weight:600;white-space:nowrap");
+          const codeSpan = mkEl("span", "font-family:monospace;font-weight:600;color:#1b365d;font-variant-numeric:tabular-nums", cls.code);
+          const cfgSpan = mkEl("span", "font-family:monospace;color:#525c6b;font-size:11.5px;font-variant-numeric:tabular-nums");
           cls.chk = chk;
           cls.badge = badge;
           cls.cfgSpan = cfgSpan;
@@ -851,37 +901,39 @@
           bToggleCls.textContent = (expanded ? "\u25bc \u1ea8n " : "\u25b6 Xem ") + g.classes.length + " l\u1edbp";
         };
 
-        const inp = mkEl("input", "width:100%;margin-top:8px;padding:7px 10px;border:1px solid #d1d5db;border-radius:6px;font-size:13px;box-sizing:border-box;font-family:monospace");
+        const inp = mkEl("input", "width:100%;margin-top:8px;padding:6px 10px;border:1px solid #cbd5e1;border-radius:2px;font-size:12.5px;box-sizing:border-box;font-family:monospace");
         inp.placeholder = "Nh\u1eadp h\u1ec7 s\u1ed1 " + HS_ALLOWED_TEXT + " (VD: 1,2 ho\u1eb7c 1,1,2) \u2014 \u0111\u1ec3 tr\u1ed1ng \u0111\u1ec3 b\u1ecf qua";
         inp.oninput = syncAllStates;
 
         const chipRow = mkEl("div", "display:flex;flex-wrap:wrap;align-items:center;gap:5px;margin-top:6px");
-        chipRow.append(mkEl("span", "font-size:11.5px;color:#6b7280", "G\u1ee3i \u00fd nhanh:"));
+        chipRow.append(mkEl("span", "font-size:11.5px;color:#525c6b", "G\u1ee3i \u00fd:"));
         ["1,1", "1,2", "1,1,2", "1,2,2"].forEach((preset) => {
-          const ch = mkEl("button", "padding:2px 7px;border:1px solid #cbd5e1;background:#f8fafc;border-radius:99px;font-size:11.5px;font-family:monospace;cursor:pointer;color:#1e3a8a", preset);
+          const ch = mkEl("button", "padding:2px 7px;border:1px solid #cbd5e1;background:#f8f9fa;border-radius:2px;font-size:11.5px;font-family:monospace;cursor:pointer;color:#1b365d", preset);
           ch.onclick = () => {
             inp.value = preset;
             syncAllStates();
           };
           chipRow.append(ch);
         });
-        if (historyMap[g.subjectCode]) {
+        if (Object.prototype.hasOwnProperty.call(historyMap, g.subjectCode)) {
           const hVal = historyMap[g.subjectCode];
-          const chLast = mkEl("button", "padding:2px 8px;border:1px solid #a7f3d0;background:#ecfdf5;border-radius:99px;font-size:11.5px;cursor:pointer;color:#065f46;font-weight:600", "L\u1ea7n tr\u01b0\u1edbc: " + hVal);
-          chLast.onclick = () => {
-            inp.value = hVal;
-            syncAllStates();
-          };
-          chipRow.append(chLast);
+          if (parseHsStrict(hVal).ok && !parseHsStrict(hVal).skip) {
+            const chLast = mkEl("button", "padding:2px 8px;border:1px solid #bbf7d0;background:#f0fdf4;border-radius:2px;font-size:11.5px;cursor:pointer;color:#166534;font-weight:600", "L\u1ea7n tr\u01b0\u1edbc: " + hVal);
+            chLast.onclick = () => {
+              inp.value = hVal;
+              syncAllStates();
+            };
+            chipRow.append(chLast);
+          }
         }
 
         const hint = mkEl("div", "font-size:12px;margin-top:5px");
 
         // Dedicated Reset 0 button (works regardless of only_unset mode, still protects scored/unknown unless overwrite_all)
-        const resetConfirmBox = mkEl("div", "display:none;margin-top:8px;padding:8px 10px;background:#fef2f2;border:1px solid #fca5a5;border-radius:6px;font-size:12px;color:#991b1b");
+        const resetConfirmBox = mkEl("div", "display:none;margin-top:8px;padding:8px 10px;background:#fef2f2;border:1px solid #fca5a5;border-radius:2px;font-size:12px;color:#991b1b");
         const rcTxt = mkEl("div", "margin-bottom:6px;font-weight:600");
-        const bRcDo = mkEl("button", "padding:4px 10px;border:0;background:#dc2626;color:#fff;border-radius:5px;cursor:pointer;font-size:12px;font-weight:600;margin-right:6px", "X\u00e1c nh\u1eadn x\u00f3a h\u1ec7 s\u1ed1");
-        const bRcNo = mkEl("button", "padding:4px 10px;border:1px solid #d1d5db;background:#fff;border-radius:5px;cursor:pointer;font-size:12px", "H\u1ee7y");
+        const bRcDo = mkEl("button", "padding:4px 10px;border:0;background:#991b1b;color:#fff;border-radius:2px;cursor:pointer;font-size:12px;font-weight:600;margin-right:6px", "X\u00e1c nh\u1eadn x\u00f3a h\u1ec7 s\u1ed1");
+        const bRcNo = mkEl("button", "padding:4px 10px;border:1px solid #cbd5e1;background:#fff;border-radius:2px;cursor:pointer;font-size:12px", "H\u1ee7y");
         bRcNo.onclick = () => {
           resetConfirmBox.style.display = "none";
         };
@@ -902,44 +954,52 @@
           resetConfirmBox.style.display = resetConfirmBox.style.display === "none" ? "block" : "none";
         };
         bRcDo.onclick = async () => {
+          if (isBusy) return;
           resetConfirmBox.style.display = "none";
           const targets = getResetTargets();
           if (!targets.length) return;
+          isBusy = true;
           m.setLocked(true);
-          scrollToLog();
-          appendLog("=== \u0110\u1eb6T L\u1ea0I 0: " + g.subjectName + " ===");
-          for (const cls of targets) {
-            const before = cls.cur ? cls.cur.join(",") : "?";
-            const enc = encodeURIComponent(cls.code);
-            try {
-              const dRes = await fetch("/giangvien/Course/Details/" + enc + "/", { credentials: "include" });
-              checkSession(dRes, await dRes.text());
-              const fd = new URLSearchParams();
-              for (let k = 1; k <= 5; k++) fd.set("hsDiemKT" + k, "0");
-              const pRes = await fetch("/giangvien/Teaching/SaveMiddleCoureMarkConfig/" + enc + "/", {
-                method: "POST",
-                credentials: "include",
-                headers: { "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8", "X-Requested-With": "XMLHttpRequest" },
-                body: fd.toString(),
-              });
-              const pTxt = await pRes.text();
-              checkSession(pRes, pTxt);
-              const data = JSON.parse(pTxt);
-              if (data && data.Code === 1) {
-                cls.cur = [0, 0, 0, 0, 0];
-                appendLog("\u2705 RESET " + cls.code + ": [" + before + "] \u2192 [0,0,0,0,0]");
-              } else {
-                appendLog("\u274c L\u1ed6I RESET " + cls.code + ": " + (data?.Msg || pTxt.slice(0, 120)));
+          bRcDo.disabled = true;
+          try {
+            scrollToLog();
+            appendLog("=== \u0110\u1eb6T L\u1ea0I 0: " + g.subjectName + " ===");
+            for (const cls of targets) {
+              const before = cls.cur ? cls.cur.join(",") : "?";
+              const enc = encodeURIComponent(cls.code);
+              try {
+                const dRes = await fetch("/giangvien/Course/Details/" + enc + "/", { credentials: "include" });
+                checkSession(dRes, await dRes.text());
+                const fd = new URLSearchParams();
+                for (let k = 1; k <= 5; k++) fd.set("hsDiemKT" + k, "0");
+                const pRes = await fetch("/giangvien/Teaching/SaveMiddleCoureMarkConfig/" + enc + "/", {
+                  method: "POST",
+                  credentials: "include",
+                  headers: { "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8", "X-Requested-With": "XMLHttpRequest" },
+                  body: fd.toString(),
+                });
+                const pTxt = await pRes.text();
+                checkSession(pRes, pTxt);
+                const data = parseJsonSafe(pRes, pTxt);
+                if (data && data.Code === 1) {
+                  cls.cur = [0, 0, 0, 0, 0];
+                  appendLog("\u2705 RESET " + cls.code + ": [" + before + "] \u2192 [0,0,0,0,0]");
+                } else {
+                  appendLog("\u274c L\u1ed6I RESET " + cls.code + ": " + (data?.Msg || pTxt.slice(0, 120)));
+                }
+              } catch (err) {
+                appendLog("\u274c L\u1ed6I RESET " + cls.code + ": " + err.message);
+                if (/H\u1ebft phi\u00ean/i.test(err.message)) break;
               }
-            } catch (err) {
-              appendLog("\u274c L\u1ed6I RESET " + cls.code + ": " + err.message);
-              if (/H\u1ebft phi\u00ean/i.test(err.message)) break;
+              await sleep(220);
             }
-            await sleep(220);
+          } finally {
+            isBusy = false;
+            bRcDo.disabled = false;
+            m.setLocked(false);
+            updateBanner();
+            syncAllStates();
           }
-          m.setLocked(false);
-          updateBanner();
-          syncAllStates();
         };
         resetConfirmBox.append(rcTxt, bRcDo, bRcNo);
 
@@ -1098,11 +1158,11 @@
 
       const footBar = mkEl("div", "display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px");
       const footBtns = mkEl("div", "display:flex;flex-wrap:wrap;gap:6px");
-      const bRun = mkEl("button", "padding:8px 16px;background:#113377;color:#fff;border:0;border-radius:7px;cursor:pointer;font-weight:700;font-size:13px", "\u00c1p d\u1ee5ng h\u1ec7 s\u1ed1");
-      const bStopRun = mkEl("button", "display:none;padding:8px 14px;background:#dc2626;color:#fff;border:0;border-radius:7px;cursor:pointer;font-weight:600;font-size:12.5px", "D\u1eebng");
-      const bRescan = mkEl("button", "display:none;padding:8px 12px;background:#047857;color:#fff;border:0;border-radius:7px;cursor:pointer;font-weight:600;font-size:12.5px", "Qu\u00e9t l\u1ea1i x\u00e1c minh");
-      const bCopyLog = mkEl("button", "display:none;padding:8px 12px;background:#fff;color:#113377;border:1px solid #93c5fd;border-radius:7px;cursor:pointer;font-weight:600;font-size:12.5px", "Copy log");
-      const bClose = mkEl("button", "padding:8px 14px;background:#e5e7eb;color:#111827;border:0;border-radius:7px;cursor:pointer;font-size:12.5px", "\u0110\u00f3ng");
+      const bRun = mkEl("button", "padding:7px 16px;background:#1b365d;color:#fff;border:0;border-radius:2px;cursor:pointer;font-weight:600;font-size:12.5px", "\u00c1p d\u1ee5ng h\u1ec7 s\u1ed1");
+      const bStopRun = mkEl("button", "display:none;padding:7px 14px;background:#991b1b;color:#fff;border:0;border-radius:2px;cursor:pointer;font-weight:600;font-size:12px", "D\u1eebng");
+      const bRescan = mkEl("button", "display:none;padding:7px 12px;background:#166534;color:#fff;border:0;border-radius:2px;cursor:pointer;font-weight:600;font-size:12px", "Qu\u00e9t l\u1ea1i x\u00e1c minh");
+      const bCopyLog = mkEl("button", "display:none;padding:7px 12px;background:#fff;color:#1b365d;border:1px solid #cbd5e1;border-radius:2px;cursor:pointer;font-weight:600;font-size:12px", "Copy log");
+      const bClose = mkEl("button", "padding:7px 14px;background:#fff;color:#141923;border:1px solid #cbd5e1;border-radius:2px;cursor:pointer;font-size:12px", "\u0110\u00f3ng");
       bClose.onclick = () => m.close(false);
       footBtns.append(bRun, bStopRun, bRescan, bCopyLog, bClose);
       footBar.append(footerCount, footBtns);
@@ -1123,6 +1183,8 @@
 
       // In-place Re-scan Verify (does NOT destroy main modal!)
       bRescan.onclick = async () => {
+        if (isBusy) return;
+        isBusy = true;
         stopFlag = false;
         m.setLocked(true);
         bRescan.disabled = true;
@@ -1133,34 +1195,39 @@
         rescanBar.style.display = "block";
         const parser = new DOMParser();
         let okCnt = 0;
-        for (let i = 0; i < allCls.length; i++) {
-          if (stopFlag) break;
-          const cls = allCls[i];
-          rescanBar.textContent = "\u{1F504} \u0110ang qu\u00e9t l\u1ea1i x\u00e1c minh (" + (i + 1) + "/" + allCls.length + "): " + cls.code;
-          try {
-            await scanSingleClass(cls, parser);
-            okCnt++;
-          } catch (err) {
-            cls.err = err && err.message ? err.message : String(err);
-            cls.scoreStatus = "unknown";
-            if (/H\u1ebft phi\u00ean/i.test(cls.err)) {
-              appendLog("\u274c " + cls.err);
-              break;
+        try {
+          for (let i = 0; i < allCls.length; i++) {
+            if (stopFlag) break;
+            const cls = allCls[i];
+            rescanBar.textContent = "\u{1F504} \u0110ang qu\u00e9t l\u1ea1i x\u00e1c minh (" + (i + 1) + "/" + allCls.length + "): " + cls.code;
+            try {
+              await scanSingleClass(cls, parser);
+              okCnt++;
+            } catch (err) {
+              cls.err = err && err.message ? err.message : String(err);
+              cls.scoreStatus = "unknown";
+              if (/H\u1ebft phi\u00ean/i.test(cls.err)) {
+                appendLog("\u274c " + cls.err);
+                break;
+              }
             }
+            await sleep(160);
           }
-          await sleep(160);
+        } finally {
+          isBusy = false;
+          rescanBar.style.display = "none";
+          bStopRun.style.display = "none";
+          bRescan.disabled = false;
+          bRun.disabled = false;
+          m.setLocked(false);
+          updateBanner();
+          syncAllStates();
+          appendLog("\u{1F504} Qu\u00e9t l\u1ea1i x\u00e1c minh xong: " + okCnt + "/" + allCls.length + " l\u1edbp HP.");
         }
-        rescanBar.style.display = "none";
-        bStopRun.style.display = "none";
-        bRescan.disabled = false;
-        bRun.disabled = false;
-        m.setLocked(false);
-        updateBanner();
-        syncAllStates();
-        appendLog("\u{1F504} Qu\u00e9t l\u1ea1i x\u00e1c minh xong: " + okCnt + "/" + allCls.length + " l\u1edbp HP.");
       };
 
       bRun.onclick = async () => {
+        if (isBusy) return;
         const tasks = [];
         for (const it of inputs) {
           const r = parseHsStrict(it.inp.value);
@@ -1180,6 +1247,7 @@
           return;
         }
 
+        isBusy = true;
         stopFlag = false;
         m.setLocked(true);
         bRun.disabled = true;
@@ -1195,70 +1263,74 @@
           fail = 0;
         const newHist = lsLoad();
 
-        outer: for (const t of tasks) {
-          appendLog("=== " + t.group.subjectName + " (" + t.group.subjectCode + ") \u2192 [" + t.nums.join(",") + "] ===");
-          for (const cls of t.group.classes) {
-            if (stopFlag) {
-              appendLog("\u23f9\ufe0f \u0110\u00e3 d\u1eebng theo y\u00eau c\u1ea7u ng\u01b0\u1eddi d\u00f9ng.");
-              break outer;
-            }
-            const ev = evaluateClassEligibility(cls, t.nums);
-            if (!ev.allowed || !cls.chk.checked) {
-              appendLog("\u23ed\ufe0f B\u1ece QUA " + cls.code + " (" + ev.badge + ")");
-              skip++;
-              continue;
-            }
-            if (ev.willSkipMatch) {
-              appendLog("\u23ed\ufe0f B\u1ece QUA " + cls.code + " (\u0111\u00e3 kh\u1edbp [" + cls.cur.join(",") + "])");
-              skip++;
-              continue;
-            }
-            const before = cls.cur ? cls.cur.join(",") : "?";
-            const enc = encodeURIComponent(cls.code);
-            try {
-              const dRes = await fetch("/giangvien/Course/Details/" + enc + "/", { credentials: "include" });
-              checkSession(dRes, await dRes.text());
-              if (!dRes.ok || (dRes.url && !dRes.url.includes("/Course/Details/"))) {
-                throw new Error("Kh\u00f4ng m\u1edf \u0111\u01b0\u1ee3c chi ti\u1ebft l\u1edbp HP");
+        try {
+          outer: for (const t of tasks) {
+            appendLog("=== " + t.group.subjectName + " (" + t.group.subjectCode + ") \u2192 [" + t.nums.join(",") + "] ===");
+            for (const cls of t.group.classes) {
+              if (stopFlag) {
+                appendLog("\u23f9\ufe0f \u0110\u00e3 d\u1eebng theo y\u00eau c\u1ea7u ng\u01b0\u1eddi d\u00f9ng.");
+                break outer;
               }
-              const fd = new URLSearchParams();
-              for (let k = 1; k <= 5; k++) fd.set("hsDiemKT" + k, String(t.nums[k - 1]));
-              const pRes = await fetch("/giangvien/Teaching/SaveMiddleCoureMarkConfig/" + enc + "/", {
-                method: "POST",
-                credentials: "include",
-                headers: { "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8", "X-Requested-With": "XMLHttpRequest" },
-                body: fd.toString(),
-              });
-              const pTxt = await pRes.text();
-              checkSession(pRes, pTxt);
-              const data = JSON.parse(pTxt);
-              if (data && data.Code === 1) {
-                cls.cur = t.nums.slice();
-                newHist[t.group.subjectCode] = fmtHsCsv(t.nums);
-                appendLog("\u2705 OK " + cls.code + ": [" + before + "] \u2192 [" + t.nums.join(",") + "]");
-                ok++;
-              } else {
-                appendLog("\u274c L\u1ed6I " + cls.code + ": " + (data?.Msg || pTxt.slice(0, 140)));
+              const ev = evaluateClassEligibility(cls, t.nums);
+              if (!ev.allowed || !cls.chk.checked) {
+                appendLog("\u23ed\ufe0f B\u1ece QUA " + cls.code + " (" + ev.badge + ")");
+                skip++;
+                continue;
+              }
+              if (ev.willSkipMatch) {
+                appendLog("\u23ed\ufe0f B\u1ece QUA " + cls.code + " (\u0111\u00e3 kh\u1edbp [" + cls.cur.join(",") + "])");
+                skip++;
+                continue;
+              }
+              const before = cls.cur ? cls.cur.join(",") : "?";
+              const enc = encodeURIComponent(cls.code);
+              try {
+                const dRes = await fetch("/giangvien/Course/Details/" + enc + "/", { credentials: "include" });
+                checkSession(dRes, await dRes.text());
+                if (!dRes.ok || (dRes.url && !dRes.url.includes("/Course/Details/"))) {
+                  throw new Error("Kh\u00f4ng m\u1edf \u0111\u01b0\u1ee3c chi ti\u1ebft l\u1edbp HP");
+                }
+                const fd = new URLSearchParams();
+                for (let k = 1; k <= 5; k++) fd.set("hsDiemKT" + k, String(t.nums[k - 1]));
+                const pRes = await fetch("/giangvien/Teaching/SaveMiddleCoureMarkConfig/" + enc + "/", {
+                  method: "POST",
+                  credentials: "include",
+                  headers: { "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8", "X-Requested-With": "XMLHttpRequest" },
+                  body: fd.toString(),
+                });
+                const pTxt = await pRes.text();
+                checkSession(pRes, pTxt);
+                const data = parseJsonSafe(pRes, pTxt);
+                if (data && data.Code === 1) {
+                  cls.cur = t.nums.slice();
+                  newHist[t.group.subjectCode] = fmtHsCsv(t.nums);
+                  appendLog("\u2705 OK " + cls.code + ": [" + before + "] \u2192 [" + t.nums.join(",") + "]");
+                  ok++;
+                } else {
+                  appendLog("\u274c L\u1ed6I " + cls.code + ": " + (data?.Msg || pTxt.slice(0, 140)));
+                  fail++;
+                }
+              } catch (err) {
+                appendLog("\u274c L\u1ed6I " + cls.code + ": " + err.message);
                 fail++;
+                if (/H\u1ebft phi\u00ean/i.test(err.message)) break outer;
               }
-            } catch (err) {
-              appendLog("\u274c L\u1ed6I " + cls.code + ": " + err.message);
-              fail++;
-              if (/H\u1ebft phi\u00ean/i.test(err.message)) break outer;
+              await sleep(220);
             }
-            await sleep(220);
           }
+        } finally {
+          lsSave(newHist);
+          appendLog("\nHO\u00c0N T\u1ea4T \u2014 Th\u00e0nh c\u00f4ng: " + ok + " | B\u1ecf qua: " + skip + " | L\u1ed7i: " + fail);
+          isBusy = false;
+          m.setLocked(false);
+          bRun.disabled = false;
+          bRun.textContent = "Ch\u1ea1y l\u1ea1i";
+          bStopRun.style.display = "none";
+          bRescan.style.display = "inline-block";
+          bCopyLog.style.display = "inline-block";
+          updateBanner();
+          syncAllStates();
         }
-        lsSave(newHist);
-        appendLog("\nHO\u00c0N T\u1ea4T \u2014 Th\u00e0nh c\u00f4ng: " + ok + " | B\u1ecf qua: " + skip + " | L\u1ed7i: " + fail);
-        m.setLocked(false);
-        bRun.disabled = false;
-        bRun.textContent = "Ch\u1ea1y l\u1ea1i";
-        bStopRun.style.display = "none";
-        bRescan.style.display = "inline-block";
-        bCopyLog.style.display = "inline-block";
-        updateBanner();
-        syncAllStates();
       };
 
       m.body.append(banner, rescanBar, modeBox, syncBar, formWrap, logBox);
@@ -1324,31 +1396,31 @@
       pm.showFooter();
       const dropZone = mkEl(
         "div",
-        "border:2px dashed #93c5fd;background:#eff6ff;border-radius:10px;padding:14px;text-align:center;cursor:pointer;margin-bottom:12px;transition:background .15s"
+        "border:1px dashed #94a3b8;background:#f8f9fa;border-radius:3px;padding:18px 16px;text-align:center;cursor:pointer;margin-bottom:14px;transition:background .15s"
       );
-      const dzTitle = mkEl("div", "font-weight:700;color:#1e3a8a;font-size:13.5px", "\u{1F4C2} Ch\u1ecdn t\u1ec7p Excel (.xlsx) xu\u1ea5t t\u1eeb UMS ho\u1eb7c k\u00e9o th\u1ea3 v\u00e0o \u0111\u00e2y");
-      const dzSub = mkEl("div", "font-size:12px;color:#3b82f6;margin-top:3px", "T\u1ef1 nh\u1eadn di\u1ec7n M\u00e3 sinh vi\u00ean + \u0110i\u1ec3m KT1..KT5 & ki\u1ec3m tra ch\u00e9o m\u00e3 l\u1edbp HP trong t\u00ean t\u1ec7p");
+      const dzTitle = mkEl("div", "font-weight:600;color:#1b365d;font-size:13px", "Ch\u1ecdn t\u1ec7p Excel (.xlsx) xu\u1ea5t t\u1eeb UMS ho\u1eb7c k\u00e9o th\u1ea3 v\u00e0o \u0111\u00e2y");
+      const dzSub = mkEl("div", "font-size:12px;color:#525c6b;margin-top:4px", "T\u1ef1 nh\u1eadn di\u1ec7n M\u00e3 sinh vi\u00ean + \u0110i\u1ec3m KT1..KT5 & ki\u1ec3m tra ch\u00e9o m\u00e3 l\u1edbp HP trong t\u00ean t\u1ec7p");
       const fileInp = mkEl("input", "display:none");
       fileInp.type = "file";
       fileInp.accept = ".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
       dropZone.append(dzTitle, dzSub, fileInp);
       dropZone.onclick = () => fileInp.click();
-      dropZone.ondragover = (ev) => { ev.preventDefault(); dropZone.style.background = "#dbeafe"; };
-      dropZone.ondragleave = () => { dropZone.style.background = "#eff6ff"; };
+      dropZone.ondragover = (ev) => { ev.preventDefault(); dropZone.style.background = "#eef2f6"; };
+      dropZone.ondragleave = () => { dropZone.style.background = "#f8f9fa"; };
 
       const pHint = mkEl(
         "div",
-        "font-size:12.5px;color:#374151;margin-bottom:6px;line-height:1.45",
-        "Ho\u1eb7c d\u00e1n th\u1ee7 c\u00f4ng t\u1eeb Excel (khuy\u1ebfn ngh\u1ecb copy k\u00e8m d\u00f2ng ti\u00eau \u0111\u1ec1 M\u00e3 sinh vi\u00ean + \u0110i\u1ec3m KT1, KT2... \u0111\u1ec3 t\u1ef1 kh\u1edbp c\u1ed9t ch\u00ednh x\u00e1c 1:1):"
+        "font-size:12px;color:#525c6b;margin-bottom:6px;line-height:1.45",
+        "Ho\u1eb7c d\u00e1n th\u1ee7 c\u00f4ng t\u1eeb Excel (k\u00e8m d\u00f2ng ti\u00eau \u0111\u1ec1 M\u00e3 sinh vi\u00ean + \u0110i\u1ec3m KT1, KT2...):"
       );
-      const pTa = mkEl("textarea", "width:100%;height:150px;padding:10px;border:1px solid #cbd5e1;border-radius:8px;font-family:monospace;font-size:12.5px;box-sizing:border-box");
+      const pTa = mkEl("textarea", "width:100%;height:152px;padding:10px;border:1px solid #cbd5e1;border-radius:2px;font-family:monospace;font-size:12px;box-sizing:border-box;font-variant-numeric:tabular-nums");
       pTa.placeholder = "D\u00e1n d\u1eef li\u1ec7u t\u1eeb Excel v\u00e0o \u0111\u00e2y (Ctrl+V)...";
-      const pErr = mkEl("div", "font-size:12.5px;color:#b91c1c;margin-top:6px;display:none");
+      const pErr = mkEl("div", "font-size:12px;color:#991b1b;margin-top:6px;display:none");
       pm.body.append(dropZone, pHint, pTa, pErr);
 
       const pFoot = mkEl("div", "display:flex;justify-content:flex-end;gap:8px");
-      const bNext = mkEl("button", "padding:8px 18px;background:#113377;color:#fff;border:0;border-radius:7px;cursor:pointer;font-weight:700;font-size:13px", "Ph\u00e2n t\u00edch & Xem tr\u01b0\u1edbc \u2192");
-      const bCancelPaste = mkEl("button", "padding:8px 14px;background:#e5e7eb;color:#111;border:0;border-radius:7px;cursor:pointer;font-size:12.5px", "\u0110\u00f3ng");
+      const bNext = mkEl("button", "padding:7px 16px;background:#1b365d;color:#fff;border:0;border-radius:2px;cursor:pointer;font-weight:600;font-size:12.5px", "Ph\u00e2n t\u00edch & Xem tr\u01b0\u1edbc \u2192");
+      const bCancelPaste = mkEl("button", "padding:7px 14px;background:#fff;color:#141923;border:1px solid #cbd5e1;border-radius:2px;cursor:pointer;font-size:12px", "\u0110\u00f3ng");
       bCancelPaste.onclick = () => pm.close(false);
       pFoot.append(bNext, bCancelPaste);
       pm.footer.append(pFoot);
@@ -1562,6 +1634,11 @@
       const handleXlsxFile = async (file) => {
         if (!file) return;
         pErr.style.display = "none";
+        if (file.size > MAX_XLSX_BYTES) {
+          pErr.style.display = "block";
+          pErr.textContent = "\u274c T\u1ec7p .xlsx v\u01b0\u1ee3t qu\u00e1 gi\u1edbi h\u1ea1n an to\u00e0n (15 MB).";
+          return;
+        }
         dzTitle.textContent = "\u23f3 \u0110ang \u0111\u1ecdc t\u1ec7p: " + file.name + "...";
         try {
           const ab = await file.arrayBuffer();
@@ -1614,7 +1691,7 @@
           vm.body.append(
             mkEl(
               "div",
-              "padding:9px 12px;border-radius:8px;background:#fef2f2;border:1px solid #f87171;color:#991b1b;font-size:12.5px;font-weight:700;margin-bottom:10px",
+              "padding:9px 12px;border-radius:3px;background:#fef2f2;border:1px solid #fca5a5;color:#991b1b;font-size:12px;font-weight:600;margin-bottom:10px",
               "\u26a0\ufe0f C\u1ea2NH B\u00c1O NH\u1ea6M L\u1edaP: T\u00ean file ch\u1ee9a m\u00e3 " + st.fileClassMismatch + " nh\u01b0ng l\u1edbp HP \u0111ang m\u1edf l\u00e0 " + lopHP + "! H\u00e3y ki\u1ec3m tra k\u1ef9 tr\u01b0\u1edbc khi l\u01b0u."
             )
           );
@@ -1622,22 +1699,22 @@
           vm.body.append(
             mkEl(
               "div",
-              "padding:8px 12px;border-radius:8px;background:#ecfdf5;border:1px solid #86efac;color:#14532d;font-size:12.5px;margin-bottom:10px",
-              "\u2705 \u0110\u00e3 n\u1ea1p t\u1ec7p Excel: " + st.fileName + (st.usedHeaderKt ? " \u2022 T\u1ef1 \u0111\u1ed9ng kh\u1edbp theo ti\u00eau \u0111\u1ec1 c\u1ed9t (M\u00e3 SV + \u0110i\u1ec3m KT)." : "") + (st.skippedDisabledKts && st.skippedDisabledKts.length ? " | B\u1ecf qua c\u1ed9t ch\u01b0a b\u1eadt tr\u00ean l\u1edbp: " + st.skippedDisabledKts.join(", ") + "." : "")
+              "padding:8px 12px;border-radius:3px;background:#f0fdf4;border:1px solid #bbf7d0;color:#166534;font-size:12px;margin-bottom:10px",
+              "\u0110\u00e3 n\u1ea1p t\u1ec7p Excel: " + st.fileName + (st.usedHeaderKt ? " \u00b7 T\u1ef1 kh\u1edbp ti\u00eau \u0111\u1ec1 c\u1ed9t." : "") + (st.skippedDisabledKts && st.skippedDisabledKts.length ? " \u00b7 B\u1ecf qua c\u1ed9t ch\u01b0a b\u1eadt: " + st.skippedDisabledKts.join(", ") + "." : "")
             )
           );
         }
-        const mapBar = mkEl("div", "padding:10px 12px;background:#f8fafc;border:1px solid #e5e7eb;border-radius:8px;margin-bottom:10px");
-        mapBar.append(mkEl("div", "font-weight:700;font-size:12.5px;margin-bottom:6px;color:#113377", "\u00c1nh x\u1ea1 c\u1ed9t d\u1eef li\u1ec7u \u0111\u00e3 d\u00e1n \u2192 C\u1ed9t \u0111i\u1ec3m UMS:"));
-        const mapGrid = mkEl("div", "display:flex;flex-wrap:wrap;gap:8px");
+        const mapBar = mkEl("div", "padding:10px 12px;background:#f8f9fa;border:1px solid #dce1e7;border-radius:3px;margin-bottom:12px");
+        mapBar.append(mkEl("div", "font-weight:600;font-size:12px;margin-bottom:6px;color:#1b365d", "\u00c1nh x\u1ea1 c\u1ed9t d\u1eef li\u1ec7u \u2192 C\u1ed9t \u0111i\u1ec3m UMS"));
+        const mapGrid = mkEl("div", "display:flex;flex-wrap:wrap;gap:6px");
         for (let c = 0; c < st.maxCols; c++) {
-          const item = mkEl("div", "display:flex;align-items:center;gap:5px;background:#fff;border:1px solid #d1d5db;border-radius:6px;padding:4px 8px;font-size:12px");
+          const item = mkEl("div", "display:flex;align-items:center;gap:5px;background:#fff;border:1px solid #cbd5e1;border-radius:2px;padding:3px 7px;font-size:12px");
           const hdr = (st.headerRow && st.headerRow[c]) || (st.matrix[0] && st.matrix[0][c]) || "";
-          item.append(mkEl("span", "color:#4b5563", "C" + (c + 1) + (hdr ? ' ("' + hdr.slice(0, 14) + '")' : "") + ":"));
+          item.append(mkEl("span", "color:#525c6b", "C" + (c + 1) + (hdr ? ' ("' + hdr.slice(0, 14) + '")' : "") + ":"));
           if (c === st.msvColIdx) {
-            item.append(mkEl("span", "font-weight:700;color:#047857", "MSSV"));
+            item.append(mkEl("span", "font-weight:600;color:#166534", "MSSV"));
           } else {
-            const sel = mkEl("select", "border:1px solid #cbd5e1;border-radius:4px;padding:2px 5px;font-size:12px;background:#fff");
+            const sel = mkEl("select", "border:1px solid #cbd5e1;border-radius:2px;padding:2px 4px;font-size:12px;background:#fff;color:#141923");
             const optSkip = mkEl("option", "", "B\u1ecf qua");
             optSkip.value = "SKIP";
             sel.append(optSkip);
@@ -1666,40 +1743,40 @@
         }
         mapBar.append(mapGrid);
 
-        const onlyEmptyLbl = mkEl("label", "display:inline-flex;align-items:center;gap:6px;font-size:12.5px;margin-top:8px;cursor:pointer;font-weight:600;color:#1f2937");
+        const onlyEmptyLbl = mkEl("label", "display:inline-flex;align-items:center;gap:6px;font-size:12px;margin-top:8px;cursor:pointer;font-weight:500;color:#141923");
         const onlyEmptyChk = mkEl("input");
         onlyEmptyChk.type = "checkbox";
         onlyEmptyChk.onchange = () => rebuildPreview();
         onlyEmptyLbl.append(onlyEmptyChk, document.createTextNode("Ch\u1ec9 \u0111i\u1ec1n \u00f4 tr\u1ed1ng (kh\u00f4ng ghi \u0111\u00e8 \u0111i\u1ec3m \u0111\u00e3 c\u00f3)"));
-        const skipZeroLbl = mkEl("label", "display:inline-flex;align-items:center;gap:6px;font-size:12.5px;margin-top:8px;margin-left:16px;cursor:pointer;font-weight:600;color:#1f2937");
+        const skipZeroLbl = mkEl("label", "display:inline-flex;align-items:center;gap:6px;font-size:12px;margin-top:8px;margin-left:16px;cursor:pointer;font-weight:500;color:#141923");
         const skipZeroChk = mkEl("input");
         skipZeroChk.type = "checkbox";
         skipZeroChk.checked = Boolean(st.fromXlsx);
         skipZeroChk.onchange = () => rebuildPreview();
-        skipZeroLbl.append(skipZeroChk, document.createTextNode("B\u1ecf qua \u00f4 0 trong Excel (m\u1eb7c \u0111\u1ecbnh c\u1ee7a UMS khi ch\u01b0a nh\u1eadp)"));
+        skipZeroLbl.append(skipZeroChk, document.createTextNode("B\u1ecf qua \u00f4 0 trong Excel (m\u1eb7c \u0111\u1ecbnh UMS khi ch\u01b0a nh\u1eadp)"));
         mapBar.append(mkEl("div", "display:flex;flex-wrap:wrap;align-items:center"), onlyEmptyLbl, skipZeroLbl);
 
         let noMsvChk = null;
         if (!st.hasMsv) {
-          const warnNoMsv = mkEl("label", "display:flex;align-items:center;gap:7px;padding:8px 10px;margin-top:8px;border-radius:6px;background:#fffbeb;border:1px solid #f59e0b;color:#92400e;font-size:12.5px;font-weight:600;cursor:pointer");
+          const warnNoMsv = mkEl("label", "display:flex;align-items:center;gap:7px;padding:8px 10px;margin-top:8px;border-radius:2px;background:#fffbeb;border:1px solid #fcd34d;color:#92400e;font-size:12px;font-weight:600;cursor:pointer");
           noMsvChk = mkEl("input");
           noMsvChk.type = "checkbox";
           noMsvChk.onchange = () => rebuildPreview();
-          warnNoMsv.append(noMsvChk, document.createTextNode("\u26a0\ufe0f D\u1eef li\u1ec7u KH\u00d4NG c\u00f3 M\u00e3 SV \u2014 t\u00f4i \u0111\u00e3 ki\u1ec3m tra kh\u1edbp \u0111\u00fang th\u1ee9 t\u1ef1 t\u1eeb SV th\u1ee9 " + (startRowIdx + 1) + " trong b\u1ea3ng xem tr\u01b0\u1edbc."));
+          warnNoMsv.append(noMsvChk, document.createTextNode("D\u1eef li\u1ec7u KH\u00d4NG c\u00f3 M\u00e3 SV \u2014 t\u00f4i \u0111\u00e3 ki\u1ec3m tra kh\u1edbp \u0111\u00fang th\u1ee9 t\u1ef1 t\u1eeb SV th\u1ee9 " + (startRowIdx + 1) + " trong b\u1ea3ng xem tr\u01b0\u1edbc."));
           mapBar.append(warnNoMsv);
         }
 
-        const statsBar = mkEl("div", "display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;font-size:12px");
-        const errBox = mkEl("div", "display:none;padding:8px 10px;background:#fef2f2;border:1px solid #fca5a5;border-radius:6px;color:#991b1b;font-size:12px;margin-bottom:10px;white-space:pre-wrap");
-        const tblWrap = mkEl("div", "border:1px solid #e5e7eb;border-radius:8px;overflow:auto;max-height:320px");
-        const logBox = mkEl("pre", "display:none;margin-top:10px;padding:10px;background:#0f172a;color:#e2e8f0;border-radius:8px;font-size:12px;max-height:160px;overflow-y:auto;white-space:pre-wrap");
+        const statsBar = mkEl("div", "display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin-bottom:8px;font-size:12px;font-variant-numeric:tabular-nums");
+        const errBox = mkEl("div", "display:none;padding:8px 10px;background:#fef2f2;border:1px solid #fca5a5;border-radius:2px;color:#991b1b;font-size:12px;margin-bottom:10px;white-space:pre-wrap");
+        const tblWrap = mkEl("div", "border:1px solid #dce1e7;border-radius:3px;overflow:auto;max-height:320px");
+        const logBox = mkEl("pre", "display:none;margin-top:10px;padding:10px;background:#141923;color:#e2e8f0;border-radius:3px;font-size:12px;max-height:160px;overflow-y:auto;white-space:pre-wrap");
 
         const footWrap = mkEl("div", "display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px");
-        const footNote = mkEl("div", "font-size:12px;color:#4b5563");
+        const footNote = mkEl("div", "font-size:12px;color:#525c6b");
         const footBtns = mkEl("div", "display:flex;gap:8px");
-        const bSave = mkEl("button", "padding:8px 16px;background:#113377;color:#fff;border:0;border-radius:7px;cursor:pointer;font-weight:700;font-size:13px", "X\u00e1c nh\u1eadn & L\u01b0u \u0111i\u1ec3m");
-        const bStop = mkEl("button", "display:none;padding:8px 14px;background:#dc2626;color:#fff;border:0;border-radius:7px;cursor:pointer;font-weight:600;font-size:12.5px", "D\u1eebng");
-        const bCancel = mkEl("button", "padding:8px 14px;background:#e5e7eb;color:#111;border:0;border-radius:7px;cursor:pointer;font-size:12.5px", "H\u1ee7y");
+        const bSave = mkEl("button", "padding:7px 16px;background:#1b365d;color:#fff;border:0;border-radius:2px;cursor:pointer;font-weight:600;font-size:12.5px", "X\u00e1c nh\u1eadn & L\u01b0u \u0111i\u1ec3m");
+        const bStop = mkEl("button", "display:none;padding:7px 14px;background:#991b1b;color:#fff;border:0;border-radius:2px;cursor:pointer;font-weight:600;font-size:12px", "D\u1eebng");
+        const bCancel = mkEl("button", "padding:7px 14px;background:#fff;color:#141923;border:1px solid #cbd5e1;border-radius:2px;cursor:pointer;font-size:12px", "H\u1ee7y");
         bCancel.onclick = () => vm.close(false);
         footBtns.append(bSave, bStop, bCancel);
         footWrap.append(footNote, footBtns);
@@ -1787,7 +1864,7 @@
               } else if (cached.locked) {
                 status = "locked";
                 cntLocked++;
-              } else if (oldVal !== "" && Number(oldVal) === Number(ns.val)) {
+              } else if (oldVal !== "" && Number(oldVal.replace(",", ".")) === Number(ns.val)) {
                 status = "same";
                 cntSame++;
               } else if (!isExistingScoreEmpty(oldVal)) {
@@ -1805,19 +1882,23 @@
             previewRows.push({ rIdx, targetRow, fileMsv, unmatchedKey, cells });
           });
 
-          statsBar.innerHTML =
-            '<span style="padding:3px 8px;border-radius:99px;background:#dcfce7;color:#166534;font-weight:600">\u{1F195} \u0110i\u1ec1n m\u1edbi: ' + cntNew + "</span>" +
-            '<span style="padding:3px 8px;border-radius:99px;background:#fef3c7;color:#92400e;font-weight:600">\u270f\ufe0f Ghi \u0111\u00e8: ' + cntOverwrite + "</span>" +
-            '<span style="padding:3px 8px;border-radius:99px;background:#f3f4f6;color:#4b5563;font-weight:600">= Kh\u00f4ng \u0111\u1ed5i: ' + cntSame + "</span>" +
-            (cntLocked ? '<span style="padding:3px 8px;border-radius:99px;background:#e5e7eb;color:#374151;font-weight:600">\u{1F512} \u00d4 kh\u00f3a: ' + cntLocked + "</span>" : "") +
-            (cntUnmatched ? '<span style="padding:3px 8px;border-radius:99px;background:#fee2e2;color:#991b1b;font-weight:600">\u2753 Kh\u00f4ng kh\u1edbp: ' + cntUnmatched + "</span>" : "") +
-            (cntZeroConflict ? '<span style="padding:3px 8px;border-radius:99px;background:#fff7ed;color:#c2410c;font-weight:600;border:1px solid #fdba74">\u26a0\ufe0f File = 0 (gi\u1eef \u0111i\u1ec3m c\u0169): ' + cntZeroConflict + "</span>" : "") +
-            (cntMultiDec ? '<span style="padding:3px 8px;border-radius:99px;background:#ffedd5;color:#9a3412;font-weight:600">\u26a0\ufe0f ' + cntMultiDec + " \u00f4 c\u00f3 \u22652 s\u1ed1 th\u1eadp ph\u00e2n</span>" : "");
+          const addStat = (txt, color) => {
+            if (statsBar.childNodes.length) statsBar.append(mkEl("span", "color:#cbd5e1", "\u00b7"));
+            statsBar.append(mkEl("span", "font-weight:600;color:" + color, txt));
+          };
+          statsBar.replaceChildren();
+          addStat("\u0110i\u1ec1n m\u1edbi: " + cntNew, "#166534");
+          addStat("Ghi \u0111\u00e8: " + cntOverwrite, "#92400e");
+          addStat("Kh\u00f4ng \u0111\u1ed5i: " + cntSame, "#525c6b");
+          if (cntLocked) addStat("\u00d4 kh\u00f3a: " + cntLocked, "#525c6b");
+          if (cntUnmatched) addStat("Kh\u00f4ng kh\u1edbp: " + cntUnmatched, "#991b1b");
+          if (cntZeroConflict) addStat("File = 0 (gi\u1eef c\u0169): " + cntZeroConflict, "#9a3412");
+          if (cntMultiDec) addStat(cntMultiDec + " \u00f4 \u22652 th\u1eadp ph\u00e2n", "#9a3412");
 
           if (errors.length) {
             errBox.style.display = "block";
             errBox.textContent =
-              "\u274c Ph\u00e1t hi\u1ec7n " + errors.length + " l\u1ed7i (ch\u01b0a ghi b\u1ea5t k\u1ef3 \u00f4 n\u00e0o):\n" +
+              "Ph\u00e1t hi\u1ec7n " + errors.length + " l\u1ed7i (ch\u01b0a ghi b\u1ea5t k\u1ef3 \u00f4 n\u00e0o):\n" +
               errors.slice(0, 10).join("\n") +
               (errors.length > 10 ? "\n... v\u00e0 " + (errors.length - 10) + " l\u1ed7i kh\u00e1c." : "");
             bSave.disabled = true;
@@ -1830,35 +1911,44 @@
             bSave.style.opacity = needNoMsvConfirm || noChanges ? "0.5" : "1";
           }
 
-          const thCols = activeCols.map((ac) => '<th style="padding:6px 8px;border-bottom:1px solid #e5e7eb;text-align:left">' + escHtml(colLabel(ac.colCode)) + "</th>").join("");
-          const trHtml = previewRows
-            .map((pr, i) => {
-              const fileMsvCell = st.hasMsv ? '<td style="padding:5px 8px;font-family:monospace;color:#1e3a8a">' + escHtml(pr.fileMsv || "\u2014") + "</td>" : "";
-              const msvTxt = pr.targetRow ? escHtml(pr.targetRow.msv) : '<span style="color:#b91c1c">\u2753 ' + escHtml(pr.unmatchedKey) + "</span>";
-              const nameTxt = pr.targetRow ? escHtml(pr.targetRow.name) : "\u2014";
-              const tds = pr.cells
-                .map((c) => {
-                  if (c.status === "err") return '<td style="padding:5px 8px;color:#b91c1c;font-weight:600">\u274c ' + escHtml(c.val) + "</td>";
-                  if (c.status === "unmatched") return '<td style="padding:5px 8px;color:#9ca3af">\u2014</td>';
-                  if (c.status === "skip") return '<td style="padding:5px 8px;color:#9ca3af">(tr\u1ed1ng)</td>';
-                  if (c.status === "zero_conflict") return '<td style="padding:5px 8px;background:#fff7ed;color:#c2410c;font-weight:600">\u26a0\ufe0f File = 0, gi\u1eef ' + escHtml(c.oldVal) + "</td>";
-                  if (c.status === "locked") return '<td style="padding:5px 8px;color:#6b7280">\u{1F512} Kh\u00f3a (' + escHtml(c.oldVal || "tr\u1ed1ng") + ")</td>";
-                  if (c.status === "skip_filled") return '<td style="padding:5px 8px;color:#6b7280">\u{1F512} Gi\u1eef ' + escHtml(c.oldVal) + "</td>";
-                  if (c.status === "same") return '<td style="padding:5px 8px;color:#4b5563">= ' + escHtml(c.val) + "</td>";
-                  if (c.status === "overwrite")
-                    return '<td style="padding:5px 8px;background:#fffbeb;color:#92400e;font-weight:600">\u270f\ufe0f ' + escHtml(c.oldVal) + " \u2192 " + escHtml(c.val) + (c.multiDec ? " \u26a0\ufe0f" : "") + "</td>";
-                  return '<td style="padding:5px 8px;color:#166534;font-weight:600">\u{1F195} ' + escHtml(c.val) + (c.multiDec ? " \u26a0\ufe0f" : "") + "</td>";
-                })
-                .join("");
-              return '<tr style="border-bottom:1px solid #f1f5f9"><td style="padding:5px 8px;color:#6b7280">' + (i + 1) + "</td>" + fileMsvCell + '<td style="padding:5px 8px;font-family:monospace;font-weight:600">' + msvTxt + '</td><td style="padding:5px 8px">' + nameTxt + "</td>" + tds + "</tr>";
-            })
-            .join("");
-          tblWrap.innerHTML =
-            '<table style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr style="background:#f8fafc;position:sticky;top:0"><th style="padding:6px 8px;border-bottom:1px solid #e5e7eb;text-align:left;width:36px">#</th>' + (st.hasMsv ? '<th style="padding:6px 8px;border-bottom:1px solid #e5e7eb;text-align:left">MSSV (File)</th>' : '') + '<th style="padding:6px 8px;border-bottom:1px solid #e5e7eb;text-align:left">MSSV (UMS)</th><th style="padding:6px 8px;border-bottom:1px solid #e5e7eb;text-align:left">H\u1ecd t\u00ean</th>' +
-            thCols +
-            "</tr></thead><tbody>" +
-            trHtml +
-            "</tbody></table>";
+          const tbl = mkEl("table", "width:100%;border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums");
+          const thead = document.createElement("thead");
+          const hTr = mkEl("tr", "background:#f8f9fa;position:sticky;top:0");
+          const thCss = "padding:7px 9px;border-bottom:1px solid #cbd5e1;text-align:left;font-weight:600;color:#334155";
+          hTr.append(mkEl("th", thCss + ";width:34px", "#"));
+          if (st.hasMsv) hTr.append(mkEl("th", thCss, "MSSV (File)"));
+          hTr.append(mkEl("th", thCss, "MSSV (UMS)"), mkEl("th", thCss, "H\u1ecd t\u00ean"));
+          activeCols.forEach((ac) => hTr.append(mkEl("th", thCss, colLabel(ac.colCode))));
+          thead.append(hTr);
+
+          const tbody = document.createElement("tbody");
+          const frag = document.createDocumentFragment();
+          previewRows.forEach((pr, i) => {
+            const tr = mkEl("tr", "border-bottom:1px solid #eef1f4");
+            tr.append(mkEl("td", "padding:6px 9px;color:#64748b", String(i + 1)));
+            if (st.hasMsv) tr.append(mkEl("td", "padding:6px 9px;font-family:monospace;color:#1b365d", pr.fileMsv || "\u2014"));
+            const tdMsv = mkEl("td", "padding:6px 9px;font-family:monospace;font-weight:600;color:#141923");
+            if (pr.targetRow) tdMsv.textContent = pr.targetRow.msv;
+            else tdMsv.append(mkEl("span", "color:#991b1b", "Kh\u00f4ng kh\u1edbp: " + pr.unmatchedKey));
+            tr.append(tdMsv, mkEl("td", "padding:6px 9px;color:#141923", pr.targetRow ? pr.targetRow.name : "\u2014"));
+            pr.cells.forEach((c) => {
+              let css = "padding:6px 9px;color:#166534;background:#f0fdf4;font-weight:600";
+              let txt = "M\u1edbi: " + c.val + (c.multiDec ? " (!)" : "");
+              if (c.status === "err") { css = "padding:6px 9px;color:#991b1b;background:#fef2f2;font-weight:600"; txt = "L\u1ed7i: " + c.val; }
+              else if (c.status === "unmatched") { css = "padding:6px 9px;color:#94a3b8"; txt = "\u2014"; }
+              else if (c.status === "skip") { css = "padding:6px 9px;color:#94a3b8"; txt = "(tr\u1ed1ng)"; }
+              else if (c.status === "zero_conflict") { css = "padding:6px 9px;background:#fff7ed;color:#9a3412;font-weight:600"; txt = "File = 0, gi\u1eef " + c.oldVal; }
+              else if (c.status === "locked") { css = "padding:6px 9px;color:#64748b"; txt = "Kh\u00f3a (" + (c.oldVal || "tr\u1ed1ng") + ")"; }
+              else if (c.status === "skip_filled") { css = "padding:6px 9px;color:#64748b"; txt = "Gi\u1eef " + c.oldVal; }
+              else if (c.status === "same") { css = "padding:6px 9px;color:#525c6b"; txt = "= " + c.val; }
+              else if (c.status === "overwrite") { css = "padding:6px 9px;background:#fffbeb;color:#92400e;font-weight:600"; txt = c.oldVal + " \u2192 " + c.val + (c.multiDec ? " (!)" : ""); }
+              tr.append(mkEl("td", css, txt));
+            });
+            frag.append(tr);
+          });
+          tbody.append(frag);
+          tbl.append(thead, tbody);
+          tblWrap.replaceChildren(tbl);
 
           const changedCols = activeCols.filter((ac) => (colAssignments.get(ac.colCode)?.size || 0) > 0);
           const isSingleCurCol = changedCols.length === 1 && changedCols[0].colCode === curCol;
@@ -1977,7 +2067,7 @@
               });
               const pTxt = await pRes.text();
               checkSession(pRes, pTxt);
-              const resJson = JSON.parse(pTxt);
+              const resJson = parseJsonSafe(pRes, pTxt);
               if (resJson && resJson.Code === 1) {
                 log(
                   "\u2705 L\u01b0u xong " +
@@ -2027,6 +2117,15 @@
       const info = inspectMiddleCourseMarkDoc(document);
       const hasCfg = info.cur.some((v) => v > 0);
       const inputLink = document.querySelector('a[href*="/Teaching/MiddleCourseMarkInput/"]');
+      let safeInputHref = "";
+      if (inputLink) {
+        try {
+          const parsedHref = new URL(inputLink.href, location.origin);
+          if (parsedHref.origin === ALLOWED_ORIGIN && /\/Teaching\/MiddleCourseMarkInput\//i.test(parsedHref.pathname)) {
+            safeInputHref = parsedHref.href;
+          }
+        } catch (_) {}
+      }
       const m = mkModal(
         hasCfg
           ? "Trang Xem \u0111i\u1ec3m QTHT \u2014 H\u1ec7 s\u1ed1 hi\u1ec7n t\u1ea1i: " + fmtHsCompact(info.cur) + " ([" + info.cur.join(",") + "])"
@@ -2036,30 +2135,28 @@
       m.showFooter();
 
       if (info.colStats.length) {
-        const statBox = mkEl("div", "border:1px solid #e5e7eb;border-radius:8px;overflow:hidden");
-        const rowsHtml = info.colStats
-          .map((c) => {
-            const pct = c.total ? Math.round((c.filled / c.total) * 100) : 0;
-            const color = pct === 100 ? "#166534" : pct > 0 ? "#b45309" : "#6b7280";
-            return (
-              '<tr style="border-bottom:1px solid #f1f5f9"><td style="padding:7px 10px;font-weight:600">' +
-              escHtml(c.label) +
-              '</td><td style="padding:7px 10px;text-align:right;font-family:monospace;color:' +
-              color +
-              ';font-weight:700">' +
-              c.filled +
-              "/" +
-              c.total +
-              " SV (" +
-              pct +
-              "%)</td></tr>"
-            );
-          })
-          .join("");
-        statBox.innerHTML =
-          '<table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr style="background:#f8fafc"><th style="padding:7px 10px;text-align:left;border-bottom:1px solid #e5e7eb">C\u1ed9t \u0111i\u1ec3m</th><th style="padding:7px 10px;text-align:right;border-bottom:1px solid #e5e7eb">Ti\u1ebfn \u0111\u1ed9 nh\u1eadp</th></tr></thead><tbody>' +
-          rowsHtml +
-          "</tbody></table>";
+        const statBox = mkEl("div", "border:1px solid #dce1e7;border-radius:3px;overflow:hidden;font-variant-numeric:tabular-nums");
+        const stTbl = mkEl("table", "width:100%;border-collapse:collapse;font-size:13px");
+        const stHead = document.createElement("thead");
+        const stHTr = mkEl("tr", "background:#f8fafc");
+        stHTr.append(
+          mkEl("th", "padding:7px 10px;text-align:left;border-bottom:1px solid #e5e7eb", "C\u1ed9t \u0111i\u1ec3m"),
+          mkEl("th", "padding:7px 10px;text-align:right;border-bottom:1px solid #e5e7eb", "Ti\u1ebfn \u0111\u1ed9 nh\u1eadp")
+        );
+        stHead.append(stHTr);
+        const stBody = document.createElement("tbody");
+        info.colStats.forEach((c) => {
+          const pct = c.total ? Math.round((c.filled / c.total) * 100) : 0;
+          const color = pct === 100 ? "#166534" : pct > 0 ? "#b45309" : "#6b7280";
+          const tr = mkEl("tr", "border-bottom:1px solid #f1f5f9");
+          tr.append(
+            mkEl("td", "padding:7px 10px;font-weight:600", c.label),
+            mkEl("td", "padding:7px 10px;text-align:right;font-family:monospace;color:" + color + ";font-weight:700", c.filled + "/" + c.total + " SV (" + pct + "%)")
+          );
+          stBody.append(tr);
+        });
+        stTbl.append(stHead, stBody);
+        statBox.append(stTbl);
         m.body.append(statBox, mkEl("div", "font-size:11.5px;color:#6b7280;margin-top:8px", "L\u01b0u \u00fd: UMS hi\u1ec3n th\u1ecb 0.0 cho c\u1ea3 \u00f4 ch\u01b0a nh\u1eadp l\u1eabn \u0111i\u1ec3m 0; b\u1ea3ng tr\u00ean \u0111\u1ebfm c\u00e1c \u00f4 c\u00f3 \u0111i\u1ec3m > 0."));
       } else {
         m.body.append(
@@ -2072,23 +2169,25 @@
       }
 
       const btns = mkEl("div", "display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px");
-      if (hasCfg && inputLink) {
-        const b = mkEl("button", "padding:8px 16px;background:#113377;color:#fff;border:0;border-radius:7px;cursor:pointer;font-weight:600", "Sang trang Nh\u1eadp \u0111i\u1ec3m QTHT");
+      if (hasCfg && safeInputHref) {
+        const b = mkEl("button", "padding:7px 16px;background:#1b365d;color:#fff;border:0;border-radius:2px;cursor:pointer;font-weight:600;font-size:12.5px", "Sang trang Nh\u1eadp \u0111i\u1ec3m QTHT");
         b.onclick = () => {
           m.close(true);
-          location.href = inputLink.href;
+          location.href = safeInputHref;
         };
         btns.append(b);
       }
-      if (typeof teaching_NhapCauHinhDiem === "function") {
-        const b2 = mkEl("button", "padding:8px 14px;background:#047857;color:#fff;border:0;border-radius:7px;cursor:pointer;font-weight:600", "M\u1edf Qui \u0111\u1ecbnh h\u1ec7 s\u1ed1 QTHT");
+      const cfgBtn = document.querySelector('[onclick*="teaching_NhapCauHinhDiem"]');
+      if (typeof teaching_NhapCauHinhDiem === "function" || cfgBtn) {
+        const b2 = mkEl("button", "padding:7px 14px;background:#fff;color:#1b365d;border:1px solid #cbd5e1;border-radius:2px;cursor:pointer;font-weight:600;font-size:12.5px", "M\u1edf Qui \u0111\u1ecbnh h\u1ec7 s\u1ed1 QTHT");
         b2.onclick = () => {
           m.close(true);
-          teaching_NhapCauHinhDiem();
+          if (typeof teaching_NhapCauHinhDiem === "function") teaching_NhapCauHinhDiem();
+          else if (cfgBtn) cfgBtn.click();
         };
         btns.append(b2);
       }
-      const b3 = mkEl("button", "padding:8px 14px;background:#e5e7eb;color:#111;border:0;border-radius:7px;cursor:pointer", "\u0110\u00f3ng");
+      const b3 = mkEl("button", "padding:7px 14px;background:#fff;color:#141923;border:1px solid #cbd5e1;border-radius:2px;cursor:pointer;font-size:12px", "\u0110\u00f3ng");
       b3.onclick = () => m.close(false);
       btns.append(b3);
       m.footer.append(btns);
@@ -2105,20 +2204,20 @@
     m.showFooter();
     const tip = mkEl(
       "div",
-      "white-space:pre-wrap;line-height:1.6;font-size:13px;color:#1f2937",
+      "white-space:pre-wrap;line-height:1.6;font-size:12.5px;color:#334155",
       "1. K\u1ebf ho\u1ea1ch gi\u1ea3ng d\u1ea1y (/Teaching/CourseList) \u2192 Ki\u1ec3m tra, c\u00e0i \u0111\u1eb7t, s\u1eeda & \u0111\u1ed3ng b\u1ed9 h\u1ec7 s\u1ed1 QTHT.\n2. Nh\u1eadp \u0111i\u1ec3m QTHT (/Teaching/MiddleCourseMarkInput/...) \u2192 D\u00e1n 1 c\u1ed9t ho\u1eb7c nhi\u1ec1u c\u1ed9t \u0111i\u1ec3m (t\u1ef1 nh\u1eadn di\u1ec7n MSSV & xem tr\u01b0\u1edbc)."
     );
     m.body.append(tip);
-    const btns = mkEl("div", "display:flex;justify-content:flex-end;gap:8px");
-    if (location.hostname.includes("huemed-univ.edu.vn")) {
-      const bGo = mkEl("button", "padding:8px 16px;background:#113377;color:#fff;border:0;border-radius:7px;cursor:pointer;font-weight:600", "\u0110i t\u1edbi K\u1ebf ho\u1ea1ch gi\u1ea3ng d\u1ea1y (CourseList)");
+    const btns = mkEl("div", "display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px");
+    if (location.origin === ALLOWED_ORIGIN) {
+      const bGo = mkEl("button", "padding:7px 16px;background:#1b365d;color:#fff;border:0;border-radius:2px;cursor:pointer;font-weight:600;font-size:12.5px", "\u0110i t\u1edbi K\u1ebf ho\u1ea1ch gi\u1ea3ng d\u1ea1y (CourseList)");
       bGo.onclick = () => {
         m.close(true);
         location.href = "/giangvien/Teaching/CourseList";
       };
       btns.append(bGo);
     }
-    const bClose = mkEl("button", "padding:8px 14px;background:#e5e7eb;color:#111;border:0;border-radius:7px;cursor:pointer", "\u0110\u00f3ng");
+    const bClose = mkEl("button", "padding:7px 14px;background:#fff;color:#141923;border:1px solid #cbd5e1;border-radius:2px;cursor:pointer;font-size:12px", "\u0110\u00f3ng");
     bClose.onclick = () => m.close(false);
     btns.append(bClose);
     m.footer.append(btns);

@@ -1,0 +1,595 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>UMS Sandbox Viewport — TdyTools Preview</title>
+  <style>
+    :root { color-scheme: light; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+      background: #f6f7f8;
+      color: #141923;
+      font-size: 13px;
+      line-height: 1.45;
+    }
+    .ums-topbar {
+      background: #1b365d;
+      color: #fff;
+      padding: 9px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .ums-brand { font-weight: 600; font-size: 13px; letter-spacing: -0.01em; }
+    #divThietLapHocKy .hitec-year { font-size: 12px; opacity: 0.9; }
+    .ums-shell { max-width: 1120px; margin: 18px auto; padding: 0 20px 36px; }
+    .ums-page-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+    .ums-page-head h1 { margin: 0; font-size: 16px; font-weight: 700; color: #141923; letter-spacing: -0.01em; }
+    .ums-sub { color: #525c6b; font-size: 12px; margin-top: 2px; }
+    .ums-panel {
+      background: #fff;
+      border: 1px solid #dce1e7;
+      border-radius: 3px;
+      overflow: hidden;
+    }
+    table.table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+    table.table th, table.table td {
+      padding: 8px 10px;
+      border-bottom: 1px solid #eef1f4;
+      text-align: left;
+    }
+    table.table thead th {
+      background: #f8f9fa;
+      color: #334155;
+      font-weight: 600;
+      border-bottom-color: #dce1e7;
+    }
+    table.table td.num, table.table th.num {
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+    input.input-diem {
+      width: 68px;
+      padding: 4px 6px;
+      border: 1px solid #cbd5e1;
+      border-radius: 2px;
+      font-variant-numeric: tabular-nums;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      color: #141923;
+    }
+    input.input-diem[readonly] {
+      background: #f1f3f5;
+      color: #64748b;
+    }
+    .ums-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding: 10px 14px;
+      background: #f8f9fa;
+      border-top: 1px solid #dce1e7;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .ums-btn {
+      padding: 5px 11px;
+      border-radius: 2px;
+      border: 1px solid #cbd5e1;
+      background: #fff;
+      color: #141923;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .ums-btn-primary {
+      background: #1b365d;
+      border-color: #1b365d;
+      color: #fff;
+    }
+    .ums-toast {
+      margin-bottom: 12px;
+      padding: 8px 12px;
+      border-radius: 2px;
+      background: #f0fdf4;
+      border: 1px solid #bbf7d0;
+      color: #166534;
+      font-size: 12px;
+      font-weight: 600;
+      display: none;
+    }
+    .ums-link { color: #1b365d; text-decoration: none; font-weight: 600; }
+    .ums-link:hover { text-decoration: underline; }
+    .ums-col-tabs { display: flex; gap: 6px; align-items: center; }
+  </style>
+  <style id="tdy-preview-overrides"></style>
+</head>
+<body>
+  <header class="ums-topbar">
+    <div class="ums-brand">UMS Portal Sandbox — cd.huemed-univ.edu.vn</div>
+    <div id="divThietLapHocKy"><span class="hitec-year">Học kỳ 1, năm học: 2026-2027</span></div>
+  </header>
+
+  <main class="ums-shell">
+    <div id="ums-toast" class="ums-toast" role="status" aria-live="polite"></div>
+    <div id="ums-root"></div>
+  </main>
+
+  <script>
+    (function () {
+      function showBootError(msg) {
+        var root = document.getElementById("ums-root");
+        if (!root || root.childNodes.length > 0) return;
+        var box = document.createElement("div");
+        box.style.cssText =
+          "background:#fff;border:1px solid #fecaca;border-radius:8px;padding:16px 18px;color:#991b1b;font-size:13px;line-height:1.5";
+        var title = document.createElement("div");
+        title.style.cssText = "font-weight:700;margin-bottom:6px";
+        title.textContent = "Không thể khởi chạy khung mô phỏng UMS";
+        var detail = document.createElement("div");
+        detail.style.cssText = "color:#475569;margin-bottom:10px;word-break:break-word";
+        detail.textContent = String(msg || "Lỗi không xác định khi tải script preview.");
+        var btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "ums-btn ums-btn-primary";
+        btn.textContent = "Tải lại khung mô phỏng";
+        btn.onclick = function () {
+          location.reload();
+        };
+        box.append(title, detail, btn);
+        root.append(box);
+      }
+      window.__TDY_SHOW_BOOT_ERROR__ = showBootError;
+      window.addEventListener("error", function (ev) {
+        showBootError(ev && ev.message ? ev.message : "Script error");
+      });
+      window.addEventListener("unhandledrejection", function (ev) {
+        var r = ev && ev.reason;
+        showBootError(r && r.message ? r.message : String(r || "Promise rejected"));
+      });
+    })();
+  </script>
+  <script type="module">
+    import { createMockUmsStore, createDemoXlsxFile } from "./mock-ums.js";
+    import { buildPreviewCssOverrides } from "./preview-logic.mjs";
+
+    const store = createMockUmsStore();
+    try {
+      store.installFetchInterceptor();
+    } catch (_) {
+      // Keep rendering even if the host restricts window.fetch; core preview uses window.__TDY_PREVIEW_FETCH__.
+    }
+
+    const SCREEN_PATHS = {
+      markInput: "/giangvien/Teaching/MiddleCourseMarkInput/2026-2027.1.SIN204.001/",
+      courseList: "/giangvien/Teaching/CourseList",
+      markView: "/giangvien/Teaching/MiddleCourseMark/2026-2027.1.SIN204.001/",
+      other: "/giangvien/TimeTable",
+    };
+
+    const root = document.getElementById("ums-root");
+    const toast = document.getElementById("ums-toast");
+    const overrideStyle = document.getElementById("tdy-preview-overrides");
+    let currentScreen = new URLSearchParams(location.search).get("screen") || "markInput";
+    let currentCol = "1";
+
+    function showToast(msg) {
+      toast.textContent = msg;
+      toast.style.display = "block";
+      clearTimeout(toast._t);
+      toast._t = setTimeout(() => { toast.style.display = "none"; }, 4000);
+    }
+
+    function el(tag, attrs = {}, children = []) {
+      const node = document.createElement(tag);
+      for (const [k, v] of Object.entries(attrs)) {
+        if (k === "class") node.className = v;
+        else if (k === "text") node.textContent = v;
+        else if (k.startsWith("on") && typeof v === "function") node[k] = v;
+        else node.setAttribute(k, v);
+      }
+      for (const ch of children) {
+        if (typeof ch === "string") node.append(document.createTextNode(ch));
+        else if (ch) node.append(ch);
+      }
+      return node;
+    }
+
+    window.teaching_LuuDiemQTHT = () => {
+      const cls = store.getClass("2026-2027.1.SIN204.001");
+      const inputs = [...document.querySelectorAll("input.input-diem")];
+      const svs = [...document.querySelectorAll('input[name="sinhvien[]"]')];
+      if (!cls.scores[currentCol]) cls.scores[currentCol] = {};
+      svs.forEach((sv, idx) => {
+        if (!inputs[idx]?.readOnly) cls.scores[currentCol][sv.value] = inputs[idx]?.value || "";
+      });
+      showToast("Đã lưu điểm cột KT" + currentCol + " vào dữ liệu mô phỏng UMS.");
+    };
+
+    window.teaching_NhapCauHinhDiem = () => {
+      showToast("Đã kích hoạt hộp thoại Qui định hệ số QTHT (xác nhận fallback MV3 hoạt động).");
+    };
+
+    function renderCourseList() {
+      const head = el("div", { class: "ums-page-head" }, [
+        el("div", {}, [
+          el("h1", { text: "Kế hoạch giảng dạy — Danh sách lớp học phần" }),
+          el("div", { class: "ums-sub", text: "/giangvien/Teaching/CourseList · 3 môn học · 6 lớp học phần mô phỏng" }),
+        ]),
+      ]);
+
+      const thead = el("thead", {}, [
+        el("tr", {}, [
+          el("th", { text: "STT" }),
+          el("th", { text: "Mã lớp học phần" }),
+          el("th", { text: "Tên học phần" }),
+          el("th", { class: "num", text: "Hệ số hiện tại" }),
+        ]),
+      ]);
+
+      const tbody = el("tbody");
+      store.listClasses().forEach((cls, idx) => {
+        const a = el("a", {
+          class: "ums-link",
+          href: "/giangvien/Course/Details/" + encodeURIComponent(cls.code) + "/",
+          text: cls.code,
+          onclick: (e) => { e.preventDefault(); showToast("Mô phỏng mở chi tiết lớp " + cls.code); },
+        });
+        const nameCell = el("td", {}, [
+          el("strong", { text: cls.subjectName + " - " + cls.groupName }),
+        ]);
+        tbody.append(
+          el("tr", {}, [
+            el("td", { text: String(idx + 1) }),
+            el("td", {}, [a]),
+            nameCell,
+            el("td", { class: "num", text: "[" + cls.weights.join(",") + "]" }),
+          ])
+        );
+      });
+
+      const panel = el("div", { class: "ums-panel" }, [
+        el("table", { class: "table" }, [thead, tbody]),
+      ]);
+      root.replaceChildren(head, panel);
+    }
+
+    function renderMarkInput() {
+      const cls = store.getClass("2026-2027.1.SIN204.001");
+      const head = el("div", { class: "ums-page-head" }, [
+        el("div", {}, [
+          el("h1", { text: "Nhập điểm quá trình học tập — " + cls.subjectName }),
+          el("div", { class: "ums-sub", text: "Lớp HP: " + cls.code + " · Cột đang mở: KT" + currentCol + " · Bật: KT1, KT2, KT3" }),
+        ]),
+      ]);
+
+      const form = el("form", { id: "formDiemQTHT" });
+      form.append(
+        el("input", { type: "hidden", name: "__RequestVerificationToken", value: "preview-demo-token" }),
+        el("input", { type: "hidden", name: "lophocphan", value: cls.code }),
+        el("input", { type: "hidden", name: "cotdiem", value: currentCol }),
+        el("input", { type: "hidden", class: "input-cotdiem", value: "1" }),
+        el("input", { type: "hidden", class: "input-cotdiem", value: "2" }),
+        el("input", { type: "hidden", class: "input-cotdiem", value: "3" })
+      );
+
+      const thead = el("thead", {}, [
+        el("tr", {}, [
+          el("th", { text: "STT" }),
+          el("th", { text: "Mã SV" }),
+          el("th", { text: "Họ và tên" }),
+          el("th", { class: "num", text: "Điểm KT" + currentCol }),
+        ]),
+      ]);
+
+      const tbody = el("tbody");
+      const colScores = cls.scores[currentCol] || {};
+      store.students.forEach((sv, idx) => {
+        const val = colScores[sv.msv] ?? "0.0";
+        const isLocked = cls.lockedMsvs.includes(sv.msv);
+        const inp = el("input", {
+          type: "text",
+          class: "input-diem",
+          name: "diem[]",
+          value: val,
+        });
+        if (isLocked) inp.readOnly = true;
+        tbody.append(
+          el("tr", {}, [
+            el("td", { text: String(idx + 1) }),
+            el("td", {}, [
+              sv.msv,
+              el("input", { type: "hidden", name: "sinhvien[]", value: sv.msv }),
+            ]),
+            el("td", { text: sv.name + (isLocked ? " (Ô khóa)" : "") }),
+            el("td", { class: "num" }, [inp]),
+          ])
+        );
+      });
+
+      const colSwitcher = el("div", { class: "ums-col-tabs" }, [
+        el("span", { text: "Cột UMS:" }),
+        ...["1", "2", "3"].map((k) =>
+          el("button", {
+            type: "button",
+            class: "ums-btn" + (currentCol === k ? " ums-btn-primary" : ""),
+            text: "KT" + k,
+            onclick: () => {
+              currentCol = k;
+              renderScreen(currentScreen);
+            },
+          })
+        ),
+      ]);
+
+      const saveBtn = el("button", {
+        type: "button",
+        class: "ums-btn ums-btn-primary",
+        onclick: "teaching_LuuDiemQTHT()",
+        text: "Lưu điểm QTHT",
+      });
+      saveBtn.addEventListener("click", () => window.teaching_LuuDiemQTHT());
+
+      const panel = el("div", { class: "ums-panel" }, [
+        el("table", { class: "table" }, [thead, tbody]),
+        el("div", { class: "ums-actions" }, [colSwitcher, saveBtn]),
+      ]);
+      form.append(panel);
+      root.replaceChildren(head, form);
+    }
+
+    function renderMarkView() {
+      const cls = store.getClass("2026-2027.1.SIN204.001");
+      const head = el("div", { class: "ums-page-head" }, [
+        el("div", {}, [
+          el("h1", { text: "Xem điểm quá trình học tập — " + cls.subjectName }),
+          el("div", { class: "ums-sub", text: "Lớp HP: " + cls.code + " · Hệ số: [" + cls.weights.join(",") + "]" }),
+        ]),
+      ]);
+
+      const hiddenWeights = cls.weights.map((w, idx) =>
+        el("input", { type: "hidden", name: "hsDiemKT" + (idx + 1), value: String(w) })
+      );
+
+      const thead = el("thead", {}, [
+        el("tr", {}, [
+          el("th", { text: "STT" }),
+          el("th", { text: "Mã SV" }),
+          el("th", { text: "Họ và tên" }),
+          el("th", { class: "num", text: "Điểm KT1" }),
+          el("th", { class: "num", text: "Điểm KT2" }),
+          el("th", { class: "num", text: "Điểm KT3" }),
+        ]),
+      ]);
+
+      const tbody = el("tbody");
+      store.students.forEach((sv, idx) => {
+        tbody.append(
+          el("tr", {}, [
+            el("td", { text: String(idx + 1) }),
+            el("td", { text: sv.msv }),
+            el("td", { text: sv.name }),
+            el("td", { class: "num", text: cls.scores["1"]?.[sv.msv] || "0.0" }),
+            el("td", { class: "num", text: cls.scores["2"]?.[sv.msv] || "0.0" }),
+            el("td", { class: "num", text: cls.scores["3"]?.[sv.msv] || "0.0" }),
+          ])
+        );
+      });
+
+      const inputLink = el("a", {
+        class: "ums-link",
+        href: "/giangvien/Teaching/MiddleCourseMarkInput/" + encodeURIComponent(cls.code) + "/",
+        text: "Sang trang Nhập điểm QTHT",
+        onclick: (e) => {
+          e.preventDefault();
+          renderScreen("markInput");
+          runCore();
+        },
+      });
+      const cfgBtn = el("button", {
+        type: "button",
+        class: "ums-btn",
+        onclick: "teaching_NhapCauHinhDiem()",
+        text: "Qui định hệ số QTHT",
+      });
+      cfgBtn.addEventListener("click", () => window.teaching_NhapCauHinhDiem());
+
+      const panel = el("div", { class: "ums-panel" }, [
+        ...hiddenWeights,
+        el("table", { class: "table" }, [thead, tbody]),
+        el("div", { class: "ums-actions" }, [inputLink, cfgBtn]),
+      ]);
+      root.replaceChildren(head, panel);
+    }
+
+    function renderOther() {
+      const head = el("div", { class: "ums-page-head" }, [
+        el("div", {}, [
+          el("h1", { text: "Thời khóa biểu giảng dạy" }),
+          el("div", { class: "ums-sub", text: "/giangvien/TimeTable · Trang không thuộc luồng nhập điểm trực tiếp" }),
+        ]),
+      ]);
+      const panel = el("div", { class: "ums-panel" }, [
+        el("div", { style: "padding:18px;color:#475569", text: "Màn hình mô phỏng trang ngoài luồng để kiểm thử hộp thoại hướng dẫn điều hướng của TdyTools." }),
+      ]);
+      root.replaceChildren(head, panel);
+    }
+
+    function removeOverlay() {
+      const prev = document.getElementById("tdy-nhapdiem-overlay");
+      if (prev) {
+        if (typeof prev._cleanup === "function") prev._cleanup();
+        prev.remove();
+      }
+    }
+
+    function renderScreen(screen) {
+      currentScreen = SCREEN_PATHS[screen] ? screen : "markInput";
+      removeOverlay();
+      if (currentScreen === "courseList") renderCourseList();
+      else if (currentScreen === "markView") renderMarkView();
+      else if (currentScreen === "other") renderOther();
+      else renderMarkInput();
+    }
+
+    function runCore() {
+      removeOverlay();
+      window.__TDY_PREVIEW_ORIGIN__ = location.origin;
+      window.__TDY_PREVIEW_PATH__ = SCREEN_PATHS[currentScreen] || SCREEN_PATHS.markInput;
+      const old = document.getElementById("tdy-preview-core-script");
+      if (old) old.remove();
+      return new Promise((resolve) => {
+        const s = document.createElement("script");
+        s.id = "tdy-preview-core-script";
+        s.src = "/preview/api/core.js?t=" + Date.now();
+        s.onload = () => resolve(true);
+        s.onerror = () => {
+          showToast("Không tải được /preview/api/core.js — hãy bấm Chạy lại tool hoặc tải lại trang.");
+          resolve(false);
+        };
+        document.body.append(s);
+      });
+    }
+
+    async function runScenario(scenarioId) {
+      if (currentScreen !== "markInput") {
+        renderScreen("markInput");
+      }
+      await runCore();
+      const waitModal = () =>
+        new Promise((resolve) => {
+          let tries = 0;
+          const t = setInterval(() => {
+            const ov = document.getElementById("tdy-nhapdiem-overlay");
+            if (ov || tries++ > 40) {
+              clearInterval(t);
+              resolve(ov);
+            }
+          }, 50);
+        });
+      const ov = await waitModal();
+      if (!ov) return;
+
+      if (scenarioId === "xlsx_demo") {
+        const fileInp = ov.querySelector('input[type="file"]');
+        if (fileInp) {
+          const dt = new DataTransfer();
+          dt.items.add(createDemoXlsxFile());
+          fileInp.files = dt.files;
+          fileInp.dispatchEvent(new Event("change", { bubbles: true }));
+        }
+        return;
+      }
+
+      const ta = ov.querySelector("textarea");
+      const nextBtn = [...ov.querySelectorAll("button")].find((b) => b.textContent.includes("Phân tích"));
+      if (!ta || !nextBtn) return;
+
+      const samples = {
+        multi_col: [
+          "STT\tMã sinh viên\tHọ và tên\tĐiểm KT1\tĐiểm KT2\tĐiểm KT3",
+          "1\t24Y1001\tNguyễn Minh Anh\t8.0\t9.0\t8.5",
+          "2\t24Y1002\tTrần Quốc Bảo\t8.2\t7.5\t8.0",
+          "3\t24Y1003\tLê Thị Hồng Châu\t7.5\t8.0\t7.0",
+          "4\t24Y1004\tPhạm Đức Duy\t9.5\t9.0\t9.0",
+          "5\t24Y1005\tHoàng Thảo Nguyên\t7.0\t7.5\t8.0",
+          "6\t24Y1006\tVũ Gia Huy\t8.5\t8.0\t7.5",
+          "7\t24Y1007\tĐặng Khánh Linh\t8.5\t8.5\t9.0",
+          "8\t24Y1008\tBùi Thanh Tùng\t7.5\t7.0\t7.5",
+        ].join("\n"),
+        zero_conflict: [
+          "Mã sinh viên\tĐiểm KT1\tĐiểm KT2",
+          "24Y1001\t0\t8.5",
+          "24Y1002\t0\t7.5",
+          "24Y1003\t7.5\t8.0",
+          "24Y1004\t9.0\t9.5",
+          "24Y1005\t0\t6.5",
+          "24Y1006\t8.0\t8.0",
+          "24Y1007\t8.5\t7.5",
+          "24Y1008\t7.0\t8.0",
+        ].join("\n"),
+        wrong_class: [
+          "Mã sinh viên\tĐiểm KT1",
+          "23D9001\t8.5",
+          "23D9002\t7.0",
+          "23D9003\t9.0",
+          "23D9004\t6.5",
+          "23D9005\t8.0",
+        ].join("\n"),
+        invalid_score: [
+          "Mã sinh viên\tĐiểm KT1",
+          "24Y1001\t8.5",
+          "24Y1002\t11.5",
+          "24Y1003\tvắng",
+          "24Y1004\t9.0",
+          "24Y1005\t7.5",
+          "24Y1006\t8.0",
+          "24Y1007\t8.5",
+          "24Y1008\t7.0",
+        ].join("\n"),
+      };
+
+      ta.value = samples[scenarioId] || samples.multi_col;
+      nextBtn.click();
+
+      if (scenarioId === "zero_conflict") {
+        setTimeout(() => {
+          const ov2 = document.getElementById("tdy-nhapdiem-overlay");
+          const chks = ov2 ? [...ov2.querySelectorAll('input[type="checkbox"]')] : [];
+          const skipZero = chks.find((c) => (c.parentElement?.textContent || "").includes("Bỏ qua ô 0"));
+          if (skipZero && !skipZero.checked) {
+            skipZero.checked = true;
+            skipZero.dispatchEvent(new Event("change", { bubbles: true }));
+          }
+        }, 350);
+      }
+    }
+
+    window.addEventListener("message", (ev) => {
+      if (ev.origin !== window.location.origin) return;
+      const msg = ev.data || {};
+      if (msg.type === "setScreen") {
+        renderScreen(msg.screen);
+        if (msg.autoRun !== false) runCore();
+      } else if (msg.type === "runCore") {
+        runCore();
+      } else if (msg.type === "applyTokens") {
+        overrideStyle.textContent = buildPreviewCssOverrides(msg.tokens);
+      } else if (msg.type === "runScenario") {
+        runScenario(msg.scenario);
+      } else if (msg.type === "setDelay") {
+        store.setDelay(msg.delayMs);
+      } else if (msg.type === "resetMock") {
+        store.reset();
+        renderScreen(currentScreen);
+        runCore();
+        showToast("Đã đặt lại toàn bộ dữ liệu lớp học phần & điểm mô phỏng.");
+      } else if (msg.type === "downloadSampleXlsx") {
+        const f = createDemoXlsxFile();
+        const url = URL.createObjectURL(f);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = f.name;
+        document.body.append(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 2000);
+      }
+    });
+
+    renderScreen(currentScreen);
+    runCore();
+  </script>
+</body>
+</html>
