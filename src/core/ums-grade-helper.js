@@ -82,72 +82,89 @@
   const PASTE_KEY = /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent || "") ? "\u2318+V" : "Ctrl+V";
   const O = "#" + OVERLAY_ID;
   const THEME_CSS =
-    O + "{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:999999;display:flex;align-items:center;justify-content:center;padding:14px;font:13px/1.45 Tahoma,Arial,sans-serif;color:#000;box-sizing:border-box}" +
+    O + "{position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:999999;display:flex;align-items:center;justify-content:center;padding:14px;font:13px/1.45 'Be Vietnam Pro',-apple-system,BlinkMacSystemFont,'Segoe UI',Tahoma,Arial,sans-serif;color:#0f172a;box-sizing:border-box}" +
     O + " *," + O + " *::before," + O + " *::after{box-sizing:border-box}" +
-    O + " .tdy-box{background:#f2f2f2;color:#000;border:1px solid #999;border-radius:6px;width:100%;max-height:92vh;display:flex;flex-direction:column;box-shadow:0 5px 15px rgba(0,0,0,.35);overflow:hidden;font-family:Tahoma,Arial,sans-serif}" +
-    O + " .tdy-head{padding:11px 16px;border-bottom:1px solid #2b4c75;display:flex;align-items:flex-start;justify-content:space-between;gap:12px;background:#365f91;color:#fff;flex-shrink:0}" +
+    O + " .tdy-box{background:#f8fafc;color:#0f172a;border:1px solid #cbd5e1;border-top:3px solid #0b5d56;border-radius:8px;width:100%;max-height:92vh;display:flex;flex-direction:column;box-shadow:0 12px 32px rgba(15,23,42,.22);overflow:hidden;font-family:'Be Vietnam Pro',-apple-system,BlinkMacSystemFont,'Segoe UI',Tahoma,Arial,sans-serif}" +
+    O + " .tdy-head{padding:12px 16px;border-bottom:1px solid #e2e8f0;display:flex;align-items:flex-start;justify-content:space-between;gap:12px;background:#fff;color:#0f172a;flex-shrink:0}" +
     O + " .tdy-head-l{min-width:0;flex:1}" +
     O + " .tdy-title-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px}" +
-    O + " .tdy-title{font:700 15px/1.3 Arial,sans-serif;color:#fff;margin:0}" +
-    O + " .tdy-year{display:inline-block;padding:1px 7px;border-radius:3px;background:#fff8f3;border:1px solid #f0c9a8;color:#aa4400;font:700 11.5px/1.4 Tahoma,Arial,sans-serif;white-space:nowrap}" +
-    O + " .tdy-sub{font-size:12px;color:#e6eef7;margin-top:3px;line-height:1.4}" +
-    O + " .tdy-x{border:0;background:transparent;color:#fff;opacity:.85;width:28px;height:28px;border-radius:4px;cursor:pointer;font:700 22px/1 Arial,sans-serif;flex-shrink:0;padding:0}" +
-    O + " .tdy-x:hover:not(:disabled){opacity:1;background:rgba(255,255,255,.12)}" +
+    O + " .tdy-brand-svg{width:22px;height:22px;flex-shrink:0;display:block}" +
+    O + " .tdy-title{font:700 15px/1.3 'Be Vietnam Pro',-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;color:#0f172a;margin:0;letter-spacing:-.01em}" +
+    O + " .tdy-year{display:inline-block;padding:2px 8px;border-radius:4px;background:#fff7ed;border:1px solid #fdba74;color:#aa4400;font:700 11.5px/1.35 'Be Vietnam Pro',Tahoma,Arial,sans-serif;white-space:nowrap}" +
+    O + " .tdy-sub{font-size:12px;color:#475569;margin-top:4px;line-height:1.4}" +
+    O + " .tdy-x{border:1px solid transparent;background:transparent;color:#475569;width:32px;height:32px;border-radius:6px;cursor:pointer;font:600 20px/1 Arial,sans-serif;flex-shrink:0;padding:0;display:inline-flex;align-items:center;justify-content:center;transition:background .12s,color .12s}" +
+    O + " .tdy-x:hover:not(:disabled){background:#f1f5f9;color:#0f172a;border-color:#cbd5e1}" +
     O + " .tdy-x:disabled{opacity:.4;cursor:not-allowed}" +
-    O + " .tdy-body{padding:12px 16px;overflow-y:auto;flex:1;min-height:0;background:#f2f2f2}" +
-    O + " .tdy-foot{padding:10px 16px;border-top:1px solid #d9d9d9;background:#fff;display:none;flex-shrink:0}" +
-    O + " .tdy-sec-title{font:700 14px/1.3 Arial,sans-serif;color:#004275;border-bottom:1px solid #d9d9d9;padding-bottom:4px;margin:0 0 8px}" +
-    O + " .tdy-panel{background:#fff;border:1px solid #d9d9d9;border-radius:4px;padding:10px 12px;margin-bottom:10px}" +
-    O + " .tdy-note{padding:8px 11px;border-radius:4px;margin-bottom:10px;font-size:12.5px;line-height:1.45;border:1px solid #d9d9d9;background:#fff;color:#000}" +
-    O + " .tdy-note-ok{background:#eef9f0;border-color:#b7dfb9;color:#1e6b34}" +
-    O + " .tdy-note-warn{background:#fcf8e3;border-color:#faebcc;color:#8a5300}" +
-    O + " .tdy-note-err{background:#f2dede;border-color:#ebccd1;color:#a94442}" +
-    O + " .tdy-note-info{background:#eaf3fb;border-color:#bcd7ee;color:#004275}" +
-    O + " .tdy-btn{display:inline-block;padding:5px 12px;border-radius:4px;border:1px solid #ccc;background:#fff;color:#333;cursor:pointer;font:600 13px/1.4 Tahoma,Arial,sans-serif;white-space:nowrap}" +
-    O + " .tdy-btn:hover:not(:disabled){background:#e6e6e6;border-color:#adadad}" +
-    O + " .tdy-btn:disabled{opacity:.55;cursor:not-allowed}" +
-    O + " .tdy-btn-sm{padding:3px 9px;font-size:12px}" +
-    O + " .tdy-btn-xs{padding:2px 7px;font-size:11.5px;font-weight:400}" +
-    O + " .tdy-btn-primary{background:#337ab7;border-color:#2e6da4;color:#fff}" +
-    O + " .tdy-btn-primary:hover:not(:disabled){background:#286090;border-color:#204d74}" +
-    O + " .tdy-btn-success{background:#5cb85c;border-color:#4cae4c;color:#fff}" +
-    O + " .tdy-btn-success:hover:not(:disabled){background:#449d44;border-color:#398439}" +
-    O + " .tdy-btn-warn{background:#f0ad4e;border-color:#eea236;color:#fff}" +
-    O + " .tdy-btn-warn:hover:not(:disabled){background:#ec971f;border-color:#d58512}" +
-    O + " .tdy-btn-danger{background:#d9534f;border-color:#d43f3a;color:#fff}" +
-    O + " .tdy-btn-danger:hover:not(:disabled){background:#c9302c;border-color:#ac2925}" +
-    O + " .tdy-inp," + O + " .tdy-ta," + O + " .tdy-sel{border:1px solid #ccc;border-radius:4px;background:#fff;color:#000;font:13px/1.4 Tahoma,Arial,sans-serif;padding:5px 8px}" +
-    O + " .tdy-inp:focus," + O + " .tdy-ta:focus," + O + " .tdy-sel:focus{outline:0;border-color:#66afe9}" +
-    O + " .tdy-inp::placeholder," + O + " .tdy-ta::placeholder{font-family:Tahoma,Arial,sans-serif}" +
-    O + " .tdy-ta{width:100%;font:12.5px/1.45 Consolas,Menlo,monospace;resize:vertical}" +
-    O + " .tdy-sel{padding:2px 5px;font-size:12.5px}" +
-    O + " .tdy-mono{font-family:Consolas,Menlo,monospace;font-variant-numeric:tabular-nums}" +
-    O + " .tdy-dz{border:1px dashed #337ab7;background:#fff;border-radius:4px;padding:16px 14px;text-align:center;cursor:pointer;margin-bottom:10px}" +
-    O + " .tdy-dz:hover," + O + " .tdy-dz.is-over{background:#eaf3fb;border-color:#2e6da4}" +
-    O + " .tdy-tbl-wrap{border:1px solid #d9d9d9;border-radius:4px;background:#fff;overflow:auto;max-height:330px}" +
-    O + " .tdy-tbl{width:100%;border-collapse:collapse;font-size:12.5px;line-height:1.45;font-variant-numeric:tabular-nums;color:#000}" +
-    O + " .tdy-tbl th," + O + " .tdy-tbl td{border:1px solid #ddd;border-radius:0;padding:6px 8px;text-align:left;vertical-align:middle}" +
-    O + " .tdy-tbl thead th{background:#d2d2d2;color:#000;font-weight:700;position:sticky;top:0;z-index:2;border-bottom-color:#bbb}" +
+    O + " .tdy-body{padding:14px 16px;overflow-y:auto;flex:1;min-height:0;background:#f8fafc}" +
+    O + " .tdy-foot{padding:11px 16px;border-top:1px solid #e2e8f0;background:#fff;display:none;flex-shrink:0}" +
+    O + " .tdy-sec-title{font:700 13.5px/1.3 'Be Vietnam Pro',Arial,sans-serif;color:#0f172a;border-bottom:1px solid #e2e8f0;padding-bottom:6px;margin:0 0 10px}" +
+    O + " .tdy-panel{background:#fff;border:1px solid #cbd5e1;border-radius:8px;padding:12px 14px;margin-bottom:10px}" +
+    O + " .tdy-note{padding:9px 12px;border-radius:6px;margin-bottom:10px;font-size:12.5px;line-height:1.45;border:1px solid #cbd5e1;background:#fff;color:#0f172a}" +
+    O + " .tdy-note-ok{background:#ecfdf5;border-color:#a7f3d0;color:#15803d}" +
+    O + " .tdy-note-warn{background:#fffbeb;border-color:#fde68a;color:#b45309}" +
+    O + " .tdy-note-err{background:#fef2f2;border-color:#fecaca;color:#b91c1c}" +
+    O + " .tdy-note-info{background:#f0fdfa;border-color:#99f6e4;color:#0b5d56}" +
+    O + " .tdy-btn{display:inline-flex;align-items:center;justify-content:center;gap:5px;padding:6px 13px;border-radius:6px;border:1px solid #cbd5e1;background:#fff;color:#334155;cursor:pointer;font:600 12.5px/1.35 'Be Vietnam Pro',Tahoma,Arial,sans-serif;white-space:nowrap;transition:background .12s,border-color .12s}" +
+    O + " .tdy-btn:hover:not(:disabled){background:#f1f5f9;border-color:#94a3b8;color:#0f172a}" +
+    O + " .tdy-btn:disabled{opacity:.5;cursor:not-allowed}" +
+    O + " .tdy-btn-sm{padding:4px 10px;font-size:12px}" +
+    O + " .tdy-btn-xs{padding:2px 8px;font-size:11.5px;font-weight:600}" +
+    O + " .tdy-btn-primary{background:#0b5d56;border-color:#0b5d56;color:#fff}" +
+    O + " .tdy-btn-primary:hover:not(:disabled){background:#094a44;border-color:#094a44;color:#fff}" +
+    O + " .tdy-btn-success{background:#15803d;border-color:#15803d;color:#fff}" +
+    O + " .tdy-btn-success:hover:not(:disabled){background:#166534;border-color:#166534;color:#fff}" +
+    O + " .tdy-btn-warn{background:#d97706;border-color:#d97706;color:#fff}" +
+    O + " .tdy-btn-warn:hover:not(:disabled){background:#b45309;border-color:#b45309;color:#fff}" +
+    O + " .tdy-btn-danger{background:#dc2626;border-color:#dc2626;color:#fff}" +
+    O + " .tdy-btn-danger:hover:not(:disabled){background:#b91c1c;border-color:#b91c1c;color:#fff}" +
+    O + " .tdy-inp," + O + " .tdy-ta," + O + " .tdy-sel{border:1px solid #cbd5e1;border-radius:6px;background:#fff;color:#0f172a;font:13px/1.4 'Be Vietnam Pro',Tahoma,Arial,sans-serif;padding:5px 9px}" +
+    O + " .tdy-inp:focus," + O + " .tdy-ta:focus," + O + " .tdy-sel:focus{outline:0;border-color:#0b5d56;box-shadow:0 0 0 2px rgba(11,93,86,.18)}" +
+    O + " .tdy-inp::placeholder," + O + " .tdy-ta::placeholder{font-family:'Be Vietnam Pro',Tahoma,Arial,sans-serif;color:#94a3b8}" +
+    O + " .tdy-ta{width:100%;font:12.5px/1.45 'JetBrains Mono',Consolas,Menlo,monospace;resize:vertical}" +
+    O + " .tdy-sel{padding:3px 7px;font-size:12.5px}" +
+    O + " .tdy-mono{font-family:'JetBrains Mono',Consolas,Menlo,monospace;font-variant-numeric:tabular-nums}" +
+    O + " .tdy-dz{border:1.5px dashed #0b5d56;background:#f0fdfa;border-radius:8px;padding:18px 14px;text-align:center;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;transition:background .12s,border-color .12s}" +
+    O + " .tdy-dz:hover," + O + " .tdy-dz.is-over{background:#ccfbf1;border-color:#094a44}" +
+    O + " .tdy-tbl-wrap{border:1px solid #cbd5e1;border-radius:8px;background:#fff;overflow:auto;max-height:340px}" +
+    O + " .tdy-tbl{width:100%;border-collapse:collapse;font-size:12.5px;line-height:1.45;font-variant-numeric:tabular-nums;color:#0f172a}" +
+    O + " .tdy-tbl th," + O + " .tdy-tbl td{border:1px solid #cbd5e1;border-radius:0;padding:6px 9px;text-align:left;vertical-align:middle}" +
+    O + " .tdy-tbl thead th{background:#e2e8f0;color:#0f172a;font-weight:700;position:sticky;top:0;z-index:2;border-bottom:1px solid #94a3b8}" +
     O + " .tdy-tbl tbody tr:nth-child(odd){background:#fff}" +
-    O + " .tdy-tbl tbody tr:nth-child(even){background:#f3f3f3}" +
-    O + " .tdy-tbl tbody tr:hover{background:#eaf3fb}" +
-    O + " .tdy-stats{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:8px;font-variant-numeric:tabular-nums}" +
-    O + " .tdy-badge{display:inline-block;padding:2px 7px;border-radius:3px;font-size:11.5px;font-weight:700;border:1px solid transparent;white-space:nowrap}" +
-    O + " .tdy-b-new{color:#1e6b34;background:#eef9f0;border-color:#b7dfb9}" +
-    O + " .tdy-b-ow{color:#8a5300;background:#fcf8e3;border-color:#faebcc}" +
-    O + " .tdy-b-zc{color:#b84400;background:#fff3e0;border-color:#f5c894}" +
-    O + " .tdy-b-err{color:#a94442;background:#f2dede;border-color:#ebccd1}" +
-    O + " .tdy-b-neu{color:#555;background:#f3f3f3;border-color:#d9d9d9}" +
-    O + " .tdy-b-info{color:#004275;background:#eaf3fb;border-color:#bcd7ee}" +
-    O + " .tdy-c-new{color:#1e6b34;background:#eef9f0;font-weight:700}" +
-    O + " .tdy-c-ow{color:#8a5300;background:#fcf8e3;font-weight:700}" +
-    O + " .tdy-c-err{color:#a94442;background:#f2dede;font-weight:700}" +
-    O + " .tdy-c-neu{color:#555}" +
-    O + " .tdy-log{display:none;margin-top:10px;padding:9px 10px;background:#062f3c;color:#e6eef2;border:1px solid #04212b;border-radius:4px;font:12px/1.5 Consolas,Menlo,monospace;max-height:200px;overflow-y:auto;white-space:pre-wrap}" +
+    O + " .tdy-tbl tbody tr:nth-child(even){background:#f8fafc}" +
+    O + " .tdy-tbl tbody tr:hover{background:#f0fdfa}" +
+    O + " .tdy-stats{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;font-variant-numeric:tabular-nums}" +
+    O + " .tdy-badge{display:inline-block;padding:2px 8px;border-radius:4px;font-size:11.5px;font-weight:700;border:1px solid transparent;white-space:nowrap}" +
+    O + " .tdy-b-new{color:#0b5d56;background:#f0fdfa;border-color:#99f6e4}" +
+    O + " .tdy-b-ow{color:#b45309;background:#fffbeb;border-color:#fde68a}" +
+    O + " .tdy-b-zc{color:#aa4400;background:#fff7ed;border-color:#fdba74}" +
+    O + " .tdy-b-err{color:#b91c1c;background:#fef2f2;border-color:#fecaca}" +
+    O + " .tdy-b-neu{color:#475569;background:#f1f5f9;border-color:#cbd5e1}" +
+    O + " .tdy-b-info{color:#0b5d56;background:#f0fdfa;border-color:#99f6e4}" +
+    O + " .tdy-c-new{color:#0b5d56;background:#f0fdfa;font-weight:700}" +
+    O + " .tdy-c-ow{color:#b45309;background:#fffbeb;font-weight:700}" +
+    O + " .tdy-c-err{color:#b91c1c;background:#fef2f2;font-weight:700}" +
+    O + " .tdy-c-neu{color:#64748b}" +
+    O + " .tdy-log{display:none;margin-top:10px;padding:10px 12px;background:#0f172a;color:#e2e8f0;border:1px solid #1e293b;border-radius:6px;font:12px/1.5 'JetBrains Mono',Consolas,Menlo,monospace;max-height:200px;overflow-y:auto;white-space:pre-wrap}" +
     O + " .tdy-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px}" +
     O + " .tdy-between{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}" +
-    O + " .tdy-chk-lbl{display:flex;align-items:center;gap:6px;font-size:12.5px;margin:4px 0;cursor:pointer;color:#000}" +
-    O + " .tdy-chk-lbl input{margin:0}";
+    O + " .tdy-chk-lbl{display:flex;align-items:center;gap:6px;font-size:12.5px;margin:4px 0;cursor:pointer;color:#0f172a}" +
+    O + " .tdy-chk-lbl input{margin:0;accent-color:#0b5d56}" +
+    O + " .tdy-stepper{display:flex;align-items:center;gap:8px;padding:8px 12px;background:#fff;border:1px solid #cbd5e1;border-radius:8px;margin-bottom:10px;font-size:12px;color:#64748b;flex-wrap:wrap}" +
+    O + " .tdy-step{display:inline-flex;align-items:center;gap:6px;font-weight:600}" +
+    O + " .tdy-step-num{width:20px;height:20px;border-radius:999px;display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;background:#e2e8f0;color:#475569}" +
+    O + " .tdy-step.is-active{color:#0b5d56}" +
+    O + " .tdy-step.is-active .tdy-step-num{background:#0b5d56;color:#fff}" +
+    O + " .tdy-step.is-done{color:#15803d}" +
+    O + " .tdy-step.is-done .tdy-step-num{background:#15803d;color:#fff}" +
+    O + " .tdy-step-sep{flex:1;min-width:16px;height:1px;background:#cbd5e1}" +
+    O + " .tdy-grid-2{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:stretch}" +
+    O + " @media(max-width:640px){" + O + " .tdy-grid-2{grid-template-columns:1fr}}" +
+    O + " .tdy-kpi-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:10px}" +
+    O + " .tdy-kpi{background:#fff;border:1px solid #cbd5e1;border-radius:8px;padding:10px 12px}" +
+    O + " .tdy-kpi-lbl{font-size:11.5px;color:#64748b;font-weight:600}" +
+    O + " .tdy-kpi-val{font:700 18px/1.25 'JetBrains Mono',Consolas,monospace;color:#0f172a;margin-top:3px}" +
+    O + " .tdy-prog-track{width:84px;height:6px;background:#e2e8f0;border-radius:999px;overflow:hidden;display:inline-block;vertical-align:middle;margin-right:8px}" +
+    O + " .tdy-prog-fill{display:block;height:100%;background:#0b5d56;border-radius:999px}";
 
   const mkEl = (tag, css, text) => {
     const el = document.createElement(tag);
@@ -166,6 +183,38 @@
     b.type = "button";
     if (onClick) b.onclick = onClick;
     return b;
+  };
+
+  const mkBrandSvg = () => {
+    const ns = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(ns, "svg");
+    svg.setAttribute("viewBox", "0 0 100 100");
+    svg.setAttribute("class", "tdy-brand-svg");
+    svg.setAttribute("aria-hidden", "true");
+    const add = (tag, attrs, parent = svg) => {
+      const n = document.createElementNS(ns, tag);
+      for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+      parent.append(n);
+      return n;
+    };
+    add("circle", { cx: "50", cy: "50", r: "46", fill: "#0b5d56" });
+    const g = add("g", { fill: "none", stroke: "#fff", "stroke-width": "6.2", "stroke-linecap": "round", "stroke-linejoin": "round" });
+    add("circle", { cx: "40", cy: "55", r: "9.6" }, g);
+    add("path", { d: "M49.6 34.4v30.2M59 45.4l9.6 9.6-9.6 9.6" }, g);
+    return svg;
+  };
+
+  const mkStepper = (activeStep) => {
+    const wrap = mkCls("div", "tdy-stepper");
+    const labels = ["N\u1ea1p d\u1eef li\u1ec7u", "Xem tr\u01b0\u1edbc & \u0110\u1ed1i chi\u1ebfu", "L\u01b0u l\u00ean UMS"];
+    labels.forEach((lbl, idx) => {
+      const num = idx + 1;
+      const step = mkCls("span", "tdy-step" + (num === activeStep ? " is-active" : num < activeStep ? " is-done" : ""));
+      step.append(mkCls("span", "tdy-step-num", num < activeStep ? "\u2713" : String(num)), document.createTextNode(lbl));
+      wrap.append(step);
+      if (idx < labels.length - 1) wrap.append(mkCls("span", "tdy-step-sep"));
+    });
+    return wrap;
   };
 
   const closeExistingModal = () => {
@@ -192,7 +241,7 @@
     const headLeft = mkCls("div", "tdy-head-l");
     const titleRow = mkCls("div", "tdy-title-row");
     const hTitle = mkCls("div", "tdy-title", TITLE);
-    titleRow.append(hTitle);
+    titleRow.append(mkBrandSvg(), hTitle);
     if (SEM_LABEL) {
       titleRow.append(mkCls("span", "tdy-year", SEM_LABEL));
     }
@@ -645,9 +694,9 @@
           620,
           { lockBackdrop: true, onClose: () => { cancelScan = true; } }
         );
-        const progTxt = mkEl("div", "font-size:13px;color:#000;margin-bottom:8px", "Chu\u1ea9n b\u1ecb qu\u00e9t tu\u1ea7n t\u1ef1 (b\u1ea3o \u0111\u1ea3m \u0111\u00fang phi\u00ean UMS)...");
-        const barWrap = mkEl("div", "height:8px;background:#d9d9d9;border:1px solid #ccc;border-radius:4px;overflow:hidden;margin-bottom:12px");
-        const bar = mkEl("div", "height:100%;width:0%;background:#337ab7;transition:width .15s");
+        const progTxt = mkEl("div", "font-size:13px;color:#0f172a;margin-bottom:8px", "Chu\u1ea9n b\u1ecb qu\u00e9t tu\u1ea7n t\u1ef1 (b\u1ea3o \u0111\u1ea3m \u0111\u00fang phi\u00ean UMS)...");
+        const barWrap = mkEl("div", "height:8px;background:#e2e8f0;border:1px solid #cbd5e1;border-radius:999px;overflow:hidden;margin-bottom:12px");
+        const bar = mkEl("div", "height:100%;width:0%;background:#0b5d56;transition:width .15s");
         barWrap.append(bar);
         const bStop = mkBtn("tdy-btn-sm", "H\u1ee7y qu\u00e9t", () => {
           cancelScan = true;
@@ -778,7 +827,7 @@
       const bExpZalo = mkBtn("tdy-btn-sm", "Copy g\u1eedi Zalo");
       const bImpToggle = mkBtn("tdy-btn-sm tdy-btn-primary", "D\u00e1n quy \u0111\u1ecbnh chung");
       syncTop.append(bExpTsv, bExpZalo, bImpToggle);
-      const syncMsg = mkEl("div", "font-size:12px;margin-top:6px;color:#004275;display:none");
+      const syncMsg = mkEl("div", "font-size:12px;margin-top:6px;color:#0b5d56;display:none");
       const impBox = mkEl("div", "margin-top:8px;display:none");
       const impTa = mkCls("textarea", "tdy-ta");
       impTa.style.height = "92px";
@@ -793,7 +842,7 @@
 
       const showSyncMsg = (txt, isErr) => {
         syncMsg.style.display = "block";
-        syncMsg.style.color = isErr ? "#a94442" : "#004275";
+        syncMsg.style.color = isErr ? "#b91c1c" : "#0b5d56";
         syncMsg.textContent = txt;
       };
 
@@ -834,7 +883,7 @@
         };
       };
 
-      const footerCount = mkEl("div", "font-size:12.5px;font-weight:700;color:#004275;font-variant-numeric:tabular-nums");
+      const footerCount = mkEl("div", "font-size:12.5px;font-weight:700;color:#0b5d56;font-variant-numeric:tabular-nums");
       const logBox = mkCls("pre", "tdy-log");
       const appendLog = (line) => {
         logBox.style.display = "block";
@@ -856,14 +905,14 @@
           if (!parsed.ok) {
             it.hint.style.display = "block";
             it.hint.textContent = parsed.err;
-            it.hint.style.color = "#a94442";
+            it.hint.style.color = "#b91c1c";
           } else if (parsed.skip) {
             it.hint.style.display = "none";
             it.hint.textContent = "";
           } else {
             it.hint.style.display = "block";
             it.hint.textContent = "S\u1ebd \u00e1p d\u1ee5ng: " + fmtHsCompact(parsed.nums);
-            it.hint.style.color = "#1e6b34";
+            it.hint.style.color = "#15803d";
           }
 
           let subChange = 0,
@@ -895,7 +944,7 @@
           if (targetNums && subChange === 0 && subBlockedByMode > 0) {
             it.hint.style.display = "block";
             it.hint.textContent = "Kh\u00e1c hi\u1ec7n t\u1ea1i nh\u01b0ng s\u1ebd KH\u00d4NG \u0111\u1ed5i v\u00ec \u0111ang ch\u1ecdn 'Ch\u1ec9 c\u00e0i l\u1edbp ch\u01b0a c\u00f3 h\u1ec7 s\u1ed1'.";
-            it.hint.style.color = "#b84400";
+            it.hint.style.color = "#b45309";
           }
 
           const setC = it.group.classes.filter((c) => !c.err && c.cur && c.cur.some((v) => v > 0)).length;
@@ -912,7 +961,7 @@
             (distinct.length === 1 ? " [" + distinct[0] + "]" : "") +
             (distinct.length > 1 ? " \u00b7 L\u1ec6CH H\u1ec6 S\u1ed0 (" + distinct.join(" vs ") + ")" : "") +
             (errC ? " \u00b7 " + errC + " l\u1ed7i" : "");
-          it.subSummary.style.color = distinct.length > 1 ? "#b84400" : "#555";
+          it.subSummary.style.color = distinct.length > 1 ? "#b45309" : "#475569";
         }
         footerCount.textContent = "S\u1ebd \u0111\u1ed5i: " + willChange + " l\u1edbp \u00b7 B\u1ecf qua: " + willSkip;
       };
@@ -921,7 +970,7 @@
         const card = mkCls("div", "tdy-panel");
         card.style.marginBottom = "0";
         const topRow = mkCls("div", "tdy-between");
-        const titleEl = mkEl("div", "font:700 13px Arial,sans-serif;color:#004275", (idx + 1) + ". " + g.subjectName + " (" + g.subjectCode + ")");
+        const titleEl = mkEl("div", "font:700 13px 'Be Vietnam Pro',Arial,sans-serif;color:#0f172a", (idx + 1) + ". " + g.subjectName + " (" + g.subjectCode + ")");
         const topBtns = mkCls("div", "tdy-row");
         topBtns.style.gap = "5px";
         const bToggleCls = mkBtn("tdy-btn-xs", "\u25b6 Xem " + g.classes.length + " l\u1edbp");
@@ -929,8 +978,8 @@
         topBtns.append(bToggleCls, bResetSub);
         topRow.append(titleEl, topBtns);
 
-        const subSummary = mkEl("div", "font-size:12px;margin-top:3px;color:#555");
-        const clsList = mkEl("div", "display:none;margin-top:8px;padding:6px 8px;background:#f3f3f3;border:1px solid #d9d9d9;border-radius:4px;max-height:170px;overflow-y:auto");
+        const subSummary = mkEl("div", "font-size:12px;margin-top:3px;color:#475569");
+        const clsList = mkEl("div", "display:none;margin-top:8px;padding:6px 8px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:4px;max-height:170px;overflow-y:auto");
         g.classes.forEach((cls) => {
           const row = mkCls("label", "tdy-chk-lbl");
           row.style.fontSize = "12px";
@@ -940,9 +989,9 @@
           chk.onchange = syncAllStates;
           const badge = mkCls("span", "tdy-badge tdy-b-neu");
           const codeSpan = mkCls("span", "tdy-mono", cls.code);
-          codeSpan.style.cssText = "font-weight:700;color:#004275";
+          codeSpan.style.cssText = "font-weight:700;color:#0b5d56";
           const cfgSpan = mkCls("span", "tdy-mono");
-          cfgSpan.style.cssText = "color:#555;font-size:11.5px";
+          cfgSpan.style.cssText = "color:#475569;font-size:11.5px";
           cls.chk = chk;
           cls.badge = badge;
           cls.cfgSpan = cfgSpan;
@@ -964,13 +1013,13 @@
 
         const chipRow = mkCls("div", "tdy-row");
         chipRow.style.cssText = "gap:5px;margin-top:6px";
-        chipRow.append(mkEl("span", "font-size:11.5px;color:#555", "G\u1ee3i \u00fd:"));
+        chipRow.append(mkEl("span", "font-size:11.5px;color:#475569", "G\u1ee3i \u00fd:"));
         ["1,1", "1,2", "1,1,2", "1,2,2"].forEach((preset) => {
           const ch = mkBtn("tdy-btn-xs tdy-mono", preset, () => {
             inp.value = preset;
             syncAllStates();
           });
-          ch.style.color = "#004275";
+          ch.style.color = "#0b5d56";
           chipRow.append(ch);
         });
         if (Object.prototype.hasOwnProperty.call(historyMap, g.subjectCode)) {
@@ -980,7 +1029,7 @@
               inp.value = hVal;
               syncAllStates();
             });
-            chLast.style.cssText = "border-color:#b7dfb9;background:#eef9f0;color:#1e6b34;font-weight:700";
+            chLast.style.cssText = "border-color:#99f6e4;background:#f0fdfa;color:#0b5d56;font-weight:700";
             chipRow.append(chLast);
           }
         }
@@ -1458,8 +1507,8 @@
       );
       pm.showFooter();
       const dropZone = mkCls("div", "tdy-dz");
-      const dzTitle = mkEl("div", "font:700 13.5px Arial,sans-serif;color:#004275", "Ch\u1ecdn ho\u1eb7c k\u00e9o th\u1ea3 t\u1ec7p Excel (.xlsx) t\u1eeb UMS");
-      const dzSub = mkEl("div", "font-size:12px;color:#555;margin-top:4px", "T\u1ef1 nh\u1eadn di\u1ec7n MSSV, c\u1ed9t KT1\u2013KT5 v\u00e0 ki\u1ec3m tra m\u00e3 l\u1edbp h\u1ecdc ph\u1ea7n");
+      const dzTitle = mkEl("div", "font:700 13.5px 'Be Vietnam Pro',Arial,sans-serif;color:#0b5d56", "Ch\u1ecdn ho\u1eb7c k\u00e9o th\u1ea3 t\u1ec7p Excel (.xlsx) t\u1eeb UMS");
+      const dzSub = mkEl("div", "font-size:12px;color:#475569;margin-top:4px", "T\u1ef1 nh\u1eadn di\u1ec7n MSSV, c\u1ed9t KT1\u2013KT5 v\u00e0 ki\u1ec3m tra m\u00e3 l\u1edbp h\u1ecdc ph\u1ea7n");
       const fileInp = mkEl("input", "display:none");
       fileInp.type = "file";
       fileInp.accept = ".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
@@ -1477,7 +1526,10 @@
       const pErr = mkCls("div", "tdy-note tdy-note-err");
       pErr.style.cssText = "display:none;margin:8px 0 0";
       pasteCard.append(pTitle, pTa, pErr);
-      pm.body.append(dropZone, pasteCard);
+      const inputGrid = mkCls("div", "tdy-grid-2");
+      dropZone.style.marginBottom = "0";
+      inputGrid.append(dropZone, pasteCard);
+      pm.body.append(mkStepper(1), inputGrid);
 
       const pFoot = mkCls("div", "tdy-row");
       pFoot.style.justifyContent = "flex-end";
@@ -1746,6 +1798,7 @@
           940
         );
         vm.showFooter();
+        vm.body.append(mkStepper(2));
 
         if (st.fileClassMismatch) {
           vm.body.append(
@@ -1769,9 +1822,9 @@
         const mapGrid = mkCls("div", "tdy-row");
         mapGrid.style.gap = "6px";
         for (let c = 0; c < st.maxCols; c++) {
-          const item = mkEl("div", "display:flex;align-items:center;gap:5px;background:#f9f9f9;border:1px solid #d9d9d9;border-radius:4px;padding:3px 7px;font-size:12px");
+          const item = mkEl("div", "display:flex;align-items:center;gap:5px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:6px;padding:3px 7px;font-size:12px");
           const hdr = (st.headerRow && st.headerRow[c]) || (st.matrix[0] && st.matrix[0][c]) || "";
-          item.append(mkEl("span", "color:#555", (hdr ? hdr.slice(0, 18) : "C\u1ed9t " + (c + 1)) + ":"));
+          item.append(mkEl("span", "color:#475569", (hdr ? hdr.slice(0, 18) : "C\u1ed9t " + (c + 1)) + ":"));
           if (c === st.msvColIdx) {
             item.append(mkCls("span", "tdy-badge tdy-b-new", "MSSV"));
           } else {
@@ -1833,7 +1886,7 @@
         const logBox = mkCls("pre", "tdy-log");
 
         const footWrap = mkCls("div", "tdy-between");
-        const footNote = mkEl("div", "font-size:12.5px;color:#333");
+        const footNote = mkEl("div", "font-size:12.5px;color:#334155");
         const footBtns = mkCls("div", "tdy-row");
         const bSave = mkBtn("tdy-btn-primary", "L\u01b0u \u0111i\u1ec3m");
         const bStop = mkBtn("tdy-btn-warn", "D\u1eebng");
@@ -1979,7 +2032,7 @@
             tr.append(tdIdx);
             if (st.hasMsv) {
               const tdF = mkCls("td", "tdy-mono", pr.fileMsv || "\u2014");
-              tdF.style.color = "#004275";
+              tdF.style.color = "#0b5d56";
               tr.append(tdF);
             }
             const tdMsv = mkCls("td", "tdy-mono");
@@ -2193,6 +2246,25 @@
       m.showFooter();
 
       if (info.colStats.length) {
+        const kpiGrid = mkCls("div", "tdy-kpi-grid");
+        const totalSv = info.colStats[0] ? info.colStats[0].total : info.totalSv || 0;
+        const avgPct = Math.round(
+          info.colStats.reduce((sum, c) => sum + (c.total ? (c.filled / c.total) * 100 : 0), 0) / info.colStats.length
+        );
+        const mkKpi = (lbl, val, accent) => {
+          const card = mkCls("div", "tdy-kpi");
+          card.append(mkCls("div", "tdy-kpi-lbl", lbl));
+          const valEl = mkCls("div", "tdy-kpi-val", val);
+          if (accent) valEl.style.color = "#0b5d56";
+          card.append(valEl);
+          return card;
+        };
+        kpiGrid.append(
+          mkKpi("S\u0129 s\u1ed1 l\u1edbp", totalSv + " SV", false),
+          mkKpi("C\u1ed9t KT \u0111ang m\u1edf", info.colStats.length + " / 5 c\u1ed9t", false),
+          mkKpi("Ti\u1ebfn \u0111\u1ed9 trung b\u00ecnh", avgPct + "%", true)
+        );
+
         const statBox = mkCls("div", "tdy-tbl-wrap");
         const stTbl = mkCls("table", "tdy-tbl");
         const stHead = document.createElement("thead");
@@ -2205,18 +2277,24 @@
         const stBody = document.createElement("tbody");
         info.colStats.forEach((c) => {
           const pct = c.total ? Math.round((c.filled / c.total) * 100) : 0;
-          const color = pct === 100 ? "#1e6b34" : pct > 0 ? "#8a5300" : "#555";
+          const color = pct === 100 ? "#15803d" : pct > 0 ? "#0b5d56" : "#64748b";
           const tr = document.createElement("tr");
           const tdLbl = mkCls("td", "", c.label);
           tdLbl.style.fontWeight = "700";
-          const tdVal = mkCls("td", "tdy-mono", c.filled + "/" + c.total + " SV (" + pct + "%)");
+          const tdVal = mkCls("td", "tdy-mono");
           tdVal.style.cssText = "text-align:right;font-weight:700;color:" + color;
+          const track = mkCls("span", "tdy-prog-track");
+          const fill = mkCls("span", "tdy-prog-fill");
+          fill.style.width = pct + "%";
+          fill.style.background = color;
+          track.append(fill);
+          tdVal.append(track, document.createTextNode(c.filled + "/" + c.total + " SV (" + pct + "%)"));
           tr.append(tdLbl, tdVal);
           stBody.append(tr);
         });
         stTbl.append(stHead, stBody);
         statBox.append(stTbl);
-        m.body.append(statBox, mkEl("div", "font-size:12px;color:#555;margin-top:8px", "Ghi ch\u00fa: Ch\u1ec9 \u0111\u1ebfm \u00f4 c\u00f3 \u0111i\u1ec3m > 0 (UMS hi\u1ec3n th\u1ecb 0.0 cho c\u1ea3 \u00f4 ch\u01b0a nh\u1eadp)."));
+        m.body.append(kpiGrid, statBox, mkEl("div", "font-size:12px;color:#475569;margin-top:8px", "Ghi ch\u00fa: Ch\u1ec9 \u0111\u1ebfm \u00f4 c\u00f3 \u0111i\u1ec3m > 0 (UMS hi\u1ec3n th\u1ecb 0.0 cho c\u1ea3 \u00f4 ch\u01b0a nh\u1eadp)."));
       } else {
         m.body.append(
           mkCls(

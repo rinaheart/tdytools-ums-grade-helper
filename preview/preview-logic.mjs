@@ -1,7 +1,7 @@
 export const DEFAULT_UI_TOKENS = Object.freeze({
-  primaryColor: "#365f91",
-  modalRadius: 6,
-  buttonRadius: 4,
+  primaryColor: "#0b5d56",
+  modalRadius: 8,
+  buttonRadius: 6,
   modalMaxWidth: 920,
   fontSize: 13,
   backdropOpacity: 0.45,
@@ -33,28 +33,27 @@ export function sanitizeUiTokens(input = {}) {
 export function buildPreviewCssOverrides(rawTokens = {}) {
   const t = sanitizeUiTokens(rawTokens);
   const rules = [
-    `#tdy-nhapdiem-overlay { background: rgba(0, 0, 0, ${t.backdropOpacity}) !important; font-size: ${t.fontSize}px !important; }`,
-    `#tdy-nhapdiem-overlay .tdy-box { border-radius: ${t.modalRadius}px !important; max-width: min(${t.modalMaxWidth}px, 96vw) !important; }`,
-    `#tdy-nhapdiem-overlay .tdy-head { background: ${t.primaryColor} !important; border-bottom-color: ${t.primaryColor} !important; }`,
-    `#tdy-nhapdiem-overlay .tdy-sec-title { color: ${t.primaryColor} !important; }`,
+    `#tdy-nhapdiem-overlay { background: rgba(15, 23, 42, ${t.backdropOpacity}) !important; font-size: ${t.fontSize}px !important; }`,
+    `#tdy-nhapdiem-overlay .tdy-box { border-radius: ${t.modalRadius}px !important; max-width: min(${t.modalMaxWidth}px, 96vw) !important; border-top-color: ${t.primaryColor} !important; }`,
+    `#tdy-nhapdiem-overlay .tdy-btn-primary { background: ${t.primaryColor} !important; border-color: ${t.primaryColor} !important; }`,
+    `#tdy-nhapdiem-overlay .tdy-dz { border-color: ${t.primaryColor} !important; }`,
+    `#tdy-nhapdiem-overlay .tdy-step.is-active { color: ${t.primaryColor} !important; }`,
+    `#tdy-nhapdiem-overlay .tdy-step.is-active .tdy-step-num { background: ${t.primaryColor} !important; }`,
     `#tdy-nhapdiem-overlay .tdy-btn, #tdy-nhapdiem-overlay .tdy-inp, #tdy-nhapdiem-overlay .tdy-ta, #tdy-nhapdiem-overlay .tdy-sel, #tdy-nhapdiem-overlay .tdy-panel, #tdy-nhapdiem-overlay .tdy-dz { border-radius: ${t.buttonRadius}px !important; }`,
   ];
-  if (t.primaryColor.toLowerCase() !== DEFAULT_UI_TOKENS.primaryColor.toLowerCase()) {
-    rules.splice(3, 0, `#tdy-nhapdiem-overlay .tdy-btn-primary { background: ${t.primaryColor} !important; border-color: ${t.primaryColor} !important; }`);
-  }
   return rules.join("\n");
 }
 
 export function formatTokenDiffSnippet(rawTokens = {}) {
   const t = sanitizeUiTokens(rawTokens);
   const lines = [
-    "/* TdyTools UI/UX Token Values (UMS Bootstrap 3 + Hitec Flat) */",
-    `Header/Primary color (#365f91 -> ${t.primaryColor})`,
+    "/* TdyTools UI/UX Token Values (Variant C — TdyTools Hybrid) */",
+    `Brand/Primary color (#0b5d56 -> ${t.primaryColor})`,
     `Modal border-radius: ${t.modalRadius}px`,
     `Control/Panel border-radius: ${t.buttonRadius}px`,
     `Modal max-width: ${t.modalMaxWidth}px`,
     `Base font-size: ${t.fontSize}px`,
-    `Overlay backdrop: rgba(0,0,0,${t.backdropOpacity})`,
+    `Overlay backdrop: rgba(15,23,42,${t.backdropOpacity})`,
   ];
   return lines.join("\n");
 }

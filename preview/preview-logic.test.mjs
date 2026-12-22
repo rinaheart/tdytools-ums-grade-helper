@@ -28,27 +28,33 @@ test("sanitizeUiTokens clamps out-of-range values and rejects invalid hex colors
   assert.equal(safe.backdropOpacity, 0.85);
 });
 
-test("buildPreviewCssOverrides applies UMS flat theme tokens and scoped class selectors", () => {
+test("buildPreviewCssOverrides applies Variant C Hybrid tokens without painting over light .tdy-head", () => {
+  assert.equal(DEFAULT_UI_TOKENS.primaryColor, "#0b5d56");
+  assert.equal(DEFAULT_UI_TOKENS.modalRadius, 8);
+  assert.equal(DEFAULT_UI_TOKENS.buttonRadius, 6);
   const css = buildPreviewCssOverrides({
-    primaryColor: "#062F3C",
-    modalRadius: 6,
-    buttonRadius: 4,
+    primaryColor: "#0B5D56",
+    modalRadius: 8,
+    buttonRadius: 6,
     modalMaxWidth: 920,
     fontSize: 13,
     backdropOpacity: 0.45,
   });
-  assert.ok(css.includes("#062f3c"));
-  assert.ok(css.includes(".tdy-box"));
-  assert.ok(css.includes(".tdy-head"));
+  assert.ok(css.includes("#0b5d56"));
+  assert.ok(css.includes("border-top-color: #0b5d56"));
+  assert.ok(!css.includes(".tdy-head"));
   assert.ok(css.includes(".tdy-btn-primary"));
+  assert.ok(css.includes(".tdy-dz"));
+  assert.ok(css.includes(".tdy-step.is-active"));
+  assert.ok(css.includes("border-radius: 8px"));
   assert.ok(css.includes("border-radius: 6px"));
-  assert.ok(css.includes("border-radius: 4px"));
   assert.ok(css.includes("920px"));
-  assert.ok(css.includes("rgba(0, 0, 0, 0.45)"));
+  assert.ok(css.includes("rgba(15, 23, 42, 0.45)"));
 });
 
-test("formatTokenDiffSnippet includes all edited token values", () => {
+test("formatTokenDiffSnippet includes Variant C label and edited token values", () => {
   const txt = formatTokenDiffSnippet({ primaryColor: "#0f524c", modalRadius: 2 });
+  assert.ok(txt.includes("Variant C"));
   assert.ok(txt.includes("#0f524c"));
   assert.ok(txt.includes("2px"));
 });

@@ -2,6 +2,14 @@
 
 Tất cả các thay đổi đáng chú ý của dự án được ghi nhận tại đây theo chuẩn [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) và quy ước phiên bản GMT+7 (`vyyyy.MM.dd.HHmm`).
 
+## [2026.12.22.2306]
+### Changed
+- Áp dụng toàn bộ ngôn ngữ thiết kế **Variant C — TdyTools Hybrid** (`DESIGN.md`) cho 4 màn hình modal trong `src/core/ums-grade-helper.js` mà giữ nguyên 100% logic nghiệp vụ và quy tắc ô trống/điểm `0`:
+  - **Header sáng thương hiệu:** Nền `#FFFFFF`, viền trên `3px solid #0B5D56`, biểu tượng `d>` nội tuyến dựng bằng `createElementNS` (không dùng `innerHTML`), giữ nguyên badge học kỳ `#AA4400`.
+  - **Hệ màu & Bảng dữ liệu:** Nền modal `#F8FAFC`, nút chính & trạng thái điền mới `#0B5D56`, bảng kẻ ô đầy đủ `#CBD5E1` với tiêu đề dính `#E2E8F0` và font stack an toàn CSP (`Be Vietnam Pro` / `JetBrains Mono` / system fallback).
+  - **Cấu trúc luồng 3 bước & KPI:** Thêm thanh tiến trình 3 bước (*Nạp dữ liệu → Xem trước & Đối chiếu → Lưu lên UMS*) và bố cục 2 cột (`.tdy-grid-2`) ở màn hình Nhập điểm; thêm lưới 3 thẻ KPI (`.tdy-kpi-grid`) và thanh tiến độ ngang (`.tdy-prog-track`) ở màn hình Xem tiến độ.
+- Đồng bộ giao diện Preview Studio (`preview/*`) và trang tài liệu (`docs/index.html`) theo hệ token Variant C (`#0B5D56`, bo góc `8px`/`6px`).
+
 ## [2026.12.22.2150]
 ### Fixed
 - Điều chỉnh quy tắc xử lý ô điểm từ Excel đúng nghiệp vụ thực tế UMS: chỉ **ô để trống** mới bỏ qua không nhập; ô ghi **`0`** luôn được coi là điểm `0` hợp lệ để gán `0` điểm (bỏ tùy chọn *"Bỏ qua ô 0 từ Excel"* và trạng thái `zero_conflict` *"Giữ X (file = 0)"*).
