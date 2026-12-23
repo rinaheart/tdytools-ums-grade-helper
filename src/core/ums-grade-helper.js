@@ -81,128 +81,154 @@
 
   const PASTE_KEY = /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent || "") ? "\u2318+V" : "Ctrl+V";
   const O = "#" + OVERLAY_ID;
-  const THEME_CSS =
-    O + "{position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:999999;display:flex;align-items:center;justify-content:center;padding:14px;font:13px/1.45 'Be Vietnam Pro',-apple-system,BlinkMacSystemFont,'Segoe UI',Tahoma,Arial,sans-serif;color:#0f172a;box-sizing:border-box}" +
-    O + " *," + O + " *::before," + O + " *::after{box-sizing:border-box}" +
-    O + " .tdy-box{background:#f8fafc;color:#0f172a;border:1px solid #cbd5e1;border-top:3px solid #0b5d56;border-radius:8px;width:100%;max-height:92vh;display:flex;flex-direction:column;box-shadow:0 12px 32px rgba(15,23,42,.22);overflow:hidden;font-family:'Be Vietnam Pro',-apple-system,BlinkMacSystemFont,'Segoe UI',Tahoma,Arial,sans-serif}" +
-    O + " .tdy-head{padding:12px 16px;border-bottom:1px solid #e2e8f0;display:flex;align-items:flex-start;justify-content:space-between;gap:12px;background:#fff;color:#0f172a;flex-shrink:0}" +
-    O + " .tdy-head-l{min-width:0;flex:1}" +
-    O + " .tdy-title-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px}" +
-    O + " .tdy-brand-svg{width:22px;height:22px;flex-shrink:0;display:block}" +
-    O + " .tdy-title{font:700 15px/1.3 'Be Vietnam Pro',-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;color:#0f172a;margin:0;letter-spacing:-.01em}" +
-    O + " .tdy-year{display:inline-block;padding:2px 8px;border-radius:4px;background:#fff7ed;border:1px solid #fdba74;color:#aa4400;font:700 11.5px/1.35 'Be Vietnam Pro',Tahoma,Arial,sans-serif;white-space:nowrap}" +
-    O + " .tdy-sub{font-size:12px;color:#475569;margin-top:4px;line-height:1.4}" +
-    O + " .tdy-x{border:1px solid transparent;background:transparent;color:#475569;width:32px;height:32px;border-radius:6px;cursor:pointer;font:600 20px/1 Arial,sans-serif;flex-shrink:0;padding:0;display:inline-flex;align-items:center;justify-content:center;transition:background .12s,color .12s}" +
-    O + " .tdy-x:hover:not(:disabled){background:#f1f5f9;color:#0f172a;border-color:#cbd5e1}" +
-    O + " .tdy-x:disabled{opacity:.4;cursor:not-allowed}" +
-    O + " .tdy-body{padding:14px 16px;overflow-y:auto;flex:1;min-height:0;background:#f8fafc}" +
-    O + " .tdy-foot{padding:11px 16px;border-top:1px solid #e2e8f0;background:#fff;display:none;flex-shrink:0}" +
-    O + " .tdy-sec-title{font:700 13.5px/1.3 'Be Vietnam Pro',Arial,sans-serif;color:#0f172a;border-bottom:1px solid #e2e8f0;padding-bottom:6px;margin:0 0 10px}" +
-    O + " .tdy-panel{background:#fff;border:1px solid #cbd5e1;border-radius:8px;padding:12px 14px;margin-bottom:10px}" +
-    O + " .tdy-note{padding:9px 12px;border-radius:6px;margin-bottom:10px;font-size:12.5px;line-height:1.45;border:1px solid #cbd5e1;background:#fff;color:#0f172a}" +
-    O + " .tdy-note-ok{background:#ecfdf5;border-color:#a7f3d0;color:#15803d}" +
-    O + " .tdy-note-warn{background:#fffbeb;border-color:#fde68a;color:#b45309}" +
-    O + " .tdy-note-err{background:#fef2f2;border-color:#fecaca;color:#b91c1c}" +
-    O + " .tdy-note-info{background:#f0fdfa;border-color:#99f6e4;color:#0b5d56}" +
-    O + " .tdy-btn{display:inline-flex;align-items:center;justify-content:center;gap:5px;padding:6px 13px;border-radius:6px;border:1px solid #cbd5e1;background:#fff;color:#334155;cursor:pointer;font:600 12.5px/1.35 'Be Vietnam Pro',Tahoma,Arial,sans-serif;white-space:nowrap;transition:background .12s,border-color .12s}" +
-    O + " .tdy-btn:hover:not(:disabled){background:#f1f5f9;border-color:#94a3b8;color:#0f172a}" +
-    O + " .tdy-btn:disabled{opacity:.5;cursor:not-allowed}" +
-    O + " .tdy-btn-sm{padding:4px 10px;font-size:12px}" +
-    O + " .tdy-btn-xs{padding:2px 8px;font-size:11.5px;font-weight:600}" +
-    O + " .tdy-btn-primary{background:#0b5d56;border-color:#0b5d56;color:#fff}" +
-    O + " .tdy-btn-primary:hover:not(:disabled){background:#094a44;border-color:#094a44;color:#fff}" +
-    O + " .tdy-btn-success{background:#15803d;border-color:#15803d;color:#fff}" +
-    O + " .tdy-btn-success:hover:not(:disabled){background:#166534;border-color:#166534;color:#fff}" +
-    O + " .tdy-btn-warn{background:#d97706;border-color:#d97706;color:#fff}" +
-    O + " .tdy-btn-warn:hover:not(:disabled){background:#b45309;border-color:#b45309;color:#fff}" +
-    O + " .tdy-btn-danger{background:#dc2626;border-color:#dc2626;color:#fff}" +
-    O + " .tdy-btn-danger:hover:not(:disabled){background:#b91c1c;border-color:#b91c1c;color:#fff}" +
-    O + " .tdy-inp," + O + " .tdy-ta," + O + " .tdy-sel{border:1px solid #cbd5e1;border-radius:6px;background:#fff;color:#0f172a;font:13px/1.4 'Be Vietnam Pro',Tahoma,Arial,sans-serif;padding:5px 9px}" +
-    O + " .tdy-inp:focus," + O + " .tdy-ta:focus," + O + " .tdy-sel:focus{outline:0;border-color:#0b5d56;box-shadow:0 0 0 2px rgba(11,93,86,.18)}" +
-    O + " .tdy-inp::placeholder," + O + " .tdy-ta::placeholder{font-family:'Be Vietnam Pro',Tahoma,Arial,sans-serif;color:#94a3b8}" +
-    O + " .tdy-ta{width:100%;font:12.5px/1.45 'JetBrains Mono',Consolas,Menlo,monospace;resize:vertical}" +
-    O + " .tdy-sel{padding:3px 7px;font-size:12.5px}" +
-    O + " .tdy-mono{font-family:'JetBrains Mono',Consolas,Menlo,monospace;font-variant-numeric:tabular-nums}" +
-    O + " .tdy-dz{border:1.5px dashed #0b5d56;background:#f0fdfa;border-radius:8px;padding:18px 14px;text-align:center;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;transition:background .12s,border-color .12s}" +
-    O + " .tdy-dz:hover," + O + " .tdy-dz.is-over{background:#ccfbf1;border-color:#094a44}" +
-    O + " .tdy-tbl-wrap{border:1px solid #cbd5e1;border-radius:8px;background:#fff;overflow:auto;max-height:340px}" +
-    O + " .tdy-tbl{width:100%;border-collapse:collapse;font-size:12.5px;line-height:1.45;font-variant-numeric:tabular-nums;color:#0f172a}" +
-    O + " .tdy-tbl th," + O + " .tdy-tbl td{border:1px solid #cbd5e1;border-radius:0;padding:6px 9px;text-align:left;vertical-align:middle}" +
-    O + " .tdy-tbl thead th{background:#e2e8f0;color:#0f172a;font-weight:700;position:sticky;top:0;z-index:2;border-bottom:1px solid #94a3b8}" +
-    O + " .tdy-tbl tbody tr:nth-child(odd){background:#fff}" +
-    O + " .tdy-tbl tbody tr:nth-child(even){background:#f8fafc}" +
-    O + " .tdy-tbl tbody tr:hover{background:#f0fdfa}" +
-    O + " .tdy-stats{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;font-variant-numeric:tabular-nums}" +
-    O + " .tdy-badge{display:inline-block;padding:2px 8px;border-radius:4px;font-size:11.5px;font-weight:700;border:1px solid transparent;white-space:nowrap}" +
-    O + " .tdy-b-new{color:#0b5d56;background:#f0fdfa;border-color:#99f6e4}" +
-    O + " .tdy-b-ow{color:#b45309;background:#fffbeb;border-color:#fde68a}" +
-    O + " .tdy-b-zc{color:#aa4400;background:#fff7ed;border-color:#fdba74}" +
-    O + " .tdy-b-err{color:#b91c1c;background:#fef2f2;border-color:#fecaca}" +
-    O + " .tdy-b-neu{color:#475569;background:#f1f5f9;border-color:#cbd5e1}" +
-    O + " .tdy-b-info{color:#0b5d56;background:#f0fdfa;border-color:#99f6e4}" +
-    O + " .tdy-c-new{color:#0b5d56;background:#f0fdfa;font-weight:700}" +
-    O + " .tdy-c-ow{color:#b45309;background:#fffbeb;font-weight:700}" +
-    O + " .tdy-c-err{color:#b91c1c;background:#fef2f2;font-weight:700}" +
-    O + " .tdy-c-neu{color:#64748b}" +
-    O + " .tdy-log{display:none;margin-top:10px;padding:10px 12px;background:#0f172a;color:#e2e8f0;border:1px solid #1e293b;border-radius:6px;font:12px/1.5 'JetBrains Mono',Consolas,Menlo,monospace;max-height:200px;overflow-y:auto;white-space:pre-wrap}" +
-    O + " .tdy-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px}" +
-    O + " .tdy-between{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}" +
-    O + " .tdy-chk-lbl{display:flex;align-items:center;gap:6px;font-size:12.5px;margin:4px 0;cursor:pointer;color:#0f172a}" +
-    O + " .tdy-chk-lbl input{margin:0;accent-color:#0b5d56}" +
-    O + " .tdy-stepper{display:flex;align-items:center;gap:8px;padding:8px 12px;background:#fff;border:1px solid #cbd5e1;border-radius:8px;margin-bottom:10px;font-size:12px;color:#64748b;flex-wrap:wrap}" +
-    O + " .tdy-step{display:inline-flex;align-items:center;gap:6px;font-weight:600}" +
-    O + " .tdy-step-num{width:20px;height:20px;border-radius:999px;display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;background:#e2e8f0;color:#475569}" +
-    O + " .tdy-step.is-active{color:#0b5d56}" +
-    O + " .tdy-step.is-active .tdy-step-num{background:#0b5d56;color:#fff}" +
-    O + " .tdy-step.is-done{color:#15803d}" +
-    O + " .tdy-step.is-done .tdy-step-num{background:#15803d;color:#fff}" +
-    O + " .tdy-step-sep{flex:1;min-width:16px;height:1px;background:#cbd5e1}" +
-    O + " .tdy-grid-2{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:stretch}" +
-    O + " @media(max-width:640px){" + O + " .tdy-grid-2{grid-template-columns:1fr}}" +
-    O + " .tdy-kpi-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:10px}" +
-    O + " .tdy-kpi{background:#fff;border:1px solid #cbd5e1;border-radius:8px;padding:10px 12px}" +
-    O + " .tdy-kpi-lbl{font-size:11.5px;color:#64748b;font-weight:600}" +
-    O + " .tdy-kpi-val{font:700 18px/1.25 'JetBrains Mono',Consolas,monospace;color:#0f172a;margin-top:3px}" +
-    O + " .tdy-prog-track{width:84px;height:6px;background:#e2e8f0;border-radius:999px;overflow:hidden;display:inline-block;vertical-align:middle;margin-right:8px}" +
-    O + " .tdy-prog-fill{display:block;height:100%;background:#0b5d56;border-radius:999px}";
+  const THEME_CSS = (
+    "~{--fm:'JetBrains Mono',Consolas,Menlo,monospace;position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:999999;display:flex;align-items:center;justify-content:center;padding:14px;font:13px/1.45 'Be Vietnam Pro',-apple-system,BlinkMacSystemFont,'Segoe UI',Tahoma,Arial,sans-serif;color:#0f172a;box-sizing:border-box}" +
+    "~ *,~ *::before,~ *::after{box-sizing:border-box}" +
+    "^box,^panel,^tbl-wrap,^stepper,^kpi{border:1px solid #cbd5e1;border-radius:8px}" +
+    "^panel,^tbl-wrap,^stepper,^kpi,^head,^foot,^btn,^inp,^ta,^sel,^pill,^note{background:#fff}" +
+    "^head-r,^title-row,^x,^btn,^row,^between,^chk-lbl,^stepper,^step,^step-num{display:flex;align-items:center}" +
+    "^btn,^inp,^ta,^sel,^pill{font-family:inherit;border:1px solid #cbd5e1}" +
+    "^x,^note,^btn,^inp,^ta,^sel,^log{border-radius:6px}" +
+    "^pill,^step-num,^prog-track,^prog-fill{border-radius:999px}" +
+    "^year,^btn,^pill,^badge{white-space:nowrap}" +
+    "^head,^head-r,^brand-svg,^x,^foot,^dz-ico{flex-shrink:0}" +
+    "^x,^btn,^dz,^pill,^chk-lbl{cursor:pointer}" +
+    "^mono,^tbl,^stats{font-variant-numeric:tabular-nums}" +
+    "^ta,^mono,^log,^kpi-val{font-family:var(--fm)}" +
+    "^sec-title,^panel,^note,^stepper,^kpi-grid{margin-bottom:10px}" +
+    "^title,^year,^sec-title,^tbl thead th,^badge,^c-new,^c-ow,^c-err,^step-num,^kpi-val{font-weight:700}" +
+    "^btn,^pill,^step,^kpi-lbl{font-weight:600}" +
+    "^sub,^pill,^log,^stepper{font-size:12px}" +
+    "^note,^btn,^tbl,^chk-lbl{font-size:12.5px}" +
+    "^year,^badge,^kpi-lbl{font-size:11.5px}" +
+    "^sub,^x,^pill,^b-neu,^step-num{color:#475569}" +
+    "^c-neu,^stepper,^kpi-lbl{color:#64748b}" +
+    "^box{background:#f8fafc;border-top:3px solid #0b5d56;width:100%;max-height:92vh;display:flex;flex-direction:column;box-shadow:0 12px 32px rgba(15,23,42,.22);overflow:hidden}" +
+    "^head{padding:12px 16px;border-bottom:1px solid #e2e8f0;display:flex;align-items:flex-start;justify-content:space-between;gap:12px}" +
+    "^head-l{min-width:0;flex:1}" +
+    "^head-r{gap:8px}" +
+    "^title-row{flex-wrap:wrap;gap:8px}" +
+    "^brand-svg{width:22px;height:22px;display:block}" +
+    "^title{font-size:15px;line-height:1.3;margin:0;letter-spacing:-.01em}" +
+    "^year{display:inline-block;padding:2px 8px;border-radius:4px;background:#fff7ed;border:1px solid #fdba74;color:#aa4400;line-height:1.35}" +
+    "^sub{margin-top:4px;line-height:1.4}" +
+    "^x{border:1px solid transparent;background:transparent;width:32px;height:32px;font:600 20px/1 Arial,sans-serif;padding:0;justify-content:center}" +
+    "^x:hover:not(:disabled){background:#f1f5f9;color:#0f172a;border-color:#cbd5e1}" +
+    "^x:disabled{opacity:.4;cursor:not-allowed}" +
+    "^body{padding:14px 16px;overflow-y:auto;flex:1;min-height:0;background:#f8fafc}" +
+    "^foot{padding:11px 16px;border-top:1px solid #e2e8f0;display:none}" +
+    "^sec-title{font-size:13.5px;line-height:1.3;border-bottom:1px solid #e2e8f0;padding-bottom:6px;margin-top:0}" +
+    "^panel{padding:12px 14px}" +
+    "^note{padding:9px 12px;line-height:1.45;border:1px solid #cbd5e1}" +
+    "^note-ok{background:#ecfdf5;border-color:#a7f3d0;color:#15803d}" +
+    "^note-warn,^b-ow{background:#fffbeb;border-color:#fde68a;color:#b45309}" +
+    "^note-err,^b-err{background:#fef2f2;border-color:#fecaca;color:#b91c1c}" +
+    "^note-info,^b-new,^b-info{background:#f0fdfa;border-color:#99f6e4;color:#0b5d56}" +
+    "^btn{display:inline-flex;justify-content:center;gap:5px;padding:6px 13px;color:#334155;line-height:1.35}" +
+    "^btn:hover:not(:disabled){background:#f1f5f9;border-color:#94a3b8;color:#0f172a}" +
+    "^btn:disabled{opacity:.5;cursor:not-allowed}" +
+    "^btn-sm{padding:4px 10px;font-size:12px}" +
+    "^btn-xs{padding:2px 8px;font-size:11.5px}" +
+    "^btn-primary{background:#0b5d56;border-color:#0b5d56}" +
+    "^btn-primary:hover:not(:disabled){background:#094a44;border-color:#094a44;color:#fff}" +
+    "^btn-success{background:#15803d;border-color:#15803d}" +
+    "^btn-success:hover:not(:disabled){background:#166534;border-color:#166534;color:#fff}" +
+    "^btn-warn{background:#d97706;border-color:#d97706}" +
+    "^btn-warn:hover:not(:disabled){background:#b45309;border-color:#b45309;color:#fff}" +
+    "^btn-danger{background:#dc2626;border-color:#dc2626}" +
+    "^btn-danger:hover:not(:disabled){background:#b91c1c;border-color:#b91c1c;color:#fff}" +
+    "^inp,^ta,^sel{color:#0f172a;font-size:13px;line-height:1.4;padding:5px 9px}" +
+    "^inp:focus,^ta:focus,^sel:focus{outline:0;border-color:#0b5d56;box-shadow:0 0 0 2px rgba(11,93,86,.18)}" +
+    "^inp::placeholder,^ta::placeholder{font-family:inherit;color:#94a3b8}" +
+    "^ta{width:100%;font-size:12.5px;line-height:1.45;resize:vertical}" +
+    "^sel{padding:3px 7px;font-size:12.5px}" +
+    "^dz{border:1.5px dashed #0b5d56;background:#f0fdfa;border-radius:8px;padding:18px 14px;text-align:center;display:flex;flex-direction:column;align-items:center;justify-content:center}" +
+    "^dz:hover,^dz.is-over{background:#ccfbf1;border-color:#094a44}" +
+    "^dz-ico{width:34px;height:34px;color:#0b5d56;margin-bottom:6px}" +
+    "^tbl-wrap{overflow:auto;max-height:340px}" +
+    "^tbl{width:100%;border-collapse:collapse;line-height:1.45}" +
+    "^tbl th,^tbl td{border:1px solid #cbd5e1;border-radius:0;padding:6px 9px;text-align:left;vertical-align:middle}" +
+    "^tbl thead th{background:#e2e8f0;position:sticky;top:0;z-index:2;border-bottom:1px solid #94a3b8}" +
+    "^tbl tbody tr:nth-child(odd){background:#fff}" +
+    "^tbl tbody tr:nth-child(even){background:#f8fafc}" +
+    "^tbl tbody tr:hover{background:#f0fdfa}" +
+    "^stats{display:flex;flex-wrap:wrap;gap:6px}" +
+    "^pills{display:inline-flex;flex-wrap:wrap;gap:4px}" +
+    "^pill{padding:3px 10px;line-height:1.35}" +
+    "^pill:hover{border-color:#94a3b8;color:#0f172a}" +
+    "^pill.is-active,^chip-on{background:#0b5d56!important;border-color:#0b5d56!important;color:#fff!important}" +
+    "^badge{display:inline-block;padding:2px 8px;border-radius:4px;border:1px solid transparent}" +
+    "^b-zc{color:#aa4400;background:#fff7ed;border-color:#fdba74}" +
+    "^b-neu{background:#f1f5f9;border-color:#cbd5e1}" +
+    "^c-new{color:#0b5d56;background:#f0fdfa}" +
+    "^c-ow{color:#b45309;background:#fffbeb}" +
+    "^c-err{color:#b91c1c;background:#fef2f2}" +
+    "^log{display:none;margin-top:10px;padding:10px 12px;background:#0f172a;color:#e2e8f0;border:1px solid #1e293b;line-height:1.5;max-height:200px;overflow-y:auto;white-space:pre-wrap}" +
+    "^row{flex-wrap:wrap;gap:8px}" +
+    "^between{flex-wrap:wrap;justify-content:space-between;gap:8px}" +
+    "^chk-lbl{gap:6px;margin:4px 0}" +
+    "^chk-lbl input,^tbl input[type=checkbox]{margin:0;accent-color:#0b5d56}" +
+    "^stepper{gap:8px;padding:8px 12px;flex-wrap:wrap}" +
+    "^step{display:inline-flex;gap:6px}" +
+    "^step-num{width:20px;height:20px;display:inline-flex;justify-content:center;font-size:11px;background:#e2e8f0}" +
+    "^step.is-active{color:#0b5d56}" +
+    "^step.is-active ^step-num,^prog-fill{background:#0b5d56}" +
+    "^step.is-done{color:#15803d}" +
+    "^step.is-done ^step-num{background:#15803d}" +
+    "^step-sep{flex:1;min-width:16px;height:1px;background:#cbd5e1}" +
+    "^btn-primary,^btn-success,^btn-warn,^btn-danger,^step.is-active ^step-num,^step.is-done ^step-num{color:#fff}" +
+    "^grid-2{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:stretch}" +
+    "@media(max-width:640px){^grid-2{grid-template-columns:1fr}}" +
+    "^kpi-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}" +
+    "^kpi{padding:10px 12px}" +
+    "^kpi-val{font-size:18px;line-height:1.25;margin-top:3px}" +
+    "^prog-track{width:84px;height:6px;background:#e2e8f0;overflow:hidden;display:inline-block;vertical-align:middle;margin-right:8px}" +
+    "^prog-fill{display:block;height:100%}"
+  ).replace(/\^/g, O + " .tdy-").replace(/~/g, O);
 
-  const mkEl = (tag, css, text) => {
-    const el = document.createElement(tag);
-    if (css) el.style.cssText = css;
-    if (text !== undefined) el.textContent = text;
-    return el;
-  };
-  const mkCls = (tag, cls, text) => {
-    const el = document.createElement(tag);
+  const mk = (t) => document.createElement(t);
+  const mkTxt = (s) => document.createTextNode(s);
+  const mkCls = (tag, cls, text, css) => {
+    const el = mk(tag);
     if (cls) el.className = cls;
     if (text !== undefined) el.textContent = text;
+    if (css) el.style.cssText = css;
     return el;
   };
-  const mkBtn = (cls, text, onClick) => {
-    const b = mkCls("button", "tdy-btn " + (cls || ""), text);
+  const mkEl = (tag, css, text) => mkCls(tag, "", text, css);
+  const mkBtn = (cls, text, onClick, css) => {
+    const b = mkCls("button", "tdy-btn " + (cls || ""), text, css);
     b.type = "button";
     if (onClick) b.onclick = onClick;
     return b;
   };
 
-  const mkBrandSvg = () => {
+  const mkSvg = (vb, cls, items) => {
     const ns = "http://www.w3.org/2000/svg";
-    const svg = document.createElementNS(ns, "svg");
-    svg.setAttribute("viewBox", "0 0 100 100");
-    svg.setAttribute("class", "tdy-brand-svg");
-    svg.setAttribute("aria-hidden", "true");
-    const add = (tag, attrs, parent = svg) => {
+    const mk = (tag, attrs, kids) => {
       const n = document.createElementNS(ns, tag);
       for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
-      parent.append(n);
+      if (kids) kids.forEach((c) => n.append(mk(c[0], c[1], c[2])));
       return n;
     };
-    add("circle", { cx: "50", cy: "50", r: "46", fill: "#0b5d56" });
-    const g = add("g", { fill: "none", stroke: "#fff", "stroke-width": "6.2", "stroke-linecap": "round", "stroke-linejoin": "round" });
-    add("circle", { cx: "40", cy: "55", r: "9.6" }, g);
-    add("path", { d: "M49.6 34.4v30.2M59 45.4l9.6 9.6-9.6 9.6" }, g);
-    return svg;
+    return mk("svg", { viewBox: vb, class: cls, "aria-hidden": "true" }, items);
   };
+  const mkBrandSvg = () =>
+    mkSvg("0 0 100 100", "tdy-brand-svg", [
+      ["circle", { cx: "50", cy: "50", r: "46", fill: "#0b5d56" }],
+      ["g", { fill: "none", stroke: "#fff", "stroke-width": "6.2", "stroke-linecap": "round", "stroke-linejoin": "round" }, [
+        ["circle", { cx: "40", cy: "55", r: "9.6" }],
+        ["path", { d: "M49.6 34.4v30.2M59 45.4l9.6 9.6-9.6 9.6" }],
+      ]],
+    ]);
+  const mkUploadSvg = () =>
+    mkSvg("0 0 24 24", "tdy-dz-ico", [
+      ["g", { fill: "none", stroke: "currentColor", "stroke-width": "1.8", "stroke-linecap": "round", "stroke-linejoin": "round" }, [
+        ["path", { d: "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" }],
+        ["polyline", { points: "17 8 12 3 7 8" }],
+        ["line", { x1: "12", y1: "3", x2: "12", y2: "15" }],
+      ]],
+    ]);
 
   const mkStepper = (activeStep) => {
     const wrap = mkCls("div", "tdy-stepper");
@@ -210,7 +236,7 @@
     labels.forEach((lbl, idx) => {
       const num = idx + 1;
       const step = mkCls("span", "tdy-step" + (num === activeStep ? " is-active" : num < activeStep ? " is-done" : ""));
-      step.append(mkCls("span", "tdy-step-num", num < activeStep ? "\u2713" : String(num)), document.createTextNode(lbl));
+      step.append(mkCls("span", "tdy-step-num", num < activeStep ? "\u2713" : String(num)), mkTxt(lbl));
       wrap.append(step);
       if (idx < labels.length - 1) wrap.append(mkCls("span", "tdy-step-sep"));
     });
@@ -230,28 +256,27 @@
     let locked = Boolean(opts.locked);
     let mdOnOv = false;
 
-    const ov = document.createElement("div");
+    const ov = mk("div");
     ov.id = OVERLAY_ID;
-    const styleEl = document.createElement("style");
+    const styleEl = mk("style");
     styleEl.id = "tdy-ums-theme";
     styleEl.textContent = THEME_CSS;
-    const box = mkCls("div", "tdy-box");
-    box.style.maxWidth = maxW + "px";
+    const box = mkCls("div", "tdy-box", undefined, "max-width:" + maxW + "px");
     const head = mkCls("div", "tdy-head");
     const headLeft = mkCls("div", "tdy-head-l");
     const titleRow = mkCls("div", "tdy-title-row");
     const hTitle = mkCls("div", "tdy-title", TITLE);
     titleRow.append(mkBrandSvg(), hTitle);
-    if (SEM_LABEL) {
-      titleRow.append(mkCls("span", "tdy-year", SEM_LABEL));
-    }
     const hSub = mkCls("div", "tdy-sub", subtitle || "");
     headLeft.append(titleRow, hSub);
 
+    const headRight = mkCls("div", "tdy-head-r");
+    if (SEM_LABEL) headRight.append(mkCls("span", "tdy-year", SEM_LABEL));
     const closeBtn = mkCls("button", "tdy-x", "\u00d7");
     closeBtn.type = "button";
     closeBtn.title = "\u0110\u00f3ng (Esc)";
-    head.append(headLeft, closeBtn);
+    headRight.append(closeBtn);
+    head.append(headLeft, headRight);
 
     const body = mkCls("div", "tdy-body");
     const footer = mkCls("div", "tdy-foot");
@@ -806,7 +831,7 @@
       let currentMode = "only_unset";
       modeDefs.forEach(([val, lbl]) => {
         const l = mkCls("label", "tdy-chk-lbl");
-        const r = document.createElement("input");
+        const r = mk("input");
         r.type = "radio";
         r.name = "tdy_hs_mode";
         r.value = val;
@@ -815,30 +840,44 @@
           currentMode = val;
           syncAllStates();
         };
-        l.append(r, document.createTextNode(lbl));
+        l.append(r, mkTxt(lbl));
         modeBox.append(l);
       });
 
-      // Department Sync Bar
+      // Unified Toolbar: Filter Pills (Left) + Department Sync Actions (Right)
       const syncBar = mkCls("div", "tdy-panel");
-      syncBar.append(mkCls("div", "tdy-sec-title", "\u0110\u1ed3ng b\u1ed9 B\u1ed9 m\u00f4n"));
-      const syncTop = mkCls("div", "tdy-row");
-      const bExpTsv = mkBtn("tdy-btn-sm", "Copy b\u1ea3ng Excel");
-      const bExpZalo = mkBtn("tdy-btn-sm", "Copy g\u1eedi Zalo");
+      const toolbarRow = mkCls("div", "tdy-between");
+      const filterPills = mkCls("div", "tdy-pills");
+      let subFilter = "all";
+      const mkPill = (key) => {
+        const b = mkCls("button", "tdy-pill" + (key === "all" ? " is-active" : ""));
+        b.type = "button";
+        b.onclick = () => {
+          subFilter = key;
+          syncAllStates();
+        };
+        return b;
+      };
+      const pillAll = mkPill("all");
+      const pillUnset = mkPill("unset");
+      const pillSet = mkPill("set");
+      filterPills.append(pillAll, pillUnset, pillSet);
+      const syncTop = mkCls("div", "tdy-row", undefined, "gap:6px");
+      const bExpTsv = mkBtn("tdy-btn-sm", "Copy Excel");
+      const bExpZalo = mkBtn("tdy-btn-sm", "Copy Zalo");
       const bImpToggle = mkBtn("tdy-btn-sm tdy-btn-primary", "D\u00e1n quy \u0111\u1ecbnh chung");
       syncTop.append(bExpTsv, bExpZalo, bImpToggle);
+      toolbarRow.append(filterPills, syncTop);
       const syncMsg = mkEl("div", "font-size:12px;margin-top:6px;color:#0b5d56;display:none");
       const impBox = mkEl("div", "margin-top:8px;display:none");
-      const impTa = mkCls("textarea", "tdy-ta");
-      impTa.style.height = "92px";
+      const impTa = mkCls("textarea", "tdy-ta", undefined, "height:92px");
       impTa.placeholder = "D\u00e1n b\u1ea3ng Excel (TSV), Zalo (|), ho\u1eb7c d\u1ea1ng M\u00e3M\u00f4n=1,2 ho\u1eb7c M\u00e3M\u00f4n;1,2...";
-      const impBtnRow = mkCls("div", "tdy-row");
-      impBtnRow.style.marginTop = "6px";
+      const impBtnRow = mkCls("div", "tdy-row", undefined, "margin-top:6px");
       const bImpApply = mkBtn("tdy-btn-sm tdy-btn-success", "\u0110i\u1ec1n theo M\u00e3 m\u00f4n");
       const bImpCancel = mkBtn("tdy-btn-sm", "\u1ea8n");
       impBtnRow.append(bImpApply, bImpCancel);
       impBox.append(impTa, impBtnRow);
-      syncBar.append(syncTop, syncMsg, impBox);
+      syncBar.append(toolbarRow, syncMsg, impBox);
 
       const showSyncMsg = (txt, isErr) => {
         syncMsg.style.display = "block";
@@ -897,10 +936,14 @@
 
       const syncAllStates = () => {
         let willChange = 0,
-          willSkip = 0;
+          willSkip = 0,
+          fUnset = 0,
+          fSet = 0;
         for (const it of inputs) {
           const parsed = parseHsStrict(it.inp.value);
           const targetNums = parsed.ok && !parsed.skip ? parsed.nums : null;
+          const normVal = targetNums ? fmtHsCsv(targetNums) : (it.inp.value || "").trim().replace(/\s+/g, "");
+          it.chips.forEach((ch) => ch.btn.classList.toggle("tdy-chip-on", Boolean(normVal) && normVal === ch.val));
 
           if (!parsed.ok) {
             it.hint.style.display = "block";
@@ -950,6 +993,13 @@
           const setC = it.group.classes.filter((c) => !c.err && c.cur && c.cur.some((v) => v > 0)).length;
           const unsetC = it.group.classes.filter((c) => !c.err && c.cur && !c.cur.some((v) => v > 0)).length;
           const errC = it.group.classes.filter((c) => c.err).length;
+          const isSubUnset = unsetC > 0;
+          const isSubSet = unsetC === 0 && setC > 0;
+          if (isSubUnset) fUnset++;
+          else if (isSubSet) fSet++;
+          it.card.style.display =
+            subFilter === "all" || (subFilter === "unset" && isSubUnset) || (subFilter === "set" && isSubSet) ? "" : "none";
+
           const distinct = getSubjectConsistency(it.group);
           it.subSummary.textContent =
             it.group.classes.length +
@@ -963,41 +1013,59 @@
             (errC ? " \u00b7 " + errC + " l\u1ed7i" : "");
           it.subSummary.style.color = distinct.length > 1 ? "#b45309" : "#475569";
         }
+        pillAll.textContent = "T\u1ea5t c\u1ea3 (" + inputs.length + ")";
+        pillUnset.textContent = "Ch\u01b0a c\u00e0i (" + fUnset + ")";
+        pillSet.textContent = "\u0110\u00e3 c\u00e0i (" + fSet + ")";
+        pillAll.classList.toggle("is-active", subFilter === "all");
+        pillUnset.classList.toggle("is-active", subFilter === "unset");
+        pillSet.classList.toggle("is-active", subFilter === "set");
         footerCount.textContent = "S\u1ebd \u0111\u1ed5i: " + willChange + " l\u1edbp \u00b7 B\u1ecf qua: " + willSkip;
       };
 
       list.forEach((g, idx) => {
-        const card = mkCls("div", "tdy-panel");
-        card.style.marginBottom = "0";
+        const card = mkCls("div", "tdy-panel", undefined, "margin-bottom:0");
         const topRow = mkCls("div", "tdy-between");
-        const titleEl = mkEl("div", "font:700 13px 'Be Vietnam Pro',Arial,sans-serif;color:#0f172a", (idx + 1) + ". " + g.subjectName + " (" + g.subjectCode + ")");
-        const topBtns = mkCls("div", "tdy-row");
-        topBtns.style.gap = "5px";
+        const titleEl = mkEl("div", "font-weight:700;font-size:13px", (idx + 1) + ". " + g.subjectName + " (" + g.subjectCode + ")");
+        const topBtns = mkCls("div", "tdy-row", undefined, "gap:5px");
         const bToggleCls = mkBtn("tdy-btn-xs", "\u25b6 Xem " + g.classes.length + " l\u1edbp");
         const bResetSub = mkBtn("tdy-btn-xs tdy-btn-danger", "\u0110\u1eb7t l\u1ea1i 0");
         topBtns.append(bToggleCls, bResetSub);
         topRow.append(titleEl, topBtns);
 
         const subSummary = mkEl("div", "font-size:12px;margin-top:3px;color:#475569");
-        const clsList = mkEl("div", "display:none;margin-top:8px;padding:6px 8px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:4px;max-height:170px;overflow-y:auto");
+        const clsList = mkCls("div", "tdy-tbl-wrap", undefined, "display:none;margin-top:8px;max-height:190px");
+        const clsTbl = mkCls("table", "tdy-tbl");
+        const cHead = mk("thead");
+        const cHTr = mk("tr");
+        cHTr.append(
+          mkEl("th", "width:46px;text-align:center", "Ch\u1ecdn"),
+          mkCls("th", "", "M\u00e3 l\u1edbp h\u1ecdc ph\u1ea7n"),
+          mkCls("th", "", "H\u1ec7 s\u1ed1 hi\u1ec7n t\u1ea1i"),
+          mkCls("th", "", "Tr\u1ea1ng th\u00e1i")
+        );
+        cHead.append(cHTr);
+        const cBody = mk("tbody");
         g.classes.forEach((cls) => {
-          const row = mkCls("label", "tdy-chk-lbl");
-          row.style.fontSize = "12px";
-          const chk = document.createElement("input");
+          const tr = mk("tr");
+          const tdChk = mkEl("td", "text-align:center");
+          const chk = mk("input");
           chk.type = "checkbox";
           chk.checked = !cls.err;
           chk.onchange = syncAllStates;
+          tdChk.append(chk);
+          const tdCode = mkCls("td", "tdy-mono", cls.code, "font-weight:700;color:#0b5d56");
+          const tdCfg = mkCls("td", "tdy-mono", undefined, "color:#475569;font-size:11.5px");
+          const tdSt = mk("td");
           const badge = mkCls("span", "tdy-badge tdy-b-neu");
-          const codeSpan = mkCls("span", "tdy-mono", cls.code);
-          codeSpan.style.cssText = "font-weight:700;color:#0b5d56";
-          const cfgSpan = mkCls("span", "tdy-mono");
-          cfgSpan.style.cssText = "color:#475569;font-size:11.5px";
+          tdSt.append(badge);
           cls.chk = chk;
           cls.badge = badge;
-          cls.cfgSpan = cfgSpan;
-          row.append(chk, badge, codeSpan, cfgSpan);
-          clsList.append(row);
+          cls.cfgSpan = tdCfg;
+          tr.append(tdChk, tdCode, tdCfg, tdSt);
+          cBody.append(tr);
         });
+        clsTbl.append(cHead, cBody);
+        clsList.append(clsTbl);
 
         let expanded = false;
         bToggleCls.onclick = () => {
@@ -1006,42 +1074,42 @@
           bToggleCls.textContent = (expanded ? "\u25bc \u1ea8n " : "\u25b6 Xem ") + g.classes.length + " l\u1edbp";
         };
 
-        const inp = mkCls("input", "tdy-inp tdy-mono");
-        inp.style.cssText = "width:100%;margin-top:8px";
-        inp.placeholder = "Nh\u1eadp h\u1ec7 s\u1ed1 " + HS_ALLOWED_TEXT + " (VD: 1,2 ho\u1eb7c 1,1,2) \u2014 \u0111\u1ec3 tr\u1ed1ng \u0111\u1ec3 b\u1ecf qua";
+        const inpRow = mkCls("div", "tdy-row", undefined, "gap:6px;margin-top:8px");
+        const inp = mkCls("input", "tdy-inp tdy-mono", undefined, "flex:1;min-width:190px");
+        inp.placeholder = "Nh\u1eadp h\u1ec7 s\u1ed1 " + HS_ALLOWED_TEXT + " (VD: 1,2 ho\u1eb7c 1,1,2) \u2014 tr\u1ed1ng = b\u1ecf qua";
         inp.oninput = syncAllStates;
 
-        const chipRow = mkCls("div", "tdy-row");
-        chipRow.style.cssText = "gap:5px;margin-top:6px";
-        chipRow.append(mkEl("span", "font-size:11.5px;color:#475569", "G\u1ee3i \u00fd:"));
-        ["1,1", "1,2", "1,1,2", "1,2,2"].forEach((preset) => {
+        const chips = [];
+        const chipGroup = mkCls("div", "tdy-row", undefined, "gap:4px");
+        ["1,2", "1,1,2", "1,1,1,2"].forEach((preset) => {
           const ch = mkBtn("tdy-btn-xs tdy-mono", preset, () => {
             inp.value = preset;
             syncAllStates();
-          });
-          ch.style.color = "#0b5d56";
-          chipRow.append(ch);
+          }, "color:#0b5d56");
+          chips.push({ val: preset, btn: ch });
+          chipGroup.append(ch);
         });
         if (Object.prototype.hasOwnProperty.call(historyMap, g.subjectCode)) {
           const hVal = historyMap[g.subjectCode];
-          if (parseHsStrict(hVal).ok && !parseHsStrict(hVal).skip) {
+          const hParsed = parseHsStrict(hVal);
+          if (hParsed.ok && !hParsed.skip) {
+            const hNorm = fmtHsCsv(hParsed.nums);
             const chLast = mkBtn("tdy-btn-xs", "L\u1ea7n tr\u01b0\u1edbc: " + hVal, () => {
               inp.value = hVal;
               syncAllStates();
-            });
-            chLast.style.cssText = "border-color:#99f6e4;background:#f0fdfa;color:#0b5d56;font-weight:700";
-            chipRow.append(chLast);
+            }, "border-color:#99f6e4;background:#f0fdfa;color:#0b5d56;font-weight:700");
+            chips.push({ val: hNorm, btn: chLast });
+            chipGroup.append(chLast);
           }
         }
+        inpRow.append(inp, chipGroup);
 
         const hint = mkEl("div", "font-size:12px;margin-top:5px");
 
         // Dedicated Reset 0 button (works regardless of only_unset mode, still protects scored/unknown unless overwrite_all)
-        const resetConfirmBox = mkCls("div", "tdy-note tdy-note-err");
-        resetConfirmBox.style.cssText = "display:none;margin:8px 0 0";
+        const resetConfirmBox = mkCls("div", "tdy-note tdy-note-err", undefined, "display:none;margin:8px 0 0");
         const rcTxt = mkEl("div", "margin-bottom:6px;font-weight:700");
-        const bRcDo = mkBtn("tdy-btn-sm tdy-btn-danger", "X\u00e1c nh\u1eadn x\u00f3a h\u1ec7 s\u1ed1");
-        bRcDo.style.marginRight = "6px";
+        const bRcDo = mkBtn("tdy-btn-sm tdy-btn-danger", "X\u00e1c nh\u1eadn x\u00f3a h\u1ec7 s\u1ed1", null, "margin-right:6px");
         const bRcNo = mkBtn("tdy-btn-sm", "H\u1ee7y", () => {
           resetConfirmBox.style.display = "none";
         });
@@ -1111,9 +1179,9 @@
         };
         resetConfirmBox.append(rcTxt, bRcDo, bRcNo);
 
-        card.append(topRow, subSummary, clsList, inp, chipRow, hint, resetConfirmBox);
+        card.append(topRow, subSummary, clsList, inpRow, hint, resetConfirmBox);
         formWrap.append(card);
-        inputs.push({ group: g, inp, hint, subSummary });
+        inputs.push({ group: g, card, inp, chips, hint, subSummary });
       });
 
       // Department Export & Import (supports |, \t, ;, =)
@@ -1259,22 +1327,17 @@
       };
 
       // Sticky Footer
-      const confirmLbl = mkCls("label", "tdy-chk-lbl");
-      confirmLbl.style.cssText = "font-weight:700;margin:0 0 8px";
-      const confirmChk = document.createElement("input");
+      const confirmLbl = mkCls("label", "tdy-chk-lbl", undefined, "font-weight:700;margin:0 0 8px");
+      const confirmChk = mk("input");
       confirmChk.type = "checkbox";
-      confirmLbl.append(confirmChk, document.createTextNode("X\u00e1c nh\u1eadn thay \u0111\u1ed5i h\u1ec7 s\u1ed1 \u0111i\u1ec3m QTHT"));
+      confirmLbl.append(confirmChk, mkTxt("X\u00e1c nh\u1eadn thay \u0111\u1ed5i h\u1ec7 s\u1ed1 \u0111i\u1ec3m QTHT"));
 
       const footBar = mkCls("div", "tdy-between");
-      const footBtns = mkCls("div", "tdy-row");
-      footBtns.style.gap = "6px";
+      const footBtns = mkCls("div", "tdy-row", undefined, "gap:6px");
       const bRun = mkBtn("tdy-btn-primary", "\u00c1p d\u1ee5ng h\u1ec7 s\u1ed1");
-      const bStopRun = mkBtn("tdy-btn-warn", "D\u1eebng");
-      bStopRun.style.display = "none";
-      const bRescan = mkBtn("tdy-btn-success", "Qu\u00e9t l\u1ea1i x\u00e1c minh");
-      bRescan.style.display = "none";
-      const bCopyLog = mkBtn("", "Copy log");
-      bCopyLog.style.display = "none";
+      const bStopRun = mkBtn("tdy-btn-warn", "D\u1eebng", null, "display:none");
+      const bRescan = mkBtn("tdy-btn-success", "Qu\u00e9t l\u1ea1i x\u00e1c minh", null, "display:none");
+      const bCopyLog = mkBtn("", "Copy log", null, "display:none");
       const bClose = mkBtn("", "\u0110\u00f3ng", () => m.close(false));
       footBtns.append(bRun, bStopRun, bRescan, bCopyLog, bClose);
       footBar.append(footerCount, footBtns);
@@ -1445,7 +1508,7 @@
         }
       };
 
-      m.body.append(banner, rescanBar, modeBox, syncBar, formWrap, logBox);
+      m.body.append(banner, rescanBar, syncBar, modeBox, formWrap, logBox);
       syncAllStates();
       return;
     }
@@ -1494,50 +1557,85 @@
         if (r.msv) msvMap.set(r.msv, r);
       });
 
-      const pm = mkModal(
-        "\u0110ang m\u1edf: " +
-          colLabel(curCol) +
-          " \u00b7 C\u1ed9t b\u1eadt: " +
-          colList.map(colLabel).join(", ") +
-          " \u00b7 " +
-          rows.length +
-          " SV" +
-          (startRowIdx > 0 ? " \u00b7 T\u1eeb SV " + (startRowIdx + 1) : ""),
-        760
-      );
-      pm.showFooter();
-      const dropZone = mkCls("div", "tdy-dz");
-      const dzTitle = mkEl("div", "font:700 13.5px 'Be Vietnam Pro',Arial,sans-serif;color:#0b5d56", "Ch\u1ecdn ho\u1eb7c k\u00e9o th\u1ea3 t\u1ec7p Excel (.xlsx) t\u1eeb UMS");
-      const dzSub = mkEl("div", "font-size:12px;color:#475569;margin-top:4px", "T\u1ef1 nh\u1eadn di\u1ec7n MSSV, c\u1ed9t KT1\u2013KT5 v\u00e0 ki\u1ec3m tra m\u00e3 l\u1edbp h\u1ecdc ph\u1ea7n");
-      const fileInp = mkEl("input", "display:none");
-      fileInp.type = "file";
-      fileInp.accept = ".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
-      dropZone.append(dzTitle, dzSub, fileInp);
-      dropZone.onclick = () => fileInp.click();
-      dropZone.ondragover = (ev) => { ev.preventDefault(); dropZone.classList.add("is-over"); };
-      dropZone.ondragleave = () => { dropZone.classList.remove("is-over"); };
+      let pm, pTa, pErr, dzTitle, bNext;
+      const openInputModal = (initialPaste = "") => {
+        pm = mkModal(
+          "\u0110ang m\u1edf: " +
+            colLabel(curCol) +
+            " \u00b7 C\u1ed9t b\u1eadt: " +
+            colList.map(colLabel).join(", ") +
+            " \u00b7 " +
+            rows.length +
+            " SV" +
+            (startRowIdx > 0 ? " \u00b7 T\u1eeb SV " + (startRowIdx + 1) : ""),
+          780
+        );
+        pm.showFooter();
+        const dropZone = mkCls("div", "tdy-dz", undefined, "margin-bottom:0");
+        const dzBadge = mkCls("span", "tdy-badge tdy-b-new", "Khuy\u00ean d\u00f9ng \u00b7 Nhanh & ch\u00ednh x\u00e1c 1:1", "margin-bottom:6px");
+        dzTitle = mkEl("div", "font-weight:700;font-size:13.5px;color:#0b5d56", "Ch\u1ecdn ho\u1eb7c k\u00e9o th\u1ea3 t\u1ec7p Excel (.xlsx) t\u1eeb UMS");
+        const dzSub = mkEl("div", "font-size:12px;color:#475569;margin-top:4px", "T\u1ef1 nh\u1eadn di\u1ec7n MSSV, c\u1ed9t KT1\u2013KT5 v\u00e0 ki\u1ec3m tra m\u00e3 l\u1edbp h\u1ecdc ph\u1ea7n");
+        const fileInp = mkEl("input", "display:none");
+        fileInp.type = "file";
+        fileInp.accept = ".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+        const dzBtn = mkBtn("tdy-btn-primary tdy-btn-sm", "Ch\u1ecdn t\u1ec7p .xlsx t\u1eeb m\u00e1y", (ev) => {
+          ev.stopPropagation();
+          fileInp.click();
+        }, "margin-top:10px");
+        dropZone.append(mkUploadSvg(), dzBadge, dzTitle, dzSub, dzBtn, fileInp);
+        dropZone.onclick = () => fileInp.click();
+        dropZone.ondragover = (ev) => { ev.preventDefault(); dropZone.classList.add("is-over"); };
+        dropZone.ondragleave = () => { dropZone.classList.remove("is-over"); };
+        fileInp.onchange = () => {
+          if (fileInp.files && fileInp.files[0]) handleXlsxFile(fileInp.files[0]);
+          fileInp.value = "";
+        };
+        dropZone.ondrop = (ev) => {
+          ev.preventDefault();
+          dropZone.classList.remove("is-over");
+          const f = ev.dataTransfer && ev.dataTransfer.files && ev.dataTransfer.files[0];
+          if (f) handleXlsxFile(f);
+        };
 
-      const pasteCard = mkCls("div", "tdy-panel");
-      pasteCard.style.marginBottom = "0";
-      const pTitle = mkCls("div", "tdy-sec-title", "Ho\u1eb7c d\u00e1n t\u1eeb Excel");
-      const pTa = mkCls("textarea", "tdy-ta");
-      pTa.style.height = "164px";
-      pTa.placeholder = "D\u00e1n d\u1eef li\u1ec7u t\u1eeb Excel (" + PASTE_KEY + "), n\u00ean k\u00e8m d\u00f2ng ti\u00eau \u0111\u1ec1 MSSV v\u00e0 KT1\u2013KT5...";
-      const pErr = mkCls("div", "tdy-note tdy-note-err");
-      pErr.style.cssText = "display:none;margin:8px 0 0";
-      pasteCard.append(pTitle, pTa, pErr);
-      const inputGrid = mkCls("div", "tdy-grid-2");
-      dropZone.style.marginBottom = "0";
-      inputGrid.append(dropZone, pasteCard);
-      pm.body.append(mkStepper(1), inputGrid);
+        const pasteCard = mkCls("div", "tdy-panel", undefined, "margin-bottom:0");
+        const pHead = mkCls("div", "tdy-between", undefined, "border-bottom:1px solid #e2e8f0;padding-bottom:6px;margin-bottom:10px");
+        pHead.append(
+          mkEl("div", "font-weight:700;font-size:13.5px", "Ho\u1eb7c d\u00e1n t\u1eeb Excel"),
+          mkCls("span", "tdy-badge tdy-b-neu tdy-mono", PASTE_KEY)
+        );
+        pTa = mkCls("textarea", "tdy-ta", undefined, "height:132px");
+        pTa.placeholder = "D\u00e1n d\u1eef li\u1ec7u t\u1eeb Excel (" + PASTE_KEY + "), n\u00ean k\u00e8m d\u00f2ng ti\u00eau \u0111\u1ec1 MSSV v\u00e0 KT1\u2013KT5...";
+        if (initialPaste) pTa.value = initialPaste;
+        const pHints = mkEl("div", "font-size:11.5px;color:#475569;margin-top:6px;line-height:1.5");
+        pHints.append(
+          mkEl("div", "", "\u2713 Ch\u1eb7n c\u1ee9ng n\u1ebfu kh\u1edbp MSSV < 80%"),
+          mkEl("div", "", "\u2713 T\u1ef1 l\u00e0m s\u1ea1ch sai s\u1ed1 th\u1eadp ph\u00e2n Excel")
+        );
+        pErr = mkCls("div", "tdy-note tdy-note-err", undefined, "display:none;margin:8px 0 0");
+        pasteCard.append(pHead, pTa, pHints, pErr);
+        const inputGrid = mkCls("div", "tdy-grid-2");
+        inputGrid.append(dropZone, pasteCard);
+        pm.body.append(mkStepper(1), inputGrid);
 
-      const pFoot = mkCls("div", "tdy-row");
-      pFoot.style.justifyContent = "flex-end";
-      const bNext = mkBtn("tdy-btn-primary", "Xem tr\u01b0\u1edbc \u2192");
-      const bCancelPaste = mkBtn("", "\u0110\u00f3ng", () => pm.close(false));
-      pFoot.append(bNext, bCancelPaste);
-      pm.footer.append(pFoot);
-      pTa.focus();
+        const pFoot = mkCls("div", "tdy-between");
+        const pNote = mkEl("div", "font-size:12px;color:#475569", "X\u1eed l\u00fd 100% c\u1ee5c b\u1ed9 \u00b7 Kh\u00f4ng g\u1eedi d\u1eef li\u1ec7u ra ngo\u00e0i");
+        const pBtns = mkCls("div", "tdy-row");
+        const bCancelPaste = mkBtn("", "\u0110\u00f3ng", () => pm.close(false));
+        bNext = mkBtn("tdy-btn-primary", "Ph\u00e2n t\u00edch & Xem tr\u01b0\u1edbc \u2192", async () => {
+          const rawPaste = pTa.value || "";
+          const parsed = parseMatrix(rawPaste);
+          if (parsed.err) {
+            pErr.style.display = "block";
+            pErr.textContent = parsed.err;
+            return;
+          }
+          await processMatrix(parsed.matrix, parsed.maxCols, { fromXlsx: false, rawPaste });
+        });
+        pBtns.append(bCancelPaste, bNext);
+        pFoot.append(pNote, pBtns);
+        pm.footer.append(pFoot);
+        pTa.focus();
+      };
 
       const normScore = (raw) => {
         const s = String(raw ?? "").trim();
@@ -1719,7 +1817,7 @@
             }
           } catch (err) {
             bNext.disabled = false;
-            bNext.textContent = "Xem tr\u01b0\u1edbc \u2192";
+            bNext.textContent = "Ph\u00e2n t\u00edch & Xem tr\u01b0\u1edbc \u2192";
             pErr.style.display = "block";
             pErr.textContent = err.message;
             return;
@@ -1741,6 +1839,7 @@
           fileName: meta.fileName || "",
           fileClassMismatch: meta.fileClassMismatch || "",
           skippedDisabledKts,
+          rawPaste: meta.rawPaste || "",
         });
       };
 
@@ -1767,27 +1866,6 @@
           pErr.style.display = "block";
           pErr.textContent = "L\u1ed7i \u0111\u1ecdc t\u1ec7p .xlsx: " + (err && err.message ? err.message : err);
         }
-      };
-
-      fileInp.onchange = () => {
-        if (fileInp.files && fileInp.files[0]) handleXlsxFile(fileInp.files[0]);
-        fileInp.value = "";
-      };
-      dropZone.ondrop = (ev) => {
-        ev.preventDefault();
-        dropZone.classList.remove("is-over");
-        const f = ev.dataTransfer && ev.dataTransfer.files && ev.dataTransfer.files[0];
-        if (f) handleXlsxFile(f);
-      };
-
-      bNext.onclick = async () => {
-        const parsed = parseMatrix(pTa.value || "");
-        if (parsed.err) {
-          pErr.style.display = "block";
-          pErr.textContent = parsed.err;
-          return;
-        }
-        await processMatrix(parsed.matrix, parsed.maxCols, { fromXlsx: false });
       };
 
       const openPreviewModal = (st) => {
@@ -1857,42 +1935,70 @@
         }
         mapBar.append(mapGrid);
 
-        const optRow = mkCls("div", "tdy-row");
-        optRow.style.cssText = "gap:4px 16px;margin-top:8px";
+        const optRow = mkCls("div", "tdy-row", undefined, "gap:4px 16px;margin-top:8px");
         const onlyEmptyLbl = mkCls("label", "tdy-chk-lbl");
         onlyEmptyLbl.title = "Kh\u00f4ng ghi \u0111\u00e8 \u0111i\u1ec3m \u0111\u00e3 c\u00f3 tr\u00ean UMS";
-        const onlyEmptyChk = document.createElement("input");
+        const onlyEmptyChk = mk("input");
         onlyEmptyChk.type = "checkbox";
         onlyEmptyChk.onchange = () => rebuildPreview();
-        onlyEmptyLbl.append(onlyEmptyChk, document.createTextNode("Ch\u1ec9 \u0111i\u1ec1n \u00f4 tr\u1ed1ng"));
+        onlyEmptyLbl.append(onlyEmptyChk, mkTxt("Ch\u1ec9 \u0111i\u1ec1n \u00f4 tr\u1ed1ng"));
         optRow.append(onlyEmptyLbl);
         mapBar.append(optRow);
 
         let noMsvChk = null;
         if (!st.hasMsv) {
-          const warnNoMsv = mkCls("label", "tdy-note tdy-note-warn tdy-chk-lbl");
-          warnNoMsv.style.cssText = "margin:8px 0 0;font-weight:700";
-          noMsvChk = document.createElement("input");
+          const warnNoMsv = mkCls("label", "tdy-note tdy-note-warn tdy-chk-lbl", undefined, "margin:8px 0 0;font-weight:700");
+          noMsvChk = mk("input");
           noMsvChk.type = "checkbox";
           noMsvChk.onchange = () => rebuildPreview();
-          warnNoMsv.append(noMsvChk, document.createTextNode("D\u1eef li\u1ec7u KH\u00d4NG c\u00f3 M\u00e3 SV \u2014 t\u00f4i \u0111\u00e3 ki\u1ec3m tra kh\u1edbp \u0111\u00fang th\u1ee9 t\u1ef1 t\u1eeb SV th\u1ee9 " + (startRowIdx + 1) + " trong b\u1ea3ng xem tr\u01b0\u1edbc."));
+          warnNoMsv.append(noMsvChk, mkTxt("D\u1eef li\u1ec7u KH\u00d4NG c\u00f3 M\u00e3 SV \u2014 t\u00f4i \u0111\u00e3 ki\u1ec3m tra kh\u1edbp \u0111\u00fang th\u1ee9 t\u1ef1 t\u1eeb SV th\u1ee9 " + (startRowIdx + 1) + " trong b\u1ea3ng xem tr\u01b0\u1edbc."));
           mapBar.append(warnNoMsv);
         }
 
+        const statsRow = mkCls("div", "tdy-between", undefined, "margin-bottom:8px");
         const statsBar = mkCls("div", "tdy-stats");
-        const errBox = mkCls("div", "tdy-note tdy-note-err");
-        errBox.style.cssText = "display:none;white-space:pre-wrap";
+        const filterPills = mkCls("div", "tdy-pills");
+        let rowFilter = "all";
+        let renderedRows = [];
+        const applyRowFilter = () => {
+          tabAll.classList.toggle("is-active", rowFilter === "all");
+          tabChg.classList.toggle("is-active", rowFilter === "changed");
+          tabErr.classList.toggle("is-active", rowFilter === "err");
+          renderedRows.forEach((r) => {
+            r.tr.style.display =
+              rowFilter === "all" || (rowFilter === "changed" && r.hasChg) || (rowFilter === "err" && r.hasErr) ? "" : "none";
+          });
+        };
+        const mkTab = (key) => {
+          const b = mkCls("button", "tdy-pill" + (key === "all" ? " is-active" : ""));
+          b.type = "button";
+          b.onclick = () => {
+            rowFilter = key;
+            applyRowFilter();
+          };
+          return b;
+        };
+        const tabAll = mkTab("all");
+        const tabChg = mkTab("changed");
+        const tabErr = mkTab("err");
+        filterPills.append(tabAll, tabChg, tabErr);
+        statsRow.append(statsBar, filterPills);
+
+        const errBox = mkCls("div", "tdy-note tdy-note-err", undefined, "display:none;white-space:pre-wrap");
         const tblWrap = mkCls("div", "tdy-tbl-wrap");
         const logBox = mkCls("pre", "tdy-log");
 
         const footWrap = mkCls("div", "tdy-between");
         const footNote = mkEl("div", "font-size:12.5px;color:#334155");
         const footBtns = mkCls("div", "tdy-row");
+        const bBack = mkBtn("", "\u2190 Quay l\u1ea1i", () => {
+          vm.close(true);
+          openInputModal(st.rawPaste || "");
+        });
+        const bCancel = mkBtn("", "\u0110\u00f3ng", () => vm.close(false));
+        const bStop = mkBtn("tdy-btn-warn", "D\u1eebng", null, "display:none");
         const bSave = mkBtn("tdy-btn-primary", "L\u01b0u \u0111i\u1ec3m");
-        const bStop = mkBtn("tdy-btn-warn", "D\u1eebng");
-        bStop.style.display = "none";
-        const bCancel = mkBtn("", "H\u1ee7y", () => vm.close(false));
-        footBtns.append(bSave, bStop, bCancel);
+        footBtns.append(bBack, bCancel, bStop, bSave);
         footWrap.append(footNote, footBtns);
         vm.footer.append(footWrap);
 
@@ -2014,29 +2120,24 @@
           }
 
           const tbl = mkCls("table", "tdy-tbl");
-          const thead = document.createElement("thead");
-          const hTr = document.createElement("tr");
-          const thIdx = mkCls("th", "", "#");
-          thIdx.style.width = "38px";
-          hTr.append(thIdx);
+          const thead = mk("thead");
+          const hTr = mk("tr");
+          hTr.append(mkEl("th", "width:38px", "#"));
           if (st.hasMsv) hTr.append(mkCls("th", "", "MSSV (File)"));
           hTr.append(mkCls("th", "", "MSSV (UMS)"), mkCls("th", "", "H\u1ecd t\u00ean"));
           activeCols.forEach((ac) => hTr.append(mkCls("th", "", colLabel(ac.colCode))));
           thead.append(hTr);
 
-          const tbody = document.createElement("tbody");
+          const tbody = mk("tbody");
           const frag = document.createDocumentFragment();
+          renderedRows = [];
+          let rowChgCnt = 0,
+            rowErrCnt = 0;
           previewRows.forEach((pr, i) => {
-            const tr = document.createElement("tr");
-            const tdIdx = mkCls("td", "tdy-c-neu", String(i + 1));
-            tr.append(tdIdx);
-            if (st.hasMsv) {
-              const tdF = mkCls("td", "tdy-mono", pr.fileMsv || "\u2014");
-              tdF.style.color = "#0b5d56";
-              tr.append(tdF);
-            }
-            const tdMsv = mkCls("td", "tdy-mono");
-            tdMsv.style.fontWeight = "700";
+            const tr = mk("tr");
+            tr.append(mkCls("td", "tdy-c-neu", String(i + 1)));
+            if (st.hasMsv) tr.append(mkCls("td", "tdy-mono", pr.fileMsv || "\u2014", "color:#0b5d56"));
+            const tdMsv = mkCls("td", "tdy-mono", undefined, "font-weight:700");
             if (pr.targetRow) tdMsv.textContent = pr.targetRow.msv;
             else tdMsv.append(mkCls("span", "tdy-c-err", st.hasMsv ? "Ch\u01b0a c\u00f3 trong l\u1edbp" : "Kh\u00f4ng kh\u1edbp: " + pr.unmatchedKey));
             tr.append(tdMsv, mkCls("td", "", pr.targetRow ? pr.targetRow.name : "\u2014"));
@@ -2055,11 +2156,20 @@
               td.title = tip;
               tr.append(td);
             });
+            const hasChg = pr.cells.some((c) => c.status === "new" || c.status === "overwrite");
+            const hasErr = !pr.targetRow || pr.cells.some((c) => c.status === "err");
+            if (hasChg) rowChgCnt++;
+            if (hasErr) rowErrCnt++;
+            renderedRows.push({ tr, hasChg, hasErr });
             frag.append(tr);
           });
           tbody.append(frag);
           tbl.append(thead, tbody);
           tblWrap.replaceChildren(tbl);
+          tabAll.textContent = "T\u1ea5t c\u1ea3 (" + previewRows.length + ")";
+          tabChg.textContent = "Ch\u1ec9 \u00f4 thay \u0111\u1ed5i (" + rowChgCnt + ")";
+          tabErr.textContent = "L\u1ed7i (" + rowErrCnt + ")";
+          applyRowFilter();
 
           const changedCols = activeCols.filter((ac) => (colAssignments.get(ac.colCode)?.size || 0) > 0);
           const isSingleCurCol = changedCols.length === 1 && changedCols[0].colCode === curCol;
@@ -2215,9 +2325,10 @@
           }
         };
 
-        vm.body.append(mapBar, statsBar, errBox, tblWrap, logBox);
+        vm.body.append(mapBar, statsRow, errBox, tblWrap, logBox);
         rebuildPreview();
       };
+      openInputModal("");
       return;
     }
 
@@ -2241,16 +2352,24 @@
         hasCfg
           ? "H\u1ec7 s\u1ed1 hi\u1ec7n t\u1ea1i: " + fmtHsCompact(info.cur)
           : "L\u1edbp n\u00e0y ch\u01b0a c\u00e0i h\u1ec7 s\u1ed1.",
-        620
+        720
       );
       m.showFooter();
 
       if (info.colStats.length) {
-        const kpiGrid = mkCls("div", "tdy-kpi-grid");
+        const ktStatMap = new Map();
+        info.colStats.forEach((c) => {
+          const mm = normText(c.label).match(/(?:kt|kiem\s*tra)\s*([1-5])\b/);
+          if (mm && !ktStatMap.has(Number(mm[1]))) ktStatMap.set(Number(mm[1]), c);
+        });
         const totalSv = info.colStats[0] ? info.colStats[0].total : info.totalSv || 0;
-        const avgPct = Math.round(
-          info.colStats.reduce((sum, c) => sum + (c.total ? (c.filled / c.total) * 100 : 0), 0) / info.colStats.length
-        );
+        const openKts = [1, 2, 3, 4, 5].filter((k) => (info.cur[k - 1] || 0) > 0);
+        const openStats = openKts.map((k) => ktStatMap.get(k)).filter(Boolean);
+        const avgSrc = openStats.length ? openStats : info.colStats;
+        const avgPct = avgSrc.length
+          ? Math.round(avgSrc.reduce((sum, c) => sum + (c.total ? (c.filled / c.total) * 100 : 0), 0) / avgSrc.length)
+          : 0;
+        const kpiGrid = mkCls("div", "tdy-kpi-grid");
         const mkKpi = (lbl, val, accent) => {
           const card = mkCls("div", "tdy-kpi");
           card.append(mkCls("div", "tdy-kpi-lbl", lbl));
@@ -2261,37 +2380,56 @@
         };
         kpiGrid.append(
           mkKpi("S\u0129 s\u1ed1 l\u1edbp", totalSv + " SV", false),
-          mkKpi("C\u1ed9t KT \u0111ang m\u1edf", info.colStats.length + " / 5 c\u1ed9t", false),
+          mkKpi("C\u1ed9t KT \u0111ang m\u1edf", (openKts.length || info.colStats.length) + " / 5 c\u1ed9t", false),
           mkKpi("Ti\u1ebfn \u0111\u1ed9 trung b\u00ecnh", avgPct + "%", true)
         );
 
         const statBox = mkCls("div", "tdy-tbl-wrap");
         const stTbl = mkCls("table", "tdy-tbl");
-        const stHead = document.createElement("thead");
-        const stHTr = document.createElement("tr");
-        const thCol = mkCls("th", "", "C\u1ed9t \u0111i\u1ec3m");
-        const thProg = mkCls("th", "", "Ti\u1ebfn \u0111\u1ed9 nh\u1eadp");
-        thProg.style.textAlign = "right";
-        stHTr.append(thCol, thProg);
+        const stHead = mk("thead");
+        const stHTr = mk("tr");
+        const mkTh = (txt, align) => mkEl("th", align ? "text-align:" + align : "", txt);
+        stHTr.append(
+          mkTh("C\u1ed9t \u0111i\u1ec3m"),
+          mkTh("H\u1ec7 s\u1ed1", "center"),
+          mkTh("\u0110\u00e3 nh\u1eadp (>0)", "right"),
+          mkTh("Ch\u01b0a nh\u1eadp (0.0)", "right"),
+          mkTh("Ti\u1ebfn \u0111\u1ed9", "right")
+        );
         stHead.append(stHTr);
-        const stBody = document.createElement("tbody");
-        info.colStats.forEach((c) => {
-          const pct = c.total ? Math.round((c.filled / c.total) * 100) : 0;
-          const color = pct === 100 ? "#15803d" : pct > 0 ? "#0b5d56" : "#64748b";
-          const tr = document.createElement("tr");
-          const tdLbl = mkCls("td", "", c.label);
-          tdLbl.style.fontWeight = "700";
-          const tdVal = mkCls("td", "tdy-mono");
-          tdVal.style.cssText = "text-align:right;font-weight:700;color:" + color;
-          const track = mkCls("span", "tdy-prog-track");
-          const fill = mkCls("span", "tdy-prog-fill");
-          fill.style.width = pct + "%";
-          fill.style.background = color;
-          track.append(fill);
-          tdVal.append(track, document.createTextNode(c.filled + "/" + c.total + " SV (" + pct + "%)"));
-          tr.append(tdLbl, tdVal);
+        const stBody = mk("tbody");
+        for (let i = 0; i < 5; i++) {
+          const k = i + 1;
+          const weight = info.cur[i] || 0;
+          const tr = mk("tr");
+          if (weight === 0) {
+            const tdOff = mkEl("td", "color:#64748b;font-style:italic", "Ch\u01b0a m\u1edf h\u1ec7 s\u1ed1");
+            tdOff.colSpan = 3;
+            tr.append(
+              mkEl("td", "font-weight:600;color:#64748b", "\u0110i\u1ec3m KT" + k),
+              mkCls("td", "tdy-mono", "\u2014", "text-align:center;color:#94a3b8"),
+              tdOff
+            );
+          } else {
+            const stat = ktStatMap.get(k) || { label: "\u0110i\u1ec3m KT" + k, filled: 0, total: totalSv };
+            const total = stat.total || totalSv;
+            const unfill = Math.max(0, total - stat.filled);
+            const pct = total ? Math.round((stat.filled / total) * 100) : 0;
+            const color = pct === 100 ? "#15803d" : pct > 0 ? "#0b5d56" : "#64748b";
+            const tdVal = mkCls("td", "tdy-mono", undefined, "text-align:right;font-weight:700;color:" + color + ";white-space:nowrap");
+            const track = mkCls("span", "tdy-prog-track");
+            track.append(mkCls("span", "tdy-prog-fill", undefined, "width:" + pct + "%;background:" + color));
+            tdVal.append(track, mkTxt(pct + "%"));
+            tr.append(
+              mkEl("td", "font-weight:700", stat.label || "\u0110i\u1ec3m KT" + k),
+              mkCls("td", "tdy-mono", "\u00d7" + weight, "text-align:center;font-weight:700"),
+              mkCls("td", "tdy-mono", stat.filled + " SV", "text-align:right;font-weight:700;color:" + color),
+              mkCls("td", "tdy-mono", unfill + " SV", "text-align:right;color:#475569"),
+              tdVal
+            );
+          }
           stBody.append(tr);
-        });
+        }
         stTbl.append(stHead, stBody);
         statBox.append(stTbl);
         m.body.append(kpiGrid, statBox, mkEl("div", "font-size:12px;color:#475569;margin-top:8px", "Ghi ch\u00fa: Ch\u1ec9 \u0111\u1ebfm \u00f4 c\u00f3 \u0111i\u1ec3m > 0 (UMS hi\u1ec3n th\u1ecb 0.0 cho c\u1ea3 \u00f4 ch\u01b0a nh\u1eadp)."));
@@ -2305,8 +2443,7 @@
         );
       }
 
-      const btns = mkCls("div", "tdy-row");
-      btns.style.justifyContent = "flex-end";
+      const btns = mkCls("div", "tdy-row", undefined, "justify-content:flex-end");
       if (hasCfg && safeInputHref) {
         btns.append(mkBtn("tdy-btn-primary", "M\u1edf trang Nh\u1eadp \u0111i\u1ec3m", () => {
           m.close(true);
@@ -2337,12 +2474,11 @@
     const tip = mkCls(
       "div",
       "tdy-panel",
-      "1. K\u1ebf ho\u1ea1ch gi\u1ea3ng d\u1ea1y (/Teaching/CourseList) \u2192 C\u00e0i \u0111\u1eb7t & \u0111\u1ed3ng b\u1ed9 h\u1ec7 s\u1ed1 QTHT.\n2. Nh\u1eadp \u0111i\u1ec3m QTHT (/Teaching/MiddleCourseMarkInput/...) \u2192 N\u1ea1p .xlsx ho\u1eb7c d\u00e1n \u0111i\u1ec3m nhi\u1ec1u c\u1ed9t."
+      "1. K\u1ebf ho\u1ea1ch gi\u1ea3ng d\u1ea1y (/Teaching/CourseList) \u2192 C\u00e0i \u0111\u1eb7t & \u0111\u1ed3ng b\u1ed9 h\u1ec7 s\u1ed1 QTHT.\n2. Nh\u1eadp \u0111i\u1ec3m QTHT (/Teaching/MiddleCourseMarkInput/...) \u2192 N\u1ea1p .xlsx ho\u1eb7c d\u00e1n \u0111i\u1ec3m nhi\u1ec1u c\u1ed9t.",
+      "white-space:pre-wrap;line-height:1.6;margin:0"
     );
-    tip.style.cssText = "white-space:pre-wrap;line-height:1.6;margin:0";
     m.body.append(tip);
-    const btns = mkCls("div", "tdy-row");
-    btns.style.justifyContent = "flex-end";
+    const btns = mkCls("div", "tdy-row", undefined, "justify-content:flex-end");
     if (location.origin === ALLOWED_ORIGIN) {
       btns.append(mkBtn("tdy-btn-primary", "M\u1edf K\u1ebf ho\u1ea1ch gi\u1ea3ng d\u1ea1y", () => {
         m.close(true);

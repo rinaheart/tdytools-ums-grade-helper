@@ -35,11 +35,13 @@ export function buildPreviewCssOverrides(rawTokens = {}) {
   const rules = [
     `#tdy-nhapdiem-overlay { background: rgba(15, 23, 42, ${t.backdropOpacity}) !important; font-size: ${t.fontSize}px !important; }`,
     `#tdy-nhapdiem-overlay .tdy-box { border-radius: ${t.modalRadius}px !important; max-width: min(${t.modalMaxWidth}px, 96vw) !important; border-top-color: ${t.primaryColor} !important; }`,
-    `#tdy-nhapdiem-overlay .tdy-btn-primary { background: ${t.primaryColor} !important; border-color: ${t.primaryColor} !important; }`,
+    `#tdy-nhapdiem-overlay .tdy-brand-svg > circle { fill: ${t.primaryColor} !important; }`,
+    `#tdy-nhapdiem-overlay .tdy-panel, #tdy-nhapdiem-overlay .tdy-dz { border-radius: ${t.modalRadius}px !important; }`,
+    `#tdy-nhapdiem-overlay .tdy-btn-primary, #tdy-nhapdiem-overlay .tdy-pill.is-active, #tdy-nhapdiem-overlay .tdy-chip-on { background: ${t.primaryColor} !important; border-color: ${t.primaryColor} !important; }`,
     `#tdy-nhapdiem-overlay .tdy-dz { border-color: ${t.primaryColor} !important; }`,
     `#tdy-nhapdiem-overlay .tdy-step.is-active { color: ${t.primaryColor} !important; }`,
     `#tdy-nhapdiem-overlay .tdy-step.is-active .tdy-step-num { background: ${t.primaryColor} !important; }`,
-    `#tdy-nhapdiem-overlay .tdy-btn, #tdy-nhapdiem-overlay .tdy-inp, #tdy-nhapdiem-overlay .tdy-ta, #tdy-nhapdiem-overlay .tdy-sel, #tdy-nhapdiem-overlay .tdy-panel, #tdy-nhapdiem-overlay .tdy-dz { border-radius: ${t.buttonRadius}px !important; }`,
+    `#tdy-nhapdiem-overlay .tdy-btn, #tdy-nhapdiem-overlay .tdy-inp, #tdy-nhapdiem-overlay .tdy-ta, #tdy-nhapdiem-overlay .tdy-sel { border-radius: ${t.buttonRadius}px !important; }`,
   ];
   return rules.join("\n");
 }
