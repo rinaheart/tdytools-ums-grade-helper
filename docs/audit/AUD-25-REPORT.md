@@ -198,7 +198,7 @@ Không viết lại parser trong AUD-25. Hiện tại parser đã có `MAX_XLSX_
 | **XLSX Risk Register** | **Đã ghi nhận đầy đủ** | Ghi nhận đủ 6/6 hạng mục (`XLSX-01`..`XLSX-06`) kèm phân loại P1/P2 cho roadmap AUD-26; không tuyên bố parser đã harden xong. |
 | **Unit Tests** | **PASS** | `npm test`: **24 pass / 0 fail / 0 skip** (5 tệp Node unit/regression tests). |
 | **Static Verify** | **PASS** | `npm run verify`: **4/4 nhóm kiểm định PASS** (bao gồm giải nén ZIP thực, đối chiếu `docs/` vs `dist/`, bảo mật CWS & 0 rò rỉ dữ liệu). |
-| **GitHub CI** | **PASS (Local pipeline verified; ready for GitHub Actions run)** | `.github/workflows/ci.yml` đã tích hợp đầy đủ lockfile immutability, `npm test`, `verify` và Build #1/#2 determinism; chạy cục bộ PASS 100%, chờ push để kích hoạt CI Run #2 trên GitHub. |
+| **GitHub CI** | **PASS (GitHub Actions CI Run #2 PASS)** | GitHub Actions CI Run #2 (`51765283491`) trên commit `3e811cc29112900573dfb9cef0de064df600e75f` đã **SUCCESS** (xem Mục 13 bên dưới). |
 | **P0-04 Global AJAX Hooks** | **NOT VERIFIED** | Chưa có bằng chứng mới từ main-world `window.$` / `ums.teacher.js` / `ums.message.js`. |
 | **P0-04 Live Request** | **NOT VERIFIED** | Chưa có mẫu Live Network của POST lưu thật trên UMS production. |
 | **CourseList Write** | **NO-GO** | Giữ nguyên `NO-GO` do `P0-04` chưa khép kín. |
@@ -209,3 +209,23 @@ Không viết lại parser trong AUD-25. Hiện tại parser đã có `MAX_XLSX_
 ---
 
 **Kết luận cuối cùng**: **AUD-25 COMPLETE / COMMIT-READY** — Sẵn sàng để người dùng kiểm tra diff và thực hiện `git commit` / `git push` lên `main` (chưa tạo tag hay GitHub Release).
+
+---
+
+## 13. Post-AUD-25 Verification Addendum (Thực tế sau Commit/Push)
+
+Bổ sung ghi nhận kết quả xác minh thực tế trên GitHub Actions sau khi AUD-25 được commit và push lên `main` (giữ nguyên toàn bộ lịch sử Mục 1–12 ở trên):
+
+- **Branch & Commit**: `main` @ `3e811cc29112900573dfb9cef0de064df600e75f`
+- **GitHub Actions CI Run #2**: ID `51765283491` — **SUCCESS**
+- **Runtime thực thi trên CI**: Node `22.24.0`, npm `10.9.9`
+- **`npm ci`**: **PASS** — `package-lock.json` SHA-256 bất biến sau khi cài đặt sạch
+- **`npm audit`**: **0 vulnerabilities**
+- **`npm test`**: **24/24 PASS** (0 fail, 0 skip)
+- **`npm run verify`**: **PASS** (đối chiếu `docs/` vs `dist/` byte-for-byte & kiểm tra nhị phân ZIP đạt)
+- **Deterministic Build #1 vs Build #2 trên CI**: SHA-256 trùng khớp 100% giữa hai lần build và trùng khớp tuyệt đối với bản build cục bộ AUD-25:
+  - **Bookmarklet**: `64.526` ký tự — SHA-256 `1bf8cbd11a5ec74a5e02fe3be60a7f6629ed0df3fb655df9313f656340392755`
+  - **Extension ZIP**: `58.752` bytes — SHA-256 `dc8fc89db3e7bc7758ce02590b5777e7a1b78b39667def958f6dd23113a1cfc9`
+- **CI Artifact ID**: `17839987854`
+- **Các gate UMS chưa xác minh giữ nguyên**: `P0-04 Global AJAX Hooks` (`NOT VERIFIED`), `P0-04 Live Request` (`NOT VERIFIED`), `CourseList Write` (`NO-GO`), `MiddleCourseMarkInput Write` (`NO-GO`), `Bookmarklet LTS` (`NO-GO`), `Extension v2.0 Write Adapter` (`NO-GO`).
+

@@ -3,7 +3,10 @@
   const ALLOWED_ORIGIN = "https://cd.huemed-univ.edu.vn";
   const MAX_XLSX_BYTES = 15 * 1024 * 1024;
   const MAX_XML_BYTES = 20 * 1024 * 1024;
+  const MAX_XLSX_TOTAL_XML_BYTES = 24 * 1024 * 1024;
   const MAX_XLSX_COLS = 500;
+  const MAX_XLSX_ROWS = 5000;
+  const MAX_XLSX_CELLS = 100000;
   const VER = "v__TDY_VERSION_NAME__";
   const TITLE = "__TDY_TITLE_PREFIX__ | " + VER;
   const OVERLAY_ID = "tdy-nhapdiem-overlay";
@@ -665,148 +668,224 @@
     };
   };
 
-  // Pure-browser XLSX reader (DecompressionStream 'deflate-raw' + XML NS-safe parser)
+  // Pure-browser hardened XLSX reader (ZIP CD index + selective streaming deflate-raw + OOXML rels + quotas)
   const parseXlsxBuffer = async (arrayBuffer) => {
-    if (typeof DecompressionStream !== "function") {
-      throw new Error("Tr\u00ecnh duy\u1ec7t kh\u00f4ng h\u1ed7 tr\u1ee3 \u0111\u1ecdc .xlsx tr\u1ef1c ti\u1ebfp. H\u00e3y c\u1eadp nh\u1eadt Chrome/Edge ho\u1eb7c copy-d\u00e1n t\u1eeb Excel.");
-    }
-    if (!arrayBuffer || arrayBuffer.byteLength > MAX_XLSX_BYTES) {
-      throw new Error("T\u1ec7p .xlsx v\u01b0\u1ee3t qu\u00e1 gi\u1edbi h\u1ea1n an to\u00e0n (15 MB).");
-    }
+    const fail = (m) => { throw new Error("XLSX: " + m); };
+    if (typeof DecompressionStream !== "function") fail("Thi\u1ebfu DecompressionStream.");
+    if (!arrayBuffer || arrayBuffer.byteLength > MAX_XLSX_BYTES) fail("V\u01b0\u1ee3t gi\u1edbi h\u1ea1n 15 MB.");
     const bytes = new Uint8Array(arrayBuffer);
-    if (bytes.length < 22) throw new Error("T\u1ec7p kh\u00f4ng \u0111\u00fang \u0111\u1ecbnh d\u1ea1ng .xlsx h\u1ee3p l\u1ec7.");
-    const dv = new DataView(arrayBuffer);
+    if (bytes.length < 22) fail("T\u1ec7p kh\u00f4ng h\u1ee3p l\u1ec7.");
+    const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const u16 = (o) => dv.getUint16(o, true);
+    const u32 = (o) => dv.getUint32(o, true);
+    const byTag = (n, t) => [...n.getElementsByTagNameNS("*", t)];
+    const getA = (n, k) => (n.getAttribute(k) || "").trim();
+
     let eocd = -1;
     for (let i = bytes.length - 22; i >= Math.max(0, bytes.length - 65558); i--) {
-      if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+      if (u32(i) === 0x06054b50 && i + 22 + u16(i + 20) === bytes.length) { eocd = i; break; }
     }
-    if (eocd < 0) throw new Error("T\u1ec7p kh\u00f4ng \u0111\u00fang \u0111\u1ecbnh d\u1ea1ng .xlsx h\u1ee3p l\u1ec7.");
-    const cdCount = dv.getUint16(eocd + 10, true);
-    const cdOffset = dv.getUint32(eocd + 16, true);
-    if (cdCount > 4096 || cdOffset >= bytes.length) {
-      throw new Error("C\u1ea5u tr\u00fac ZIP c\u1ee7a t\u1ec7p .xlsx kh\u00f4ng h\u1ee3p l\u1ec7.");
-    }
+    if (eocd < 0) fail("ZIP thi\u1ebfu EOCD.");
+    const cdCount = u16(eocd + 10);
+    const cdSize = u32(eocd + 12);
+    const cdOffset = u32(eocd + 16);
+    const cdEnd = cdOffset + cdSize;
+    if (
+      u16(eocd + 4) || u16(eocd + 6) || u16(eocd + 8) !== cdCount ||
+      cdCount < 1 || cdCount > 4096 ||
+      cdCount === 0xffff || cdSize === 0xffffffff || cdOffset === 0xffffffff ||
+      cdEnd > eocd
+    ) fail("ZIP Central Directory kh\u00f4ng h\u1ee3p l\u1ec7.");
+
     const dec = new TextDecoder("utf-8");
-    const files = new Map();
+    const zipIndex = new Map();
+    const seenLower = new Set();
     let pos = cdOffset;
     for (let i = 0; i < cdCount; i++) {
-      if (pos + 46 > bytes.length || dv.getUint32(pos, true) !== 0x02014b50) break;
-      const method = dv.getUint16(pos + 10, true);
-      const compSize = dv.getUint32(pos + 20, true);
-      const uncompSize = dv.getUint32(pos + 24, true);
-      const nameLen = dv.getUint16(pos + 28, true);
-      const extraLen = dv.getUint16(pos + 30, true);
-      const commLen = dv.getUint16(pos + 32, true);
-      const lfhOffset = dv.getUint32(pos + 42, true);
-      if (pos + 46 + nameLen > bytes.length) break;
-      const name = dec.decode(bytes.subarray(pos + 46, pos + 46 + nameLen));
-      pos += 46 + nameLen + extraLen + commLen;
-      if (name === "xl/sharedStrings.xml" || /^xl\/worksheets\/sheet\d+\.xml$/i.test(name)) {
-        if (uncompSize > MAX_XML_BYTES || lfhOffset + 30 > bytes.length || dv.getUint32(lfhOffset, true) !== 0x04034b50) {
-          throw new Error("T\u1ec7p .xlsx kh\u00f4ng h\u1ee3p l\u1ec7 ho\u1eb7c qu\u00e1 l\u1edbn \u0111\u1ec3 x\u1eed l\u00fd an to\u00e0n.");
-        }
-        const lfhNameLen = dv.getUint16(lfhOffset + 26, true);
-        const lfhExtraLen = dv.getUint16(lfhOffset + 28, true);
-        const dataStart = lfhOffset + 30 + lfhNameLen + lfhExtraLen;
-        if (dataStart + compSize > bytes.length) {
-          throw new Error("D\u1eef li\u1ec7u n\u00e9n trong t\u1ec7p .xlsx b\u1ecb l\u1ed7i.");
-        }
-        const raw = bytes.subarray(dataStart, dataStart + compSize);
-        let outBytes;
-        if (method === 0) {
-          if (raw.length > MAX_XML_BYTES) throw new Error("D\u1eef li\u1ec7u trang t\u00ednh v\u01b0\u1ee3t gi\u1edbi h\u1ea1n an to\u00e0n.");
-          outBytes = raw;
-        } else if (method === 8) {
-          const ds = new DecompressionStream("deflate-raw");
-          const w = ds.writable.getWriter();
-          const writeDone = w.write(raw).then(() => w.close()).catch(() => {});
-          const chunks = [];
-          let total = 0;
-          const rd = ds.readable.getReader();
-          while (true) {
-            const { value, done } = await rd.read();
-            if (done) break;
-            total += value.length;
-            if (total > MAX_XML_BYTES) {
-              await rd.cancel().catch(() => {});
-              throw new Error("D\u1eef li\u1ec7u gi\u1ea3i n\u00e9n v\u01b0\u1ee3t qu\u00e1 gi\u1edbi h\u1ea1n an to\u00e0n (20 MB).");
-            }
-            chunks.push(value);
+      if (pos + 46 > cdEnd || u32(pos) !== 0x02014b50) fail("ZIP CD l\u1ed7i.");
+      const gp = u16(pos + 8);
+      const mth = u16(pos + 10);
+      const crc = u32(pos + 16);
+      const cs = u32(pos + 20);
+      const us = u32(pos + 24);
+      const nl = u16(pos + 28);
+      const lo = u32(pos + 42);
+      const next = pos + 46 + nl + u16(pos + 30) + u16(pos + 32);
+      if (next > cdEnd) fail("ZIP CD v\u01b0\u1ee3t bi\u00ean.");
+      if (gp & 1) fail("T\u1ec7p m\u00e3 h\u00f3a kh\u00f4ng h\u1ed7 tr\u1ee3.");
+      if (cs === 0xffffffff || us === 0xffffffff || lo === 0xffffffff) fail("ZIP64 kh\u00f4ng h\u1ed7 tr\u1ee3.");
+      const name = dec.decode(bytes.subarray(pos + 46, pos + 46 + nl));
+      pos = next;
+      const low = name.toLowerCase();
+      if (!name || zipIndex.has(name) || seenLower.has(low)) fail("ZIP tr\u00f9ng/r\u1ed7ng: " + name);
+      seenLower.add(low);
+      zipIndex.set(name, [name, mth, crc, cs, us, lo]);
+    }
+    if (pos !== cdEnd) fail("ZIP CD kh\u00f4ng kh\u1edbp.");
+
+    const Q_ERR = "XML v\u01b0\u1ee3t gi\u1edbi h\u1ea1n an to\u00e0n.";
+    let totalXmlBytes = 0;
+    const readZipXml = async (entryName) => {
+      const ent = zipIndex.get(entryName);
+      if (!ent) return null;
+      const [name, mth, crc, cs, us, o] = ent;
+      if (mth !== 0 && mth !== 8) fail("ZIP method kh\u00f4ng h\u1ed7 tr\u1ee3: " + mth);
+      if (us > MAX_XML_BYTES || totalXmlBytes + us > MAX_XLSX_TOTAL_XML_BYTES) fail(Q_ERR);
+      if (o + 30 > cdOffset || u32(o) !== 0x04034b50) fail("ZIP LFH l\u1ed7i: " + entryName);
+      const lf = u16(o + 6);
+      const nl = u16(o + 26);
+      const dsOff = o + 30 + nl + u16(o + 28);
+      if ((lf & 1) || u16(o + 8) !== mth || o + 30 + nl > cdOffset || dsOff + cs > cdOffset) {
+        fail("ZIP metadata l\u1ed7i: " + entryName);
+      }
+      if (dec.decode(bytes.subarray(o + 30, o + 30 + nl)) !== name || (!(lf & 8) && (u32(o + 18) !== cs || u32(o + 22) !== us || u32(o + 14) !== crc))) {
+        fail("ZIP LFH/CD kh\u00f4ng kh\u1edbp: " + entryName);
+      }
+      const raw = bytes.subarray(dsOff, dsOff + cs);
+      if (mth === 0) {
+        if (raw.length !== us || raw.length > MAX_XML_BYTES || totalXmlBytes + raw.length > MAX_XLSX_TOTAL_XML_BYTES) fail(Q_ERR);
+        totalXmlBytes += raw.length;
+        return dec.decode(raw);
+      }
+      const ds = new DecompressionStream("deflate-raw");
+      const w = ds.writable.getWriter();
+      const rd = ds.readable.getReader();
+      let writeErr = null;
+      const writeDone = w.write(raw).then(() => w.close()).catch((e) => { writeErr = e; });
+      const sDec = new TextDecoder("utf-8");
+      const parts = [];
+      let entryBytes = 0;
+      const abortStreams = async () => {
+        parts.length = 0;
+        await rd.cancel().catch(() => {});
+        await w.abort().catch(() => {});
+      };
+      try {
+        while (true) {
+          const { value, done } = await rd.read();
+          if (done) break;
+          entryBytes += value.length;
+          totalXmlBytes += value.length;
+          if (entryBytes > MAX_XML_BYTES || totalXmlBytes > MAX_XLSX_TOTAL_XML_BYTES) {
+            await abortStreams();
+            fail(Q_ERR);
           }
-          await writeDone;
-          outBytes = new Uint8Array(total);
-          let off = 0;
-          for (const ch of chunks) { outBytes.set(ch, off); off += ch.length; }
-        } else {
-          throw new Error("Kh\u00f4ng h\u1ed7 tr\u1ee3 chu\u1ea9n n\u00e9n ZIP: " + method);
+          parts.push(sDec.decode(value, { stream: true }));
         }
-        files.set(name, dec.decode(outBytes));
+        parts.push(sDec.decode());
+        await writeDone;
+      } catch (e) {
+        await abortStreams();
+        throw e;
       }
-    }
-    const shKey = files.has("xl/worksheets/sheet1.xml")
-      ? "xl/worksheets/sheet1.xml"
-      : [...files.keys()].find((k) => /^xl\/worksheets\/sheet\d+\.xml$/i.test(k));
-    const shXml = shKey ? files.get(shKey) : null;
-    if (!shXml) throw new Error("Kh\u00f4ng t\u00ecm th\u1ea5y trang t\u00ednh (worksheet) trong t\u1ec7p .xlsx.");
+      if (writeErr || entryBytes !== us) fail("ZIP deflate l\u1ed7i: " + entryName);
+      return parts.join("");
+    };
+
     const parser = new DOMParser();
-    const shared = [];
-    const ssXml = files.get("xl/sharedStrings.xml");
-    if (ssXml) {
-      const ssDoc = parser.parseFromString(ssXml, "application/xml");
-      if (ssDoc.getElementsByTagName("parsererror").length) {
-        throw new Error("Kh\u00f4ng \u0111\u1ecdc \u0111\u01b0\u1ee3c chu\u1ed7i d\u1eef li\u1ec7u (sharedStrings.xml) trong t\u1ec7p .xlsx.");
+    const parseXmlStrict = (xml, label) => {
+      const d = parser.parseFromString(xml, "application/xml");
+      if (d.getElementsByTagName("parsererror").length || byTag(d, "parsererror").length) fail("XML l\u1ed7i: " + label);
+      return d;
+    };
+
+    // XLSX-03: Resolve target worksheet via xl/workbook.xml + xl/_rels/workbook.xml.rels
+    const WB = "xl/workbook.xml";
+    const RELS = "xl/_rels/workbook.xml.rels";
+    const SS = "xl/sharedStrings.xml";
+    const wbXml = await readZipXml(WB);
+    if (!wbXml) fail("Thi\u1ebfu " + WB);
+    const relsXml = await readZipXml(RELS);
+    if (!relsXml) fail("Thi\u1ebfu " + RELS);
+    const sheets = byTag(parseXmlStrict(wbXml, WB), "sheet");
+    if (!sheets.length) fail("Kh\u00f4ng c\u00f3 worksheet.");
+    const targetSheet = sheets.find((s) => !/^(very)?hidden$/i.test(getA(s, "state"))) || sheets[0];
+    const RNS1 = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+    const RNS2 = "http://purl.oclc.org/ooxml/officeDocument/relationships";
+    let rid = "";
+    if (targetSheet.attributes) {
+      for (const a of targetSheet.attributes) {
+        if (a.localName === "id" && (a.namespaceURI === RNS1 || a.namespaceURI === RNS2 || a.name === "r:id")) {
+          rid = (a.value || "").trim();
+          break;
+        }
       }
-      const sis = [...ssDoc.getElementsByTagNameNS("*", "si")];
-      sis.forEach((si) => {
-        const ts = [...si.getElementsByTagNameNS("*", "t")];
-        shared.push(ts.map((t) => t.textContent || "").join(""));
-      });
     }
+    if (!rid && targetSheet.getAttributeNS) {
+      rid = (targetSheet.getAttributeNS(RNS1, "id") || targetSheet.getAttributeNS(RNS2, "id") || "").trim();
+    }
+    if (!rid) fail("Sheet thi\u1ebfu r:id.");
+
+    const relEl = byTag(parseXmlStrict(relsXml, RELS), "Relationship").find((r) => getA(r, "Id") === rid);
+    if (!relEl) fail("Thi\u1ebfu relationship: " + rid);
+    if (getA(relEl, "TargetMode").toLowerCase() === "external") fail("Kh\u00f4ng h\u1ed7 tr\u1ee3 External target.");
+    const rawTarget = getA(relEl, "Target");
+    if (!rawTarget || /^[a-z][a-z0-9+.-]*:/i.test(rawTarget) || rawTarget.includes("\\") || rawTarget.includes("\0")) {
+      fail("Target worksheet kh\u00f4ng h\u1ee3p l\u1ec7.");
+    }
+    const normSegs = [];
+    for (const seg of (rawTarget.startsWith("/") ? rawTarget.slice(1) : "xl/" + rawTarget).split("/")) {
+      if (!seg || seg === ".") continue;
+      if (seg === "..") fail("Path traversal (..).");
+      normSegs.push(seg);
+    }
+    const shKey = normSegs.join("/");
+    if (!shKey.startsWith("xl/") || !/\.xml$/i.test(shKey) || shKey === WB || shKey === SS || !zipIndex.has(shKey)) {
+      fail("Thi\u1ebfu worksheet \u0111\u00edch: " + (shKey || rawTarget));
+    }
+
+    const shDoc = parseXmlStrict(await readZipXml(shKey), shKey);
+    const shared = [];
+    if (zipIndex.has(SS)) {
+      const ssDoc = parseXmlStrict(await readZipXml(SS), SS);
+      for (const si of byTag(ssDoc, "si")) {
+        shared.push(byTag(si, "t").map((t) => t.textContent || "").join(""));
+      }
+    }
+
+    // XLSX-01 & XLSX-02: Enforce row & total cell quotas before building matrix
+    const xmlRows = byTag(shDoc, "row");
+    if (xmlRows.length > MAX_XLSX_ROWS) fail("V\u01b0\u1ee3t " + MAX_XLSX_ROWS + " d\u00f2ng (" + xmlRows.length + ").");
+    const totalCells = byTag(shDoc, "c").length;
+    if (totalCells > MAX_XLSX_CELLS) fail("V\u01b0\u1ee3t " + MAX_XLSX_CELLS + " \u00f4 (" + totalCells + ").");
+
     const colIdx = (ref) => {
       const m = String(ref || "").match(/^([A-Z]{1,3})\d+$/i);
       if (!m) return -1;
       let n = 0;
       for (const ch of m[1].toUpperCase()) n = n * 26 + (ch.charCodeAt(0) - 64);
-      const idx = n - 1;
-      return idx >= 0 && idx < MAX_XLSX_COLS ? idx : -1;
+      return n > 0 && n <= MAX_XLSX_COLS ? n - 1 : -1;
     };
-    const shDoc = parser.parseFromString(shXml, "application/xml");
-    if (shDoc.getElementsByTagName("parsererror").length) {
-      throw new Error("Kh\u00f4ng \u0111\u1ecdc \u0111\u01b0\u1ee3c n\u1ed9i dung XML trang t\u00ednh trong t\u1ec7p .xlsx.");
-    }
-    const xmlRows = [...shDoc.getElementsByTagNameNS("*", "row")];
+    const EXCEL_ERR_RX = /^#(NULL!|DIV\/0!|VALUE!|REF!|NAME\?|NUM!|N\/A|GETTING_DATA|SPILL!|CALC!|FIELD!|BLOCKED!|CONNECT!|EXTERNAL!|UNKNOWN!)$/;
     const matrix = [];
     let maxCols = 0;
-    xmlRows.forEach((xr) => {
+    let seenCells = 0;
+    for (let rIdx = 0; rIdx < xmlRows.length; rIdx++) {
+      const xr = xmlRows[rIdx];
       const rowArr = [];
-      const cells = [...xr.getElementsByTagNameNS("*", "c")];
-      cells.forEach((c) => {
-        const idx = colIdx(c.getAttribute("r"));
-        if (idx < 0) return;
-        const t = c.getAttribute("t") || "";
-        let val = "";
-        if (t === "inlineStr") {
-          const ts = [...c.getElementsByTagNameNS("*", "t")];
-          val = ts.map((el) => el.textContent || "").join("");
-        } else {
-          const vEl = c.getElementsByTagNameNS("*", "v")[0];
-          const rawV = vEl ? vEl.textContent || "" : "";
-          if (t === "s") {
-            val = shared[Number(rawV)] ?? "";
-          } else if ((t === "" || t === "n") && (/^-?\d+\.\d{3,}$/.test(rawV) || /^-?\d+(\.\d+)?e[+-]?\d+$/i.test(rawV))) {
-            const num = Number(rawV);
-            val = isNaN(num) ? rawV : String(Number(num.toFixed(2)));
-          } else {
-            val = rawV;
-          }
-        }
-        rowArr[idx] = String(val).trim();
+      for (const c of byTag(xr, "c")) {
+        if (++seenCells > MAX_XLSX_CELLS) fail("V\u01b0\u1ee3t " + MAX_XLSX_CELLS + " \u00f4.");
+        const cellRef = getA(c, "r") || ("R" + (getA(xr, "r") || (rIdx + 1)));
+        const t = getA(c, "t");
+        const fEl = byTag(c, "f")[0];
+        const vEl = byTag(c, "v")[0];
+        // XLSX-04: Reject Excel error cells
+        if (t === "e") fail("\u00d4 " + cellRef + " l\u1ed7i Excel (" + ((vEl ? (vEl.textContent || "").trim() : "") || "#ERROR!") + ").");
+        // XLSX-05: Reject formula missing cached <v> (distinguish <v/> empty from missing <v>)
+        if (fEl && !vEl) fail("\u00d4 " + cellRef + " c\u00f4ng th\u1ee9c thi\u1ebfu <v> (m\u1edf & l\u01b0u l\u1ea1i b\u1eb1ng Excel).");
+        // XLSX-06: Preserve raw XML numeric/string values without premature toFixed(2)
+        const val = t === "inlineStr"
+          ? byTag(c, "t").map((el) => el.textContent || "").join("")
+          : (t === "s" ? (shared[Number(vEl ? vEl.textContent || "" : "")] ?? "") : (vEl ? vEl.textContent || "" : ""));
+        const trimmed = String(val).trim();
+        if (EXCEL_ERR_RX.test(trimmed)) fail("\u00d4 " + cellRef + " l\u1ed7i Excel (" + trimmed + ").");
+        const idx = colIdx(getA(c, "r"));
+        if (idx < 0) continue;
+        rowArr[idx] = trimmed;
         if (idx + 1 > maxCols) maxCols = idx + 1;
-      });
-      if (rowArr.some((x) => x !== undefined && x !== "")) {
-        matrix.push(rowArr);
       }
-    });
+      if (rowArr.some((x) => x !== undefined && x !== "")) matrix.push(rowArr);
+    }
     matrix.forEach((r) => {
       for (let i = 0; i < maxCols; i++) if (r[i] === undefined) r[i] = "";
     });

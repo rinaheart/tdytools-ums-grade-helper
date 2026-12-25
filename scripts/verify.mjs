@@ -175,7 +175,15 @@ assert(!bgSrc.includes("startsWith(ALLOWED_ORIGIN)"), "background.js must not us
 assert.equal((bgSrc.match(/chrome\.scripting\.executeScript/g) || []).length, 1, "background.js must only call executeScript once (on allowed origin)");
 assert(coreSrc.includes("location.origin !== ALLOWED_ORIGIN"), "content.js must enforce exact ALLOWED_ORIGIN");
 assert(!coreSrc.includes('includes("huemed-univ.edu.vn")'), "content.js must not use substring hostname matching");
-assert(coreSrc.includes("MAX_XLSX_BYTES") && coreSrc.includes("MAX_XML_BYTES") && coreSrc.includes("MAX_XLSX_COLS"), "Missing XLSX/ZIP resource safety limits");
+assert(
+  coreSrc.includes("MAX_XLSX_BYTES") &&
+    coreSrc.includes("MAX_XML_BYTES") &&
+    coreSrc.includes("MAX_XLSX_TOTAL_XML_BYTES") &&
+    coreSrc.includes("MAX_XLSX_COLS") &&
+    coreSrc.includes("MAX_XLSX_ROWS") &&
+    coreSrc.includes("MAX_XLSX_CELLS"),
+  "Missing XLSX/ZIP resource safety limits"
+);
 assert(coreSrc.includes('document.querySelector(\'[onclick*="teaching_NhapCauHinhDiem"]\')'), "Missing MV3 isolated-world fallback for teaching_NhapCauHinhDiem");
 
 const fnEmpty = coreSrc.match(/const isExistingScoreEmpty = (\([\s\S]*?\n\s*\});/);
@@ -189,7 +197,8 @@ assert.equal(isExistingScoreEmpty("6.5"), false);
 assert(coreSrc.includes("matchRate < 0.8"), "Missing 80% wrong-class hard block");
 assert(coreSrc.includes("MSSV (File)"), "Missing MSSV (File) column in preview");
 assert(coreSrc.includes("skippedDisabledKts"), "Missing skippedDisabledKts notice");
-assert(coreSrc.includes("sheet\\d+\\.xml"), "Missing sheet*.xml fallback");
+assert(coreSrc.includes("xl/workbook.xml") && coreSrc.includes("xl/_rels/workbook.xml.rels"), "Missing OOXML workbook relationship worksheet resolver");
+assert(!coreSrc.includes("num.toFixed(2)"), "Premature toFixed(2) rounding must not exist in XLSX parser");
 assert(coreSrc.includes('t === "inlineStr"'), "Missing inlineStr support");
 const fnNormScore = coreSrc.match(/const normScore = (\([\s\S]*?\n\s*\});/);
 assert(fnNormScore, "Missing normScore");

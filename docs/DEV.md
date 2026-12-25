@@ -45,6 +45,12 @@ npm run release       # Đồng bộ docs/ + latest.json và chạy toàn bộ k
 - Mọi class nội bộ dùng tiền tố `.tdy-*` trong `src/core/ums-grade-helper.js` (để tương thích Preview Studio). Khi build Bookmarklet, `scripts/build.mjs` tự động rút gọn `.tdy-*` → `.t-*` (giữ nguyên ID `#tdy-nhapdiem-overlay` và `#tdy-ums-theme`).
 - Mọi SVG (kể cả logo lấy chuẩn theo `docs/icon.svg`) phải dựng bằng `document.createElementNS` (tuyệt đối không dùng `.innerHTML` hoặc `insertAdjacentHTML`).
 
+## Giới hạn an toàn của trình đọc XLSX (`parseXlsxBuffer`)
+
+- **Dung lượng tệp & giải nén:** Tệp `.xlsx` tối đa `15 MB` (`MAX_XLSX_BYTES`), mỗi entry XML tối đa `20 MB` (`MAX_XML_BYTES`), tổng dung lượng XML giải nén cho một lần đọc tối đa `24 MB` (`MAX_XLSX_TOTAL_XML_BYTES`). Chỉ lập chỉ mục Central Directory trước và giải nén chọn lọc các tệp cần dùng (`xl/workbook.xml`, `xl/_rels/workbook.xml.rels`, worksheet đích, `xl/sharedStrings.xml` nếu có).
+- **Kích thước bảng tính:** Tối đa `500` cột (`MAX_XLSX_COLS`), `5,000` hàng XML (`MAX_XLSX_ROWS`), và `100,000` ô XML (`MAX_XLSX_CELLS`) — tính cả hàng/ô trống, từ chối rõ ràng khi vượt ngưỡng (không cắt ngầm).
+- **Toàn vẹn dữ liệu & OOXML:** Định tuyến worksheet đích qua `xl/workbook.xml` + `xl/_rels/workbook.xml.rels` (chặn `External` / path traversal `..` / fallback mù); từ chối ô lỗi Excel (`t="e"`, `#REF!`, `#DIV/0!`, `#VALUE!`, `#N/A`, ...) và công thức thiếu `<v>` kèm tọa độ ô; không làm tròn sớm `toFixed(2)` để đồng nhất tuyệt đối với `normScore()`.
+
 ## Quy trình phát hành bản mới
 
 1. Chỉnh sửa mã trong `src/core/ums-grade-helper.js` (và `preview/` nếu có).
@@ -53,7 +59,7 @@ npm run release       # Đồng bộ docs/ + latest.json và chạy toàn bộ k
 4. Kiểm tra `git diff` rồi commit và đẩy tag phát hành (khi đạt Release Gate):
    ```bash
    git add .
-   git commit -m "release: v2026.12.25.1616"
-   git tag v2026.12.25.1616
+   git commit -m "release: v2026.12.25.1827"
+   git tag v2026.12.25.1827
    git push origin main --tags
    ```

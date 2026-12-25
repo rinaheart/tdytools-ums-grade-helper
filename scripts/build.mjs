@@ -131,29 +131,35 @@ const zipPath = path.join(distDir, zipName);
 createZip(extDir, zipPath);
 console.log(`[BUILD] Chrome Extension ZIP: dist/${zipName} (${fs.statSync(zipPath).size} bytes)`);
 
-// 2. Build Bookmarklet (single-line ASCII-only + automatic CSS class minification for extra feature headroom)
-const BM_CLS_MAP = [
-  ["tdy-btn-primary", "t-bp"], ["tdy-btn-success", "t-bs"], ["tdy-btn-danger", "t-bd"], ["tdy-btn-warn", "t-bw"],
-  ["tdy-btn-sm", "t-bm"], ["tdy-btn-xs", "t-bx"], ["tdy-note-info", "t-ni"], ["tdy-note-warn", "t-nw"],
-  ["tdy-note-err", "t-ne"], ["tdy-note-ok", "t-no"], ["tdy-brand-svg", "t-lg"], ["tdy-title-row", "t-tr"],
-  ["tdy-sec-title", "t-st"], ["tdy-tbl-wrap", "t-tw"], ["tdy-chk-lbl", "t-cl"], ["tdy-step-num", "t-sn"],
-  ["tdy-step-sep", "t-ss"], ["tdy-kpi-grid", "t-kg"], ["tdy-kpi-lbl", "t-kl"], ["tdy-kpi-val", "t-kv"],
-  ["tdy-prog-track", "t-pt"], ["tdy-prog-fill", "t-pf"], ["tdy-dz-badge", "t-db"], ["tdy-muted-it", "t-mi"],
-  ["tdy-between", "t-bt"], ["tdy-stepper", "t-sp"], ["tdy-chip-on", "t-co"], ["tdy-head-l", "t-hl"],
-  ["tdy-head-r", "t-hr"], ["tdy-grid-2", "t-g2"]
-];
+// 2. Build Bookmarklet (single-line ASCII-only + deterministic single-pass CSS class minification)
+const PRESERVED_IDS = new Set(["nhapdiem-overlay", "ums-theme"]);
 let bmSrc = coreTemplate
   .replaceAll("__TDY_VERSION_NAME__", pkgVer.version_name)
   .replaceAll("__TDY_TITLE_PREFIX__", "\u2705 TdyTools - UMS Grade Helper")
   .replaceAll("__TDY_ENABLE_MARK_VIEW__", "false")
   .replaceAll("__TDY_ENABLE_DEPT_SYNC__", "false")
   .replace('.replace(/~/g, ".tdy-")', '.replace(/~/g, ".t-")');
-for (const [longCls, shortCls] of BM_CLS_MAP) {
-  const shortSuffix = shortCls.slice(2);
-  const longSuffix = longCls.slice(4);
-  bmSrc = bmSrc.replaceAll(longCls, shortCls).replaceAll("~" + longSuffix, "~" + shortSuffix);
+const clsFreq = new Map();
+for (const m of bmSrc.matchAll(/(?<!#)\btdy-([a-z0-9_-]+)|~([a-z0-9_-]+)/g)) {
+  const suf = m[1] || m[2];
+  if (PRESERVED_IDS.has(suf)) continue;
+  clsFreq.set(suf, (clsFreq.get(suf) || 0) + 1);
 }
-bmSrc = bmSrc.replace(/(?<!#)(tdy-)(?!nhapdiem-overlay|ums-theme)/g, "t-");
+const ALPHA = "abcdefghijklmnopqrstuvwxyz0123456789";
+const shortCode = (idx) =>
+  idx < ALPHA.length
+    ? ALPHA[idx]
+    : ALPHA[Math.floor((idx - ALPHA.length) / ALPHA.length)] + ALPHA[(idx - ALPHA.length) % ALPHA.length];
+const clsMap = new Map();
+[...clsFreq.entries()]
+  .sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
+  .forEach(([suf], idx) => clsMap.set(suf, shortCode(idx)));
+bmSrc = bmSrc.replace(/(?<!#)\btdy-([a-z0-9_-]+)|~([a-z0-9_-]+)/g, (full, tSuf, tildeSuf) => {
+  const suf = tSuf || tildeSuf;
+  if (PRESERVED_IDS.has(suf)) return full;
+  const code = clsMap.get(suf);
+  return tSuf ? "t-" + code : "~" + code;
+});
 const bmTmpPath = path.join(distDir, "_bookmarklet_src.tmp.js");
 fs.writeFileSync(bmTmpPath, bmSrc, "utf8");
 
