@@ -30,6 +30,8 @@ const $$ = (sel) => Array.from(document.querySelectorAll(sel));
 const iframe = $("#sandbox-frame");
 const addressBar = $("#address-bar");
 const browserFrame = $("#browser-frame");
+const stage = $(".stage");
+const stageBar = $(".stage-bar");
 const viewportStage = $("#viewport-stage");
 const viewportSizer = $("#viewport-sizer");
 const desktopDimBadge = $("#desktop-dim-badge");
@@ -60,16 +62,42 @@ function postToSandbox(msg) {
   iframe.contentWindow.postMessage({ source: "tdy-preview-host", ...msg }, location.origin);
 }
 
+let lastAppliedScaleKey = "";
+let resizeRafId = 0;
+
+function getStableStageSize() {
+  if (!stage) {
+    return {
+      width: Math.max(280, (viewportStage?.clientWidth || DESKTOP_VIEWPORT.width) - 2),
+      height: null,
+    };
+  }
+  const cs = getComputedStyle(stage);
+  const padX = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
+  const padY = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0);
+  const gap = parseFloat(cs.rowGap || cs.gap) || 0;
+  const barH = stageBar ? stageBar.offsetHeight : 0;
+  const width = Math.max(280, Math.floor(stage.clientWidth - padX - 2));
+  const rawH = stage.clientHeight - padY - barH - gap - 14;
+  const height = rawH > 0 ? Math.max(200, Math.floor(rawH)) : null;
+  return { width, height };
+}
+
 function applyDesktopScale() {
   if (!viewportStage || !viewportSizer || !browserFrame) return;
-  const availW = Math.max(280, viewportStage.clientWidth - 2);
+  const { width: availW, height: availH } = getStableStageSize();
   const res = computeDesktopPreviewScale({
     containerWidth: availW,
+    containerHeight: availH,
     desktopWidth: state.desktopWidth,
     desktopHeight: state.desktopHeight,
     mode: state.zoomMode,
     manualScale: state.manualScale,
   });
+
+  const nextKey = `${state.zoomMode}|${res.isScaled}|${res.scale}|${res.desktopWidth}|${res.desktopHeight}|${res.scaledWidth}|${res.scaledHeight}`;
+  if (nextKey === lastAppliedScaleKey) return;
+  lastAppliedScaleKey = nextKey;
 
   if (desktopDimBadge) {
     desktopDimBadge.textContent = `Desktop ${res.desktopWidth}×${res.desktopHeight}`;
@@ -102,6 +130,14 @@ function applyDesktopScale() {
       (z === "fit" && state.zoomMode === "fit") ||
       (state.zoomMode === "manual" && Math.abs(Number(z) - state.manualScale) < 0.01);
     btn.setAttribute("aria-pressed", String(isPressed));
+  });
+}
+
+function scheduleDesktopScale() {
+  if (resizeRafId) return;
+  resizeRafId = requestAnimationFrame(() => {
+    resizeRafId = 0;
+    applyDesktopScale();
   });
 }
 
@@ -223,9 +259,10 @@ $$("[data-zoom]").forEach((btn) => {
 });
 
 $("#btn-zoom-out")?.addEventListener("click", () => {
-  const availW = Math.max(280, viewportStage.clientWidth - 2);
+  const { width: availW, height: availH } = getStableStageSize();
   const current = computeDesktopPreviewScale({
     containerWidth: availW,
+    containerHeight: availH,
     desktopWidth: state.desktopWidth,
     desktopHeight: state.desktopHeight,
     mode: state.zoomMode,
@@ -237,9 +274,10 @@ $("#btn-zoom-out")?.addEventListener("click", () => {
 });
 
 $("#btn-zoom-in")?.addEventListener("click", () => {
-  const availW = Math.max(280, viewportStage.clientWidth - 2);
+  const { width: availW, height: availH } = getStableStageSize();
   const current = computeDesktopPreviewScale({
     containerWidth: availW,
+    containerHeight: availH,
     desktopWidth: state.desktopWidth,
     desktopHeight: state.desktopHeight,
     mode: state.zoomMode,
@@ -325,12 +363,12 @@ window.addEventListener("message", (event) => {
   }
 });
 
-// Auto-rescale on resize / orientation change
-if (typeof ResizeObserver !== "undefined" && viewportStage) {
-  const ro = new ResizeObserver(() => applyDesktopScale());
-  ro.observe(viewportStage);
+// Auto-rescale on resize / orientation change (observe scrollbar-free .stage to prevent feedback loops)
+if (typeof ResizeObserver !== "undefined" && stage) {
+  const ro = new ResizeObserver(scheduleDesktopScale);
+  ro.observe(stage);
 }
-window.addEventListener("resize", applyDesktopScale);
+window.addEventListener("resize", scheduleDesktopScale);
 
 syncControlsFromTokens();
 initVersion();

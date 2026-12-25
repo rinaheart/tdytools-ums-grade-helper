@@ -770,12 +770,16 @@
       filterPills.append(pillAll, pillUnset, pillSet);
       const syncTop = mkCls("div", "tdy-row");
       syncTop.style.gap = "6px";
-      let allExpanded = false;
-      const bExpAll = mkBtn("tdy-btn-sm", "M\u1edf t\u1ea5t c\u1ea3", () => {
-        allExpanded = !allExpanded;
+      let allExpanded = list.length <= 4;
+      const syncExpAllBtn = () => {
         bExpAll.textContent = allExpanded ? "Thu g\u1ecdn t\u1ea5t c\u1ea3" : "M\u1edf t\u1ea5t c\u1ea3";
-        inputs.forEach((it) => it.setExpanded && it.setExpanded(allExpanded));
+      };
+      const bExpAll = mkBtn("tdy-btn-sm", "", () => {
+        allExpanded = !allExpanded;
+        syncExpAllBtn();
+        inputs.forEach((it) => it.setExpanded(allExpanded));
       });
+      syncExpAllBtn();
       const bExpTsv = mkBtn("tdy-btn-sm", "Copy Excel");
       const bExpZalo = mkBtn("tdy-btn-sm", "Copy Zalo");
       const bImpToggle = mkBtn("tdy-btn-sm", "D\u00e1n quy \u0111\u1ecbnh chung");
@@ -993,7 +997,11 @@
           clsList.style.display = expanded ? "block" : "none";
           bToggleCls.textContent = (expanded ? "\u25bc \u1ea8n " : "\u25b6 Xem ") + g.classes.length + " l\u1edbp";
         };
-        bToggleCls.onclick = () => setExpanded(!expanded);
+        bToggleCls.onclick = () => {
+          setExpanded(!expanded);
+          allExpanded = inputs.every((it) => it.isExpanded());
+          syncExpAllBtn();
+        };
 
         const inp = mkCls("input", "tdy-inp tdy-mono");
         inp.style.cssText = "width:175px";
@@ -1105,7 +1113,7 @@
 
         card.append(topRow, subSummary, chipRow, hint, resetConfirmBox, clsList);
         formWrap.append(card);
-        inputs.push({ group: g, inp, hint, subSummary, card, chips });
+        inputs.push({ group: g, inp, hint, subSummary, card, chips, setExpanded, isExpanded: () => expanded });
       });
 
       // Department Export & Import (supports |, \t, ;, =)

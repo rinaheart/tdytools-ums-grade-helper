@@ -36,6 +36,17 @@ test("computeDesktopPreviewScale keeps native fluid mode on wide desktop and sca
 
   const clamped = computeDesktopPreviewScale({ containerWidth: 100, mode: "fit" });
   assert.equal(clamped.scale, DESKTOP_VIEWPORT.minScale);
+
+  // Height-constrained viewport (prevents scrollbar-induced 51% <-> 53% flicker loop)
+  const constrained = computeDesktopPreviewScale({
+    containerWidth: 680,
+    containerHeight: 410,
+    mode: "fit",
+  });
+  assert.equal(constrained.isScaled, true);
+  assert.equal(constrained.percent, 50);
+  assert.ok(constrained.scaledWidth <= 680);
+  assert.ok(constrained.scaledHeight <= 410);
 });
 
 test("sanitizeUiTokens clamps out-of-range values and rejects invalid hex colors", () => {

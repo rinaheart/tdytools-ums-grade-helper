@@ -19,6 +19,7 @@ const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 
 export function computeDesktopPreviewScale({
   containerWidth,
+  containerHeight,
   desktopWidth = DESKTOP_VIEWPORT.width,
   desktopHeight = DESKTOP_VIEWPORT.height,
   mode = "fit",
@@ -28,6 +29,9 @@ export function computeDesktopPreviewScale({
   const safeContainer = Number.isFinite(Number(containerWidth)) && Number(containerWidth) > 0
     ? Number(containerWidth)
     : desktopWidth;
+  const hasHeight = containerHeight !== undefined && containerHeight !== null &&
+    Number.isFinite(Number(containerHeight)) && Number(containerHeight) > 0;
+  const safeContainerH = hasHeight ? Number(containerHeight) : null;
   const safeDesktopW = Math.max(640, Number(desktopWidth) || DESKTOP_VIEWPORT.width);
   const safeDesktopH = Math.max(480, Number(desktopHeight) || DESKTOP_VIEWPORT.height);
   const clampScale = (v) => {
@@ -61,7 +65,9 @@ export function computeDesktopPreviewScale({
     };
   }
 
-  const fitScale = clampScale(safeContainer / safeDesktopW);
+  const widthRatio = safeContainer / safeDesktopW;
+  const heightRatio = safeContainerH !== null ? safeContainerH / safeDesktopH : Infinity;
+  const fitScale = clampScale(Math.min(widthRatio, heightRatio));
   return {
     isScaled: true,
     scale: fitScale,

@@ -372,6 +372,9 @@
   .stage-zoom-val {
     font-weight: 600;
     color: var(--text);
+    font-variant-numeric: tabular-nums;
+    display: inline-block;
+    min-width: 3.4em;
   }
 
   .zoom-controls {
