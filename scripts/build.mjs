@@ -105,7 +105,9 @@ function findTerser() {
 // 1. Build Chrome Extension (MV3)
 const extContentJs = coreTemplate
   .replaceAll("__TDY_VERSION_NAME__", pkgVer.version_name)
-  .replaceAll("__TDY_TITLE_PREFIX__", "TdyTools - UMS Grade Helper");
+  .replaceAll("__TDY_TITLE_PREFIX__", "TdyTools - UMS Grade Helper")
+  .replaceAll("__TDY_ENABLE_MARK_VIEW__", "true")
+  .replaceAll("__TDY_ENABLE_DEPT_SYNC__", "true");
 
 fs.writeFileSync(path.join(extDir, "content.js"), extContentJs, "utf8");
 fs.copyFileSync(path.join(ROOT, "src/adapters/extension/background.js"), path.join(extDir, "background.js"));
@@ -139,6 +141,8 @@ const BM_CLS_MAP = [
 let bmSrc = coreTemplate
   .replaceAll("__TDY_VERSION_NAME__", pkgVer.version_name)
   .replaceAll("__TDY_TITLE_PREFIX__", "\u2705 TdyTools - UMS Grade Helper")
+  .replaceAll("__TDY_ENABLE_MARK_VIEW__", "false")
+  .replaceAll("__TDY_ENABLE_DEPT_SYNC__", "false")
   .replace('.replace(/~/g, ".tdy-")', '.replace(/~/g, ".t-")');
 for (const [longCls, shortCls] of BM_CLS_MAP) {
   const shortSuffix = shortCls.slice(2);
@@ -152,6 +156,7 @@ fs.writeFileSync(bmTmpPath, bmSrc, "utf8");
 const minified = execFileSync(findTerser(), [
   bmTmpPath,
   "--compress",
+  "passes=3,ecma=2020,dead_code=true,drop_console=true",
   "--mangle",
   "--format",
   "ascii_only=true"
@@ -163,17 +168,21 @@ const bmPath = path.join(distDir, bmName);
 fs.writeFileSync(bmPath, "javascript:" + minified, "utf8");
 console.log(`[BUILD] Bookmarklet: dist/${bmName} (${("javascript:" + minified).length} chars)`);
 
-// 3. Sync docs/latest.json
-const latestJson = {
-  product: pkgVer.product_name,
-  version: pkgVer.version,
-  version_name: pkgVer.version_name,
-  file_tag: pkgVer.file_tag,
-  updated_at: pkgVer.updated_at,
-  artifacts: {
-    extension_zip: zipName,
-    bookmarklet_js: bmName
-  }
-};
-fs.writeFileSync(path.join(ROOT, "docs/latest.json"), JSON.stringify(latestJson, null, 2) + "\n", "utf8");
-console.log("[BUILD] Updated docs/latest.json");
+// 3. Sync docs/latest.json ONLY when explicitly requested via --sync-latest
+if (process.argv.includes("--sync-latest")) {
+  const latestJson = {
+    product: pkgVer.product_name,
+    version: pkgVer.version,
+    version_name: pkgVer.version_name,
+    file_tag: pkgVer.file_tag,
+    updated_at: pkgVer.updated_at,
+    artifacts: {
+      extension_zip: zipName,
+      bookmarklet_js: bmName
+    }
+  };
+  fs.writeFileSync(path.join(ROOT, "docs/latest.json"), JSON.stringify(latestJson, null, 2) + "\n", "utf8");
+  console.log("[BUILD] Updated docs/latest.json");
+} else {
+  console.log("[BUILD] Skipped docs/latest.json (pass --sync-latest for release metadata sync)");
+}

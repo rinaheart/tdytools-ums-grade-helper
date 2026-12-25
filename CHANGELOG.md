@@ -1,7 +1,13 @@
 # Changelog
 
-## v2026.12.24.1630 (2026-12-24)
+## v2026.12.25.1512 (2026-12-25)
+- **Khắc phục toàn vẹn dữ liệu (Pha 0 / AUD-19)**: Chặn trùng MSSV trong tệp nguồn trước khi tạo kế hoạch ghi, ghép cặp `sinhvien[]` và `diem[]` theo từng hàng `<tr>` (`extractUmsFormRows`), và theo dõi trạng thái lưu từng cột (`succeeded` / `failed` / `unknown`, không retry mù cột `unknown`).
+- **Khắc phục đồng thời, timeout và trùng MSSV DOM (Pha 0.5 / AUD-20)**: Bổ sung `createSaveGuard` khóa chống lưu chồng và khóa điều khiển UI khi đang lưu; nâng cấp `fetchWithTimeout` bao phủ cả response headers lẫn `res.text()` và thay thế toàn bộ `fetch()` thô trong `scanSingleClass`; bảo vệ trùng MSSV DOM (`buildUmsDomModel`) kể cả nhánh lưu một cột.
+- **Chuẩn hóa hợp đồng serialization & dọn dẹp trước LTS (`AUD20-P0-01` & AUD-21)**: `buildMarkInputPayload` không bắt buộc `__RequestVerificationToken` khi `#formDiemQTHT` không có token và tuyệt đối không vay mượn token từ form khác; gỡ token giả trong Preview; tách `syncBar` khỏi Bookmarklet bằng cờ AST; chuẩn hóa `buildSavePlanFingerprint` bằng `JSON.stringify`; mặc định `npm run build` không ghi đè `docs/latest.json` (chỉ cập nhật khi truyền `--sync-latest`).
+- **Tích hợp cải tiến Preview Studio & đồng bộ trạng thái Mở tất cả (commit `6b2ade8`)**: Hỗ trợ thu phóng theo cả chiều rộng lẫn chiều cao (`containerHeight`), `getStableStageSize`, `scheduleDesktopScale` (`requestAnimationFrame`), và đồng bộ nút Mở/Thu gọn tất cả khi bật/tắt từng nhóm lớp.
+- **Kiểm thử, kiểm định & CI (AUD-19 đến AUD-24)**: Đưa toàn bộ bộ test hồi quy (`npm test` -> `node --test`), báo cáo kiểm định `docs/audit/AUD-19`..`AUD-24`, `docs/audit/CSRF-CONTRACT.md`, tài liệu kiến trúc chỉ-đọc `docs/architecture/EXTENSION-V2-READONLY.md`, và GitHub Actions CI (`.github/workflows/ci.yml`) vào baseline. *(Lưu ý: `P0-04 Global AJAX Hooks` và `P0-04 Live Request` vẫn giữ trạng thái `NOT VERIFIED`; Write Gate và Bookmarklet LTS giữ `NO-GO`.)*
 
+## v2026.12.24.1630 (2026-12-24)
 - **Sửa lỗi CSS `font:` shorthand & In đậm tiêu đề tool**: Thay `inherit` không hợp lệ trong `font:` shorthand của `THEME_CSS` bằng biến `var(--f)` (`$6`), giúp tiêu đề **TdyTools - UMS Grade Helper | v...** (`700 15.5px`), tiêu đề mục, badge học kỳ và các nút bấm hiển thị đậm rõ nét đúng thiết kế trên mọi trình duyệt. Bổ sung `flex-wrap: wrap` cho `.tdy-head` tránh vỡ tiêu đề khi cửa sổ hẹp.
 - **Preview Studio hỗ trợ xem giao diện Desktop trên Mobile**:
   - Tự động thu phóng khung giả lập Desktop chuẩn (`1280×820`, tùy chọn `1366` / `1440`) vừa khít chiều ngang điện thoại (`Vừa màn`), kèm thanh thu phóng nhanh (`50%`, `75%`, `100%`, `−`, `+`) và cuộn chạm mượt (`-webkit-overflow-scrolling: touch`).

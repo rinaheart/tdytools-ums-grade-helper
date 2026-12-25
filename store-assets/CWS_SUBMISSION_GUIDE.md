@@ -7,7 +7,7 @@ Tài liệu này chứa sẵn toàn bộ nội dung chuẩn để bạn dán và
 - Ở tab **Account**: khai báo **Non-Trader** (công cụ miễn phí nội bộ, không kinh doanh) và xác minh email liên hệ.
 - Bật **GitHub Pages** cho repo (Settings -> Pages -> Source: Deploy from a branch -> Branch: `main`, Folder: `/docs`) để có đường dẫn HTTPS:
   - `https://<github-username>.github.io/tdytools-ums-grade-helper/privacy-policy.html`
-- Tải lên file ZIP tạo tự động: `dist/TdyTools-UMS-Grade-Helper-v2026.12.22.2306.zip`.
+- Tải lên file ZIP tạo tự động: `dist/TdyTools-UMS-Grade-Helper-v2026.12.25.1512.zip`.
 
 ## 2. Tab Store Listing
 - **Title (tự lấy từ manifest.json):** `TdyTools - UMS Grade Helper (Trợ lý Nhập điểm Tín chỉ)`

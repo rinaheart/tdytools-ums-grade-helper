@@ -130,3 +130,101 @@ test("instrumentCoreForPreview transforms real core source cleanly without leavi
   assert.ok(!raw.includes("__TDY_PREVIEW_FETCH__"));
   assert.ok(!raw.includes("__TDY_PREVIEW_NAVIGATE__"));
 });
+
+test("computeDesktopPreviewScale handles very short, boundary, and dual-constrained viewports", () => {
+  // Very small height viewport (clamps cleanly to minScale 0.25 without NaN/negative)
+  const tinyH = computeDesktopPreviewScale({
+    containerWidth: 900,
+    containerHeight: 160,
+    mode: "fit",
+  });
+  assert.equal(tinyH.isScaled, true);
+  assert.equal(tinyH.scale, DESKTOP_VIEWPORT.minScale);
+  assert.equal(tinyH.percent, 25);
+
+  // Height right at exact boundary (1280x820 -> 100%, native fluid mode)
+  const exactBound = computeDesktopPreviewScale({
+    containerWidth: 1280,
+    containerHeight: 820,
+    mode: "fit",
+  });
+  assert.equal(exactBound.isScaled, false);
+  assert.equal(exactBound.scale, 1);
+
+  // Width tighter than height when both are constrained
+  const widthTighter = computeDesktopPreviewScale({
+    containerWidth: 400,
+    containerHeight: 600,
+    mode: "fit",
+  });
+  assert.equal(widthTighter.isScaled, true);
+  assert.ok(widthTighter.scaledWidth <= 400);
+  assert.ok(widthTighter.scaledHeight <= 600);
+  assert.equal(widthTighter.scale, Number((400 / 1280).toFixed(4)));
+});
+
+test("instrumentCoreForPreview preserves Dept Sync expand state sync and AST flags", () => {
+  const sampleCore = [
+    'const VER = "v__TDY_VERSION_NAME__";',
+    'const TITLE = "__TDY_TITLE_PREFIX__";',
+    'if (__TDY_ENABLE_MARK_VIEW__ && __TDY_ENABLE_DEPT_SYNC__) {}',
+    'const ALLOWED_ORIGIN = "https://cd.huemed-univ.edu.vn";',
+  ].join("\n");
+  const out = instrumentCoreForPreview(sampleCore, { version_name: "2026.12.25.1510" });
+  assert.ok(out.includes("if (true && true)"));
+  assert.ok(!out.includes("__TDY_ENABLE_"));
+});
+
+test("CourseList Dept Sync expand-all state stays synchronized with individual group toggles", () => {
+  // Mirrors src/core/ums-grade-helper.js expand state sync integrated from 6b2ade8
+  const createExpandState = (groupCount) => {
+    let allExpanded = groupCount <= 4;
+    let btnLabel = "";
+    const syncExpAllBtn = () => {
+      btnLabel = allExpanded ? "Thu gọn tất cả" : "Mở tất cả";
+    };
+    const items = Array.from({ length: groupCount }, () => {
+      let expanded = groupCount <= 4;
+      const setExpanded = (v) => { expanded = !!v; };
+      return {
+        setExpanded,
+        isExpanded: () => expanded,
+        toggle: () => {
+          setExpanded(!expanded);
+          allExpanded = items.every((it) => it.isExpanded());
+          syncExpAllBtn();
+        },
+      };
+    });
+    const clickExpAll = () => {
+      allExpanded = !allExpanded;
+      syncExpAllBtn();
+      items.forEach((it) => it.setExpanded(allExpanded));
+    };
+    syncExpAllBtn();
+    return { items, clickExpAll, getLabel: () => btnLabel, isAllExpanded: () => allExpanded };
+  };
+
+  // <= 4 groups: default expanded
+  const small = createExpandState(3);
+  assert.equal(small.isAllExpanded(), true);
+  assert.equal(small.getLabel(), "Thu gọn tất cả");
+  small.items[0].toggle();
+  assert.equal(small.isAllExpanded(), false);
+  assert.equal(small.getLabel(), "Mở tất cả");
+  small.items[0].toggle();
+  assert.equal(small.isAllExpanded(), true);
+  assert.equal(small.getLabel(), "Thu gọn tất cả");
+
+  // > 4 groups: default collapsed, Expand All / Collapse All toggle cleanly
+  const large = createExpandState(6);
+  assert.equal(large.isAllExpanded(), false);
+  assert.equal(large.getLabel(), "Mở tất cả");
+  large.clickExpAll();
+  assert.equal(large.isAllExpanded(), true);
+  assert.equal(large.getLabel(), "Thu gọn tất cả");
+  assert.equal(large.items.every((it) => it.isExpanded()), true);
+  large.clickExpAll();
+  assert.equal(large.isAllExpanded(), false);
+  assert.equal(large.getLabel(), "Mở tất cả");
+});

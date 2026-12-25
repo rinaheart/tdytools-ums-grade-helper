@@ -52,7 +52,7 @@ npm run release       # Build Extension + Bookmarklet và chạy toàn bộ ki�
 5. Commit và đẩy tag phát hành:
    ```bash
    git add .
-   git commit -m "release: v2026.12.24.1630"
-   git tag v2026.12.24.1630
+   git commit -m "release: v2026.12.25.1512"
+   git tag v2026.12.25.1512
    git push origin main --tags
    ```

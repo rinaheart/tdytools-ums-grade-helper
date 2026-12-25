@@ -1,0 +1,59 @@
+name: CI Verification
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: "26"
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Run automated test suite
+        run: npm test
+
+      - name: Build Extension ZIP & Bookmarklet
+        run: npm run build
+
+      - name: Run static, security & privacy verification
+        run: npm run verify
+
+      - name: Collect build metrics
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const crypto = require("node:crypto");
+            const ver = JSON.parse(fs.readFileSync("version.json", "utf8"));
+            const bmPath = `dist/NhapDiem_${ver.file_tag}_Bookmarklet.js`;
+            const zipPath = `dist/TdyTools-UMS-Grade-Helper-${ver.file_tag}.zip`;
+            const bm = fs.readFileSync(bmPath, "utf8");
+            const bmSha = crypto.createHash("sha256").update(bm, "utf8").digest("hex");
+            const zipSize = fs.statSync(zipPath).size;
+            console.log(`Version: ${ver.file_tag}`);
+            console.log(`Bookmarklet: ${bm.length} chars (headroom ${65536 - bm.length}), sha256=${bmSha}`);
+            console.log(`Extension ZIP: ${zipSize} bytes`);
+          '
+
+      - name: Upload CI build artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: ci-build-artifacts
+          path: |
+            dist/*.zip
+            dist/*_Bookmarklet.js
+          retention-days: 14

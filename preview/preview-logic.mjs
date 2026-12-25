@@ -154,6 +154,8 @@ export function instrumentCoreForPreview(rawSource, pkgVer) {
   return rawSource
     .replaceAll("__TDY_VERSION_NAME__", versionName)
     .replaceAll("__TDY_TITLE_PREFIX__", "TdyTools - UMS Grade Helper")
+    .replaceAll("__TDY_ENABLE_MARK_VIEW__", "true")
+    .replaceAll("__TDY_ENABLE_DEPT_SYNC__", "true")
     .replace(
       'const ALLOWED_ORIGIN = "https://cd.huemed-univ.edu.vn";',
       'const ALLOWED_ORIGIN = (window.__TDY_PREVIEW_ORIGIN__ || "https://cd.huemed-univ.edu.vn");'

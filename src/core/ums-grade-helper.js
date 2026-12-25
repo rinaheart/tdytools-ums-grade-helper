@@ -79,6 +79,290 @@
     }
   };
 
+  const fetchWithTimeout = async (url, opts = {}, timeoutMs = 20000, expectJson = null) => {
+    const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+    const mkErr = (isTo, msg) => {
+      const e = new Error(isTo ? "Qu\u00e1 th\u1eddi gian ch\u1edd ph\u1ea3n h\u1ed3i m\u00e1y ch\u1ee7 (" + Math.round(timeoutMs / 1000) + "s)" : "L\u1ed7i k\u1ebft n\u1ed1i m\u1ea1ng: " + (msg || "kh\u00f4ng x\u00e1c \u0111\u1ecbnh"));
+      e.kind = isTo ? "timeout" : "network_error";
+      e.isTimeout = isTo;
+      e.isNetworkError = !isTo;
+      e.isNetworkOrTimeout = true;
+      return e;
+    };
+    let timedOut = false;
+    let timer = null;
+    const timeoutPromise = new Promise((_, reject) => {
+      timer = setTimeout(() => {
+        timedOut = true;
+        if (ctrl) { try { ctrl.abort(); } catch (_) {} }
+        reject(mkErr(true));
+      }, timeoutMs);
+    });
+    try {
+      const res = await Promise.race([
+        (async () => await fetch(url, ctrl ? { ...opts, signal: ctrl.signal } : opts))(),
+        timeoutPromise,
+      ]);
+      const text = await Promise.race([res.text(), timeoutPromise]);
+      return { res, text, chk: expectJson === null ? null : classifyHttpResponse(res, text, expectJson) };
+    } catch (err) {
+      if (err && err.kind === "timeout") throw err;
+      throw mkErr(timedOut, err && err.message);
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  };
+
+  const classifyHttpResponse = (res, text, expectJson) => {
+    const status = res ? res.status : 0;
+    const url = res && res.url ? String(res.url) : "";
+    if (
+      /\/Account\/Login/i.test(url) ||
+      (typeof text === "string" &&
+        (/action=["'][^"']*\/Account\/Login/i.test(text) ||
+          (/name=["']Password["']/i.test(text) && /name=["']UserName["']/i.test(text))))
+    ) {
+      return { ok: false, kind: "session_expired", status, message: "H\u1ebft phi\u00ean \u0111\u0103ng nh\u1eadp UMS \u2014 h\u00e3y \u0111\u0103ng nh\u1eadp l\u1ea1i r\u1ed3i ch\u1ea1y l\u1ea1i tool." };
+    }
+    if (!res || !res.ok) {
+      const is4xx = status >= 400 && status < 500;
+      return {
+        ok: false,
+        kind: is4xx ? "http_4xx" : "http_5xx",
+        status,
+        message: (is4xx ? "L\u1ed7i y\u00eau c\u1ea7u HTTP " : "L\u1ed7i m\u00e1y ch\u1ee7 HTTP ") + (status || "?"),
+      };
+    }
+    if (!expectJson) return { ok: true, kind: "ok", status, data: null };
+    let data = null;
+    try {
+      data = JSON.parse(text);
+    } catch (_) {
+      return { ok: false, kind: "json_parse_error", status, message: "Ph\u1ea3n h\u1ed3i m\u00e1y ch\u1ee7 kh\u00f4ng \u0111\u00fang \u0111\u1ecbnh d\u1ea1ng JSON (HTTP " + status + ")" };
+    }
+    if (!data || typeof data !== "object" || !("Code" in data)) {
+      return { ok: false, kind: "invalid_schema", status, message: "Ph\u1ea3n h\u1ed3i m\u00e1y ch\u1ee7 thi\u1ebfu tr\u01b0\u1eddng tr\u1ea1ng th\u00e1i Code (HTTP " + status + ")" };
+    }
+    if (data.Code !== 1) {
+      return {
+        ok: false,
+        kind: "business_error",
+        status,
+        code: data.Code,
+        data,
+        message: String(data.Msg || "M\u00e1y ch\u1ee7 t\u1eeb ch\u1ed1i thao t\u00e1c (Code " + data.Code + ")").slice(0, 140),
+      };
+    }
+    return { ok: true, kind: "ok", status, data };
+  };
+
+  const detectDuplicateMsvs = (matrix, msvColIdx, activeCols, normMsvFn, normScoreFn, skippedHeader) => {
+    const groups = new Map();
+    (matrix || []).forEach((r, rIdx) => {
+      const key = normMsvFn(r[msvColIdx]);
+      if (!key) return;
+      const excelRow = rIdx + 1 + (skippedHeader ? 1 : 0);
+      const scores = (activeCols || []).map((ac) => {
+        const ns = normScoreFn(r[ac.srcIdx]);
+        return { colCode: ac.colCode, empty: Boolean(ns.empty), ok: Boolean(ns.ok), val: ns.ok ? ns.val : String(r[ac.srcIdx] || "").trim() };
+      });
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push({ rIdx, excelRow, scores });
+    });
+    const duplicates = [];
+    groups.forEach((occ, msv) => {
+      if (occ.length < 2) return;
+      const hasAnyEmpty = occ.some((o) => o.scores.some((s) => s.empty));
+      const sigs = occ.map((o) => o.scores.map((s) => (s.empty ? "" : s.ok ? String(Number(s.val)) : "ERR:" + s.val)).join("|"));
+      const allSame = sigs.every((sg) => sg === sigs[0]);
+      const kind = hasAnyEmpty ? "partial_empty" : allSame ? "same_score" : "diff_score";
+      const kindLabel =
+        kind === "same_score"
+          ? "tr\u00f9ng MSSV, c\u00f9ng \u0111i\u1ec3m"
+          : kind === "diff_score"
+          ? "tr\u00f9ng MSSV, kh\u00e1c \u0111i\u1ec3m"
+          : "tr\u00f9ng MSSV, c\u00f3 d\u00f2ng tr\u1ed1ng \u0111i\u1ec3m";
+      const detail = occ
+        .map((o) => "D\u00f2ng " + o.excelRow + " (" + (o.scores.map((s) => (s.empty ? "tr\u1ed1ng" : s.val)).join("/") || "-") + ")")
+        .join(" vs ");
+      duplicates.push({
+        msv,
+        kind,
+        excelRows: occ.map((o) => o.excelRow),
+        occurrences: occ,
+        summary: "Tr\u00f9ng MSSV " + msv + " [" + kindLabel + "]: " + detail + ".",
+      });
+    });
+    return { hasDuplicates: duplicates.length > 0, duplicates };
+  };
+
+  const extractUmsFormRows = (formEl, normMsvFn) => {
+    if (!formEl) return { ok: false, code: "dom_malformed", error: "Kh\u00f4ng t\u00ecm th\u1ea5y bi\u1ec3u m\u1eabu nh\u1eadp \u0111i\u1ec3m (#formDiemQTHT)." };
+    const totalSv = formEl.querySelectorAll('input[name="sinhvien[]"]').length;
+    const totalD = formEl.querySelectorAll('input[name="diem[]"]').length;
+    if (totalSv === 0 || totalSv !== totalD) {
+      return { ok: false, code: "dom_malformed", error: "L\u1ed7i c\u1ea5u tr\u00fac b\u1ea3ng UMS: s\u1ed1 \u00f4 sinhvien[] (" + totalSv + ") kh\u00f4ng kh\u1edbp s\u1ed1 \u00f4 diem[] (" + totalD + ")." };
+    }
+    const pairs = [];
+    const seenRows = new Map();
+    const duplicates = [];
+    const trs = [...formEl.querySelectorAll("tr")];
+    for (let i = 0; i < trs.length; i++) {
+      const tr = trs[i];
+      const svs = [...tr.querySelectorAll('input[name="sinhvien[]"]')];
+      const ds = [...tr.querySelectorAll('input[name="diem[]"]')];
+      if (!svs.length && !ds.length) continue;
+      if (svs.length !== 1 || ds.length !== 1) {
+        return { ok: false, code: "dom_malformed", error: "L\u1ed7i c\u1ea5u tr\u00fac h\u00e0ng b\u1ea3ng UMS (h\u00e0ng #" + (i + 1) + "): thi\u1ebfu ho\u1eb7c d\u01b0 c\u1eb7p input sinhvien[]/diem[]." };
+      }
+      const msv = normMsvFn(svs[0].value);
+      if (!msv) return { ok: false, code: "dom_malformed", error: "L\u1ed7i c\u1ea5u tr\u00fac h\u00e0ng b\u1ea3ng UMS (h\u00e0ng #" + (i + 1) + "): MSSV tr\u1ed1ng." };
+      if (seenRows.has(msv)) {
+        duplicates.push({ msv, firstRow: seenRows.get(msv), dupRow: i + 1 });
+      } else {
+        seenRows.set(msv, i + 1);
+      }
+      pairs.push({
+        tr,
+        svEl: svs[0],
+        dEl: ds[0],
+        svRaw: svs[0].value,
+        msv,
+        locked: Boolean(ds[0].disabled || ds[0].readOnly),
+      });
+    }
+    if (pairs.length !== totalSv || pairs.length !== totalD) {
+      return { ok: false, code: "dom_malformed", error: "L\u1ed7i c\u1ea5u tr\u00fac DOM UMS: c\u00f3 input sinhvien[]/diem[] n\u1eb1m ngo\u00e0i <tr> h\u1ee3p l\u1ec7." };
+    }
+    if (duplicates.length) {
+      const detail = duplicates.slice(0, 5).map((d) => d.msv + " (h\u00e0ng #" + d.firstRow + " & #" + d.dupRow + ")").join(", ");
+      return {
+        ok: false,
+        code: "dom_duplicate_msv",
+        duplicates,
+        error: "L\u1ed7i d\u1eef li\u1ec7u b\u1ea3ng UMS: ph\u00e1t hi\u1ec7n MSSV b\u1ecb tr\u00f9ng trong DOM: " + detail + ". \u0110\u00e3 ch\u1eb7n ghi \u0111\u1ec3 tr\u00e1nh ghi nh\u1ea7m sinh vi\u00ean.",
+      };
+    }
+    return { ok: true, code: "ok", pairs };
+  };
+
+  const buildUmsDomModel = (formEl, normMsvFn) => {
+    const domCheck = extractUmsFormRows(formEl, normMsvFn);
+    if (!domCheck.ok) {
+      return { ok: false, code: domCheck.code, error: domCheck.error, duplicates: domCheck.duplicates || [], rows: [], msvMap: new Map() };
+    }
+    const rows = [];
+    const msvMap = new Map();
+    for (let idx = 0; idx < domCheck.pairs.length; idx++) {
+      const p = domCheck.pairs[idx];
+      if (msvMap.has(p.msv)) {
+        return {
+          ok: false,
+          code: "dom_duplicate_msv",
+          duplicates: [{ msv: p.msv }],
+          error: "L\u1ed7i d\u1eef li\u1ec7u b\u1ea3ng UMS: ph\u00e1t hi\u1ec7n MSSV tr\u00f9ng " + p.msv + ".",
+          rows: [],
+          msvMap: new Map(),
+        };
+      }
+      const tr = p.tr;
+      const name = tr && tr.cells && tr.cells[2] ? tr.cells[2].textContent.replace(/\s+/g, " ").trim() : "";
+      const row = {
+        idx,
+        inp: p.dEl,
+        msv: p.msv,
+        name,
+        oldVal: (p.dEl.value || "").trim(),
+        locked: p.locked,
+      };
+      rows.push(row);
+      msvMap.set(p.msv, row);
+    }
+    return { ok: true, code: "ok", rows, msvMap };
+  };
+
+  const createMultiColSaveSession = (fingerprint, colCodes) => {
+    const states = new Map();
+    (colCodes || []).forEach((c) => states.set(c, { state: "pending", detail: "" }));
+    return {
+      fingerprint,
+      isValidFor: (fp) => fp === fingerprint,
+      getState: (c) => (states.get(c) ? states.get(c).state : "pending"),
+      getDetail: (c) => (states.get(c) ? states.get(c).detail : ""),
+      setState: (c, state, detail = "") => {
+        if (states.has(c)) states.set(c, { state, detail });
+      },
+      getRunnableCols: () => [...states.entries()].filter(([, v]) => v.state === "pending" || v.state === "failed").map(([c]) => c),
+      hasUnknown: () => [...states.values()].some((v) => v.state === "unknown"),
+      allSucceeded: () => states.size > 0 && [...states.values()].every((v) => v.state === "succeeded"),
+      entries: () => [...states.entries()].map(([colCode, v]) => ({ colCode, state: v.state, detail: v.detail })),
+    };
+  };
+
+  const createSaveGuard = () => {
+    let active = false;
+    return {
+      isSaving: () => active,
+      tryEnter: () => {
+        if (active) return false;
+        active = true;
+        return true;
+      },
+      exit: () => {
+        active = false;
+      },
+    };
+  };
+
+  const buildSavePlanFingerprint = ({ semLabel, lopHP, hasMsv, startRowIdx, onlyEmpty, colMapping, activeCols, colAssignments }) =>
+    JSON.stringify({
+      sem: String(semLabel || ""),
+      lop: String(lopHP || ""),
+      hasMsv: Boolean(hasMsv),
+      startRowIdx: Number(startRowIdx) || 0,
+      onlyEmpty: Boolean(onlyEmpty),
+      colMapping: Array.isArray(colMapping) ? colMapping.map((v) => String(v || "")) : [],
+      cols: (activeCols || []).map((a) => ({
+        c: String(a.colCode),
+        s: Number(a.srcIdx),
+        rows: [...(colAssignments.get(a.colCode)?.entries() || [])]
+          .map(([k, v]) => [String(k), String(v.val)])
+          .sort((x, y) => (x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : 0)),
+      })),
+    });
+
+  const buildMarkInputPayload = (formEl, lopHP, colCode, assign, onlyEmpty, normMsvFn, isEmptyFn) => {
+    if (!formEl) return { ok: false, error: "Kh\u00f4ng l\u1ea5y \u0111\u01b0\u1ee3c bi\u1ec3u m\u1eabu nh\u1eadp \u0111i\u1ec3m (#formDiemQTHT)." };
+    const domCheck = extractUmsFormRows(formEl, normMsvFn);
+    if (!domCheck.ok) return { ok: false, error: domCheck.error };
+    const fd = new URLSearchParams();
+    const token = formEl.querySelector('input[name="__RequestVerificationToken"]')?.value || "";
+    if (token) fd.append("__RequestVerificationToken", token);
+    fd.append("lophocphan", lopHP);
+    fd.append("cotdiem", colCode);
+    let filledHere = 0,
+      keptOld = 0,
+      keptLocked = 0;
+    domCheck.pairs.forEach(({ svRaw, msv, dEl }) => {
+      const oldVal = (dEl?.value || "").trim();
+      const isLocked = Boolean(dEl && (dEl.disabled || dEl.readOnly));
+      let newVal = oldVal;
+      if (assign.has(msv)) {
+        if (isLocked) {
+          keptLocked++;
+        } else if (onlyEmpty && !isEmptyFn(oldVal)) {
+          keptOld++;
+        } else {
+          newVal = assign.get(msv).val;
+          filledHere++;
+        }
+      }
+      fd.append("sinhvien[]", svRaw);
+      fd.append("diem[]", newVal);
+    });
+    return { ok: true, fd, filledHere, keptOld, keptLocked, hasToken: Boolean(token) };
+  };
+
   const PASTE_KEY = /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent || "") ? "\u2318+V" : "Ctrl+V";
   const O = "#" + OVERLAY_ID;
   const THEME_CSS = (`@{--b:#0b5d56;--bd:#cbd5e1;--tx:#0f172a;--mu:#475569;--f:"Be Vietnam Pro",-apple-system,BlinkMacSystemFont,"Segoe UI",Tahoma,Arial,sans-serif;--m:"JetBrains Mono",Consolas,Menlo,monospace;position:fixed;inset:0;$grgba(15,23,42,.45);z-index:999999;$f;justify-content:center;$p14px;$o13px/1.45 $6;$k$3;box-sizing:border-box}@ *,@ *::before,@ *::after{box-sizing:border-box}@ button,@ input,@ select,@ textarea{font-family:inherit}@ ~box,@ ~panel,@ ~tbl-wrap,@ ~stepper,@ ~kpi{$d$2;$r8px;$g#fff}@ ~box{$g#f8fafc;border-top:3px solid $1;width:100%;max-height:92vh;display:flex;flex-direction:column;box-shadow:0 12px 32px rgba(15,23,42,.22);overflow:hidden}@ ~head{$p12px 16px;border-bottom:1px solid #e2e8f0;display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:10px 12px;$g#fff;flex-shrink:0}@ ~head-l{min-width:0;flex:1}@ ~head-r{$f;gap:8px;flex-shrink:0}@ ~title-row{$f;flex-wrap:wrap;gap:8px}@ ~brand-svg{width:26px;height:26px;flex-shrink:0;display:block}@ ~title{$o700 15.5px/1.3 $6;margin:0;letter-spacing:-.01em}@ ~year{display:inline-block;$p2px 8px;$r4px;$g#fff7ed;$d#fdba74;$k#aa4400;$o700 11.5px/1.35 $6;white-space:nowrap}@ ~sub{$s12px;$k$4;$t4px;line-height:1.4}@ ~x{$dtransparent;$gtransparent;$k$4;width:32px;height:32px;$r6px;$u;$o600 20px/1 Arial,sans-serif;flex-shrink:0;$p0;display:inline-flex;align-items:center;justify-content:center}@ ~x:hover:not(:disabled){$g#f1f5f9;$k$3;$c$2}@ ~x:disabled,@ ~btn:disabled{opacity:.45;cursor:not-allowed}@ ~body{$p14px 16px;overflow-y:auto;flex:1;min-height:0;$g#f8fafc}@ ~foot{$p11px 16px;border-top:1px solid #e2e8f0;$g#fff;display:none;flex-shrink:0}@ ~sec-title{$o700 13.5px/1.3 $6;border-bottom:1px solid #e2e8f0;padding-bottom:6px;margin:0 0 10px}@ ~panel{$p12px 14px;$b10px}@ ~note{$p9px 12px;$r6px;$b10px;$s12.5px;line-height:1.45;$d$2;$g#fff}@ ~note-ok{$g#ecfdf5;$c#a7f3d0;$k#15803d}@ ~note-warn,@ ~b-ow{$g#fffbeb;$c#fde68a;$k#b45309}@ ~note-err,@ ~b-err{$g#fef2f2;$c#fecaca;$k#b91c1c}@ ~note-info,@ ~b-new,@ ~b-info{$g#f0fdfa;$c#99f6e4;$k$1}@ ~btn,@ ~inp,@ ~ta,@ ~sel{$d$2;$r6px;$g#fff}@ ~btn{display:inline-flex;align-items:center;justify-content:center;gap:5px;$p6px 13px;$k#334155;$u;$o600 12.5px/1.35 $6;white-space:nowrap}@ ~btn:hover:not(:disabled){filter:brightness(.95)}@ ~btn-sm{$p4px 10px;$s12px}@ ~btn-xs{$p2px 8px;$s11.5px}@ ~btn-primary,@ ~btn-success,@ ~btn-warn,@ ~btn-danger{$k#fff}@ ~btn-primary{$g$1;$c$1}@ ~btn-success{$g#15803d;$c#15803d}@ ~btn-warn{$g#d97706;$c#d97706}@ ~btn-danger{$g#dc2626;$c#dc2626}@ ~inp,@ ~ta,@ ~sel{$k$3;$o13px/1.4 $6;$p5px 9px}@ ~inp:focus,@ ~ta:focus,@ ~sel:focus{outline:0;$c$1;box-shadow:0 0 0 2px rgba(11,93,86,.18)}@ ~inp::placeholder,@ ~ta::placeholder{$k#94a3b8}@ ~ta{width:100%;$o12.5px/1.45 $5;resize:vertical}@ ~sel{$p3px 7px;$s12.5px}@ ~mono{font-family:$5;font-variant-numeric:tabular-nums}@ ~dz{border:1.5px dashed $1;$g#f0fdfa;$r8px;$p18px 14px;text-align:center;$u;display:flex;flex-direction:column;align-items:center;justify-content:center}@ ~dz:hover,@ ~dz.is-over{$g#ccfbf1}@ ~tbl-wrap{overflow:auto;max-height:min(50vh,440px)}@ ~tbl{width:100%;border-collapse:collapse;$s12.5px;line-height:1.45;font-variant-numeric:tabular-nums}@ ~tbl th,@ ~tbl td{$d$2;$r0;$p6px 9px;text-align:left;vertical-align:middle}@ ~tbl thead th{$g#e2e8f0;$w;position:sticky;top:0;z-index:2;border-bottom:1px solid #94a3b8}@ ~tbl tbody tr:nth-child(even){$g#f8fafc}@ ~tbl tbody tr:hover{$g#f0fdfa}@ ~stats{display:flex;flex-wrap:wrap;gap:6px;$b8px;font-variant-numeric:tabular-nums}@ ~badge{display:inline-block;$p2px 8px;$r4px;$s11.5px;$w;$dtransparent;white-space:nowrap}@ ~b-zc{$k#aa4400;$g#fff7ed;$c#fdba74}@ ~b-neu{$k$4;$g#f1f5f9;$c$2}@ ~c-new{$k$1;$g#f0fdfa;$w}@ ~c-ow{$k#b45309;$g#fffbeb;$w}@ ~c-err{$k#b91c1c;$g#fef2f2;$w}@ ~c-neu{$k#64748b}@ ~log{display:none;$t10px;$p10px 12px;$g#0f172a;$k#e2e8f0;$d#1e293b;$r6px;$o12px/1.5 $5;max-height:200px;overflow-y:auto;white-space:pre-wrap}@ ~row{$f;flex-wrap:wrap;gap:8px}@ ~between{$f;flex-wrap:wrap;justify-content:space-between;gap:8px}@ ~chk-lbl{$f;gap:6px;$s12.5px;margin:4px 0;$u}@ ~chk-lbl input{margin:0;accent-$k$1}@ ~stepper{$f;gap:8px;$p8px 12px;$b10px;$s12px;$k#64748b;flex-wrap:wrap}@ ~step{display:inline-flex;align-items:center;gap:6px;font-weight:600}@ ~step-num{width:20px;height:20px;$r999px;display:inline-flex;align-items:center;justify-content:center;$s11px;$w;$g#e2e8f0;$k$4}@ ~step.is-active{$k$1}@ ~step.is-active ~step-num{$g$1;$k#fff}@ ~step.is-done{$k#15803d}@ ~step.is-done ~step-num{$g#15803d;$k#fff}@ ~step-sep{flex:1;min-width:16px;height:1px;$g$2}@ ~grid-2{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:stretch}@ ~kpi-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;$b10px}@ ~kpi{$p10px 12px}@ ~kpi-lbl{$s11.5px;$k#64748b;font-weight:600}@ ~kpi-val{$o700 18px/1.25 $5;$t3px}@ ~prog-track{width:84px;height:6px;$g#e2e8f0;$r999px;overflow:hidden;display:inline-block;vertical-align:middle;margin-right:8px}@ ~prog-fill{display:block;height:100%;$g$1;$r999px}@ ~pills{display:inline-flex;flex-wrap:wrap;gap:4px;$g#f1f5f9;$p3px;$r6px;$d$2}@ ~pill{border:0;$gtransparent;$k$4;$p4px 10px;$r4px;$o600 12px/1.3 $6;$u;white-space:nowrap}@ ~pill.is-active,@ ~chip-on{$g$1!important;$c$1!important;$k#fff!important}@ ~pill.is-err{$k#b91c1c;$g#fef2f2}@ ~pill.is-err.is-active{$g#dc2626!important;$k#fff!important}@ ~dz-badge{display:inline-block;$p2px 8px;$r999px;$g#fff;$d#99f6e4;$k$1;$o700 11px/1.4 $6;$b8px}@ ~kbd{display:inline-block;$p1px 6px;$r4px;$g#f1f5f9;$d$2;$k$4;$o600 11px/1.4 $5}@ ~hints{$t8px;$s11.5px;$k$4;display:flex;flex-direction:column;gap:2px}@ ~muted-it{$k#64748b;font-style:italic}`).replace(/@/g, O).replace(/~/g, ".tdy-").replace(/\^media/g, "@media").replace(/\$f/g, "display:flex;align-items:center").replace(/\$r/g, "border-radius:").replace(/\$g/g, "background:").replace(/\$c/g, "border-color:").replace(/\$d/g, "border:1px solid ").replace(/\$s/g, "font-size:").replace(/\$w/g, "font-weight:700").replace(/\$t/g, "margin-top:").replace(/\$b/g, "margin-bottom:").replace(/\$1/g, "var(--b)").replace(/\$2/g, "var(--bd)").replace(/\$3/g, "var(--tx)").replace(/\$4/g, "var(--mu)").replace(/\$5/g, "var(--m)").replace(/\$6/g, "var(--f)").replace(/\$p/g, "padding:").replace(/\$k/g, "color:").replace(/\$o/g, "font:").replace(/\$u/g, "cursor:pointer");
@@ -594,17 +878,15 @@
 
       const scanSingleClass = async (cls, parser) => {
         const enc = encodeURIComponent(cls.code);
-        const dRes = await fetch("/giangvien/Course/Details/" + enc + "/", { credentials: "include" });
-        const dHtml = await dRes.text();
-        checkSession(dRes, dHtml);
-        if (!dRes.ok || (dRes.url && !dRes.url.includes("/Course/Details/"))) {
+        const { res: dRes, chk: dChk } = await fetchWithTimeout("/giangvien/Course/Details/" + enc + "/", { credentials: "include" }, 20000, false);
+        if (!dChk.ok) throw new Error(dChk.message);
+        if (dRes.url && !dRes.url.includes("/Course/Details/")) {
           throw new Error("Kh\u00f4ng m\u1edf \u0111\u01b0\u1ee3c chi ti\u1ebft l\u1edbp HP (b\u1ecb chuy\u1ec3n h\u01b0\u1edbng)");
         }
 
-        const mRes = await fetch("/giangvien/Teaching/MiddleCourseMark/" + enc + "/", { credentials: "include" });
-        const mHtml = await mRes.text();
-        checkSession(mRes, mHtml);
-        if (!mRes.ok || (mRes.url && !/\/Teaching\/MiddleCourseMark/i.test(mRes.url))) {
+        const { res: mRes, text: mHtml, chk: mChk } = await fetchWithTimeout("/giangvien/Teaching/MiddleCourseMark/" + enc + "/", { credentials: "include" }, 20000, false);
+        if (!mChk.ok) throw new Error(mChk.message);
+        if (mRes.url && !/\/Teaching\/MiddleCourseMark/i.test(mRes.url)) {
           throw new Error("B\u1ecb chuy\u1ec3n h\u01b0\u1edbng kh\u1ecfi trang \u0111i\u1ec3m QTHT");
         }
 
@@ -748,60 +1030,69 @@
         modeBox.append(l);
       });
 
-      // Top Filter Pills + Department Sync Bar (Variant C)
+      // Top Filter Pills + Department Sync Bar (Variant C — stripped in Bookmarklet via AST flag)
       let c1Filter = "all";
-      const syncBar = mkCls("div", "tdy-panel");
-      const toolbarTop = mkCls("div", "tdy-between");
-      const filterPills = mkCls("div", "tdy-pills");
-      const mkFilterPill = (key, label) => {
-        const b = mkCls("button", "tdy-pill" + (key === "all" ? " is-active" : ""), label);
-        b.type = "button";
-        b.dataset.f = key;
-        b.onclick = () => {
-          c1Filter = key;
-          [...filterPills.children].forEach((el) => el.classList.toggle("is-active", el.dataset.f === key));
-          syncAllStates();
+      let syncBar = null, pillAll = null, pillUnset = null, pillSet = null;
+      let bExpTsv = null, bExpZalo = null, bImpToggle = null, syncMsg = null, impBox = null, impTa = null, bImpApply = null, bImpCancel = null;
+      let allExpanded = false, syncExpAllBtn = null;
+      if (__TDY_ENABLE_DEPT_SYNC__) {
+        syncBar = mkCls("div", "tdy-panel");
+        const toolbarTop = mkCls("div", "tdy-between");
+        const filterPills = mkCls("div", "tdy-pills");
+        const mkFilterPill = (key, label) => {
+          const b = mkCls("button", "tdy-pill" + (key === "all" ? " is-active" : ""), label);
+          b.type = "button";
+          b.dataset.f = key;
+          b.onclick = () => {
+            c1Filter = key;
+            [...filterPills.children].forEach((el) => el.classList.toggle("is-active", el.dataset.f === key));
+            syncAllStates();
+          };
+          return b;
         };
-        return b;
-      };
-      const pillAll = mkFilterPill("all", "T\u1ea5t c\u1ea3");
-      const pillUnset = mkFilterPill("unset", "Ch\u01b0a c\u00e0i");
-      const pillSet = mkFilterPill("set", "\u0110\u00e3 c\u00e0i");
-      filterPills.append(pillAll, pillUnset, pillSet);
-      const syncTop = mkCls("div", "tdy-row");
-      syncTop.style.gap = "6px";
-      let allExpanded = list.length <= 4;
-      const syncExpAllBtn = () => {
-        bExpAll.textContent = allExpanded ? "Thu g\u1ecdn t\u1ea5t c\u1ea3" : "M\u1edf t\u1ea5t c\u1ea3";
-      };
-      const bExpAll = mkBtn("tdy-btn-sm", "", () => {
-        allExpanded = !allExpanded;
+        pillAll = mkFilterPill("all", "T\u1ea5t c\u1ea3");
+        pillUnset = mkFilterPill("unset", "Ch\u01b0a c\u00e0i");
+        pillSet = mkFilterPill("set", "\u0110\u00e3 c\u00e0i");
+        filterPills.append(pillAll, pillUnset, pillSet);
+        const syncTop = mkCls("div", "tdy-row");
+        syncTop.style.gap = "6px";
+        allExpanded = list.length <= 4;
+        syncExpAllBtn = () => {
+          bExpAll.textContent = allExpanded ? "Thu g\u1ecdn t\u1ea5t c\u1ea3" : "M\u1edf t\u1ea5t c\u1ea3";
+        };
+        const bExpAll = mkBtn("tdy-btn-sm", "", () => {
+          allExpanded = !allExpanded;
+          syncExpAllBtn();
+          inputs.forEach((it) => it.setExpanded && it.setExpanded(allExpanded));
+        });
         syncExpAllBtn();
-        inputs.forEach((it) => it.setExpanded(allExpanded));
-      });
-      syncExpAllBtn();
-      const bExpTsv = mkBtn("tdy-btn-sm", "Copy Excel");
-      const bExpZalo = mkBtn("tdy-btn-sm", "Copy Zalo");
-      const bImpToggle = mkBtn("tdy-btn-sm", "D\u00e1n quy \u0111\u1ecbnh chung");
-      syncTop.append(bExpAll, bExpTsv, bExpZalo, bImpToggle);
-      toolbarTop.append(filterPills, syncTop);
-      const syncMsg = mkEl("div", "font-size:12px;margin-top:6px;color:#0b5d56;display:none");
-      const impBox = mkEl("div", "margin-top:8px;display:none");
-      const impTa = mkCls("textarea", "tdy-ta");
-      impTa.style.height = "92px";
-      impTa.placeholder = "D\u00e1n b\u1ea3ng Excel (TSV), Zalo (|), ho\u1eb7c d\u1ea1ng M\u00e3M\u00f4n=1,2 ho\u1eb7c M\u00e3M\u00f4n;1,2...";
-      const impBtnRow = mkCls("div", "tdy-row");
-      impBtnRow.style.marginTop = "6px";
-      const bImpApply = mkBtn("tdy-btn-sm tdy-btn-success", "\u0110i\u1ec1n theo M\u00e3 m\u00f4n");
-      const bImpCancel = mkBtn("tdy-btn-sm", "\u1ea8n");
-      impBtnRow.append(bImpApply, bImpCancel);
-      impBox.append(impTa, impBtnRow);
-      syncBar.append(toolbarTop, syncMsg, impBox);
+        bExpTsv = mkBtn("tdy-btn-sm", "Copy Excel");
+        bExpZalo = mkBtn("tdy-btn-sm", "Copy Zalo");
+        bImpToggle = mkBtn("tdy-btn-sm", "D\u00e1n quy \u0111\u1ecbnh chung");
+        syncTop.append(bExpAll, bExpTsv, bExpZalo, bImpToggle);
+        toolbarTop.append(filterPills, syncTop);
+        syncMsg = mkEl("div", "font-size:12px;margin-top:6px;color:#0b5d56;display:none");
+        impBox = mkEl("div", "margin-top:8px;display:none");
+        impTa = mkCls("textarea", "tdy-ta");
+        impTa.style.height = "92px";
+        impTa.placeholder = "D\u00e1n b\u1ea3ng Excel (TSV), Zalo (|), ho\u1eb7c d\u1ea1ng M\u00e3M\u00f4n=1,2 ho\u1eb7c M\u00e3M\u00f4n;1,2...";
+        const impBtnRow = mkCls("div", "tdy-row");
+        impBtnRow.style.marginTop = "6px";
+        bImpApply = mkBtn("tdy-btn-sm tdy-btn-success", "\u0110i\u1ec1n theo M\u00e3 m\u00f4n");
+        bImpCancel = mkBtn("tdy-btn-sm", "\u1ea8n");
+        impBtnRow.append(bImpApply, bImpCancel);
+        impBox.append(impTa, impBtnRow);
+        syncBar.append(toolbarTop, syncMsg, impBox);
+      }
 
       const showSyncMsg = (txt, isErr) => {
-        syncMsg.style.display = "block";
-        syncMsg.style.color = isErr ? "#b91c1c" : "#0b5d56";
-        syncMsg.textContent = txt;
+        if (__TDY_ENABLE_DEPT_SYNC__ && syncMsg) {
+          syncMsg.style.display = "block";
+          syncMsg.style.color = isErr ? "#b91c1c" : "#0b5d56";
+          syncMsg.textContent = txt;
+        } else {
+          appendLog(txt);
+        }
       };
 
       const formWrap = mkEl("div", "display:flex;flex-direction:column;gap:8px");
@@ -932,9 +1223,11 @@
         const totalAll = allCls.length;
         const totalSet = allCls.filter((c) => !c.err && c.cur && c.cur.some((v) => v > 0)).length;
         const totalUnset = allCls.filter((c) => !c.err && c.cur && !c.cur.some((v) => v > 0)).length;
-        pillAll.textContent = "T\u1ea5t c\u1ea3 (" + totalAll + ")";
-        pillUnset.textContent = "Ch\u01b0a c\u00e0i (" + totalUnset + ")";
-        pillSet.textContent = "\u0110\u00e3 c\u00e0i (" + totalSet + ")";
+        if (__TDY_ENABLE_DEPT_SYNC__) {
+          pillAll.textContent = "T\u1ea5t c\u1ea3 (" + totalAll + ")";
+          pillUnset.textContent = "Ch\u01b0a c\u00e0i (" + totalUnset + ")";
+          pillSet.textContent = "\u0110\u00e3 c\u00e0i (" + totalSet + ")";
+        }
         footerCount.textContent = "S\u1ebd \u0111\u1ed5i: " + willChange + " l\u1edbp \u00b7 B\u1ecf qua: " + willSkip;
         if (typeof bRun !== "undefined" && !isBusy) {
           bRun.textContent = "\u00c1p d\u1ee5ng h\u1ec7 s\u1ed1" + (willChange > 0 ? " (" + willChange + " l\u1edbp)" : "");
@@ -999,8 +1292,10 @@
         };
         bToggleCls.onclick = () => {
           setExpanded(!expanded);
-          allExpanded = inputs.every((it) => it.isExpanded());
-          syncExpAllBtn();
+          if (__TDY_ENABLE_DEPT_SYNC__) {
+            allExpanded = inputs.every((it) => it.isExpanded());
+            syncExpAllBtn && syncExpAllBtn();
+          }
         };
 
         const inp = mkCls("input", "tdy-inp tdy-mono");
@@ -1076,24 +1371,22 @@
               const before = cls.cur ? cls.cur.join(",") : "?";
               const enc = encodeURIComponent(cls.code);
               try {
-                const dRes = await fetch("/giangvien/Course/Details/" + enc + "/", { credentials: "include" });
-                checkSession(dRes, await dRes.text());
+                const { chk: dChk } = await fetchWithTimeout("/giangvien/Course/Details/" + enc + "/", { credentials: "include" }, 20000, false);
+                if (!dChk.ok) throw new Error(dChk.message);
                 const fd = new URLSearchParams();
                 for (let k = 1; k <= 5; k++) fd.set("hsDiemKT" + k, "0");
-                const pRes = await fetch("/giangvien/Teaching/SaveMiddleCoureMarkConfig/" + enc + "/", {
+                const { chk: pChk } = await fetchWithTimeout("/giangvien/Teaching/SaveMiddleCoureMarkConfig/" + enc + "/", {
                   method: "POST",
                   credentials: "include",
                   headers: { "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8", "X-Requested-With": "XMLHttpRequest" },
                   body: fd.toString(),
-                });
-                const pTxt = await pRes.text();
-                checkSession(pRes, pTxt);
-                const data = parseJsonSafe(pRes, pTxt);
-                if (data && data.Code === 1) {
+                }, 20000, true);
+                if (pChk.ok) {
                   cls.cur = [0, 0, 0, 0, 0];
                   appendLog("\u2705 RESET " + cls.code + ": [" + before + "] \u2192 [0,0,0,0,0]");
                 } else {
-                  appendLog("\u274c L\u1ed6I RESET " + cls.code + ": " + (data?.Msg || pTxt.slice(0, 120)));
+                  appendLog("\u274c L\u1ed6I RESET " + cls.code + ": " + pChk.message);
+                  if (pChk.kind === "session_expired") break;
                 }
               } catch (err) {
                 appendLog("\u274c L\u1ed6I RESET " + cls.code + ": " + err.message);
@@ -1116,6 +1409,7 @@
         inputs.push({ group: g, inp, hint, subSummary, card, chips, setExpanded, isExpanded: () => expanded });
       });
 
+      if (__TDY_ENABLE_DEPT_SYNC__) {
       // Department Export & Import (supports |, \t, ;, =)
       const buildExport = (sep) => {
         const semTag = SEM_LABEL ? " — " + SEM_LABEL : "";
@@ -1258,6 +1552,8 @@
         );
       };
 
+      }
+
       // Sticky Footer
       const confirmLbl = mkCls("label", "tdy-chk-lbl");
       confirmLbl.style.cssText = "font-weight:700;margin:0 0 8px";
@@ -1397,30 +1693,28 @@
               const before = cls.cur ? cls.cur.join(",") : "?";
               const enc = encodeURIComponent(cls.code);
               try {
-                const dRes = await fetch("/giangvien/Course/Details/" + enc + "/", { credentials: "include" });
-                checkSession(dRes, await dRes.text());
-                if (!dRes.ok || (dRes.url && !dRes.url.includes("/Course/Details/"))) {
+                const { res: dRes, chk: dChk } = await fetchWithTimeout("/giangvien/Course/Details/" + enc + "/", { credentials: "include" }, 20000, false);
+                if (!dChk.ok) throw new Error(dChk.message);
+                if (dRes.url && !dRes.url.includes("/Course/Details/")) {
                   throw new Error("Kh\u00f4ng m\u1edf \u0111\u01b0\u1ee3c chi ti\u1ebft l\u1edbp HP");
                 }
                 const fd = new URLSearchParams();
                 for (let k = 1; k <= 5; k++) fd.set("hsDiemKT" + k, String(t.nums[k - 1]));
-                const pRes = await fetch("/giangvien/Teaching/SaveMiddleCoureMarkConfig/" + enc + "/", {
+                const { chk: pChk } = await fetchWithTimeout("/giangvien/Teaching/SaveMiddleCoureMarkConfig/" + enc + "/", {
                   method: "POST",
                   credentials: "include",
                   headers: { "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8", "X-Requested-With": "XMLHttpRequest" },
                   body: fd.toString(),
-                });
-                const pTxt = await pRes.text();
-                checkSession(pRes, pTxt);
-                const data = parseJsonSafe(pRes, pTxt);
-                if (data && data.Code === 1) {
+                }, 20000, true);
+                if (pChk.ok) {
                   cls.cur = t.nums.slice();
                   newHist[t.group.subjectCode] = fmtHsCsv(t.nums);
                   appendLog("\u2705 OK " + cls.code + ": [" + before + "] \u2192 [" + t.nums.join(",") + "]");
                   ok++;
                 } else {
-                  appendLog("\u274c L\u1ed6I " + cls.code + ": " + (data?.Msg || pTxt.slice(0, 140)));
+                  appendLog("\u274c L\u1ed6I " + cls.code + ": " + pChk.message);
                   fail++;
+                  if (pChk.kind === "session_expired") break outer;
                 }
               } catch (err) {
                 appendLog("\u274c L\u1ed6I " + cls.code + ": " + err.message);
@@ -1445,7 +1739,8 @@
         }
       };
 
-      m.body.append(banner, rescanBar, modeBox, syncBar, formWrap, logBox);
+      if (__TDY_ENABLE_DEPT_SYNC__) m.body.append(banner, rescanBar, modeBox, syncBar, formWrap, logBox);
+      else m.body.append(banner, rescanBar, modeBox, formWrap, logBox);
       syncAllStates();
       return;
     }
@@ -1481,18 +1776,13 @@
         return !isNaN(n) && n <= 0;
       };
 
-      const rows = scoreInputs.map((inp, idx) => {
-        const tr = inp.closest("tr");
-        const msvInp = tr ? tr.querySelector('input[name="sinhvien[]"]') || tr.querySelector("input.input-obj") : null;
-        const msvRaw = msvInp ? msvInp.value : tr && tr.cells[1] ? tr.cells[1].textContent : "";
-        const msv = normMsvKey(msvRaw);
-        const name = tr && tr.cells[2] ? tr.cells[2].textContent.replace(/\s+/g, " ").trim() : "";
-        return { idx, inp, msv, name, oldVal: (inp.value || "").trim(), locked: Boolean(inp.disabled || inp.readOnly) };
-      });
-      const msvMap = new Map();
-      rows.forEach((r) => {
-        if (r.msv) msvMap.set(r.msv, r);
-      });
+      const domModel = buildUmsDomModel(form, normMsvKey);
+      if (!domModel.ok) {
+        alert(TITLE + "\n\n" + domModel.error);
+        return;
+      }
+      const rows = domModel.rows;
+      const msvMap = domModel.msvMap;
 
       const pm = mkModal(
         "\u0110ang m\u1edf: " +
@@ -1508,7 +1798,7 @@
       pm.showFooter();
       const dropZone = mkCls("div", "tdy-dz");
       const dzBadge = mkCls("span", "tdy-dz-badge", "Khuy\u00ean d\u00f9ng \u00b7 Nhanh & ch\u00ednh x\u00e1c 1:1");
-      const dzTitle = mkEl("div", "font:700 13.5px/1.3 inherit;color:#0f172a", "K\u00e9o th\u1ea3 t\u1ec7p Excel (.xlsx) t\u1eeb UMS");
+      const dzTitle = mkEl("div", "font:inherit;font-weight:700;font-size:13.5px;line-height:1.3;color:#0f172a", "K\u00e9o th\u1ea3 t\u1ec7p Excel (.xlsx) t\u1eeb UMS");
       const dzSub = mkEl("div", "font-size:12px;color:#475569;margin:4px 0 12px", "H\u1ed7 tr\u1ee3 tr\u1ef1c ti\u1ebfp DSSV_*.xlsx \u00b7 t\u1ef1 nh\u1eadn di\u1ec7n MSSV & KT1\u2013KT5");
       const dzBtn = mkBtn("tdy-btn-sm tdy-btn-primary", "Ch\u1ecdn t\u1ec7p .xlsx t\u1eeb m\u00e1y");
       const fileInp = mkEl("input", "display:none");
@@ -1525,7 +1815,7 @@
       pasteCard.style.marginBottom = "0";
       const pHead = mkCls("div", "tdy-between");
       pHead.style.cssText = "border-bottom:1px solid #e2e8f0;padding-bottom:6px;margin-bottom:8px";
-      const pTitle = mkEl("div", "font:700 13.5px/1.3 inherit;color:#0f172a", "Ho\u1eb7c d\u00e1n t\u1eeb Excel / Google Sheets");
+      const pTitle = mkEl("div", "font:inherit;font-weight:700;font-size:13.5px;line-height:1.3;color:#0f172a", "Ho\u1eb7c d\u00e1n t\u1eeb Excel / Google Sheets");
       pHead.append(pTitle, mkCls("span", "tdy-kbd", PASTE_KEY));
       const pTa = mkCls("textarea", "tdy-ta");
       pTa.style.height = "132px";
@@ -1588,26 +1878,23 @@
       const prefetchColumn = async (colCode) => {
         if (colCache.has(colCode)) return;
         const encLop = encodeURIComponent(lopHP);
-        const dRes = await fetch("/giangvien/Course/Details/" + encLop + "/", { credentials: "include" });
-        checkSession(dRes, await dRes.text());
-        const gRes = await fetch(
+        const { chk: dChk } = await fetchWithTimeout("/giangvien/Course/Details/" + encLop + "/", { credentials: "include" }, 20000, false);
+        if (!dChk.ok) throw new Error(dChk.message);
+        const { text: gHtml, chk: gChk } = await fetchWithTimeout(
           "/giangvien/Teaching/MiddleCourseMarkInput/" + encLop + "/?col=" + encodeURIComponent(colCode),
-          { credentials: "include" }
+          { credentials: "include" },
+          20000,
+          false
         );
-        const gHtml = await gRes.text();
-        checkSession(gRes, gHtml);
+        if (!gChk.ok) throw new Error(gChk.message);
         const doc = new DOMParser().parseFromString(gHtml, "text/html");
         const f = doc.querySelector("#formDiemQTHT");
+        const domCheck = extractUmsFormRows(f, normMsvKey);
+        if (!domCheck.ok) throw new Error(domCheck.error);
         const map = new Map();
-        if (f) {
-          const svEls = [...f.querySelectorAll('input[name="sinhvien[]"]')];
-          const dEls = [...f.querySelectorAll('input[name="diem[]"]')];
-          svEls.forEach((svEl, idx) => {
-            const key = normMsvKey(svEl.value);
-            const dEl = dEls[idx];
-            if (key) map.set(key, { val: (dEl?.value || "").trim(), locked: Boolean(dEl && (dEl.disabled || dEl.readOnly)) });
-          });
-        }
+        domCheck.pairs.forEach(({ msv, dEl }) => {
+          map.set(msv, { val: (dEl?.value || "").trim(), locked: Boolean(dEl && (dEl.disabled || dEl.readOnly)) });
+        });
         colCache.set(colCode, map);
       };
 
@@ -1839,9 +2126,13 @@
         const onlyEmptyLbl = mkCls("label", "tdy-chk-lbl");
         onlyEmptyLbl.style.margin = "0";
         onlyEmptyLbl.title = "Kh\u00f4ng ghi \u0111\u00e8 \u0111i\u1ec3m \u0111\u00e3 c\u00f3 tr\u00ean UMS";
+        const saveGuard = createSaveGuard();
         const onlyEmptyChk = ce("input");
         onlyEmptyChk.type = "checkbox";
-        onlyEmptyChk.onchange = () => rebuildPreview();
+        onlyEmptyChk.onchange = () => {
+          if (saveGuard.isSaving()) return;
+          rebuildPreview();
+        };
         onlyEmptyLbl.append(onlyEmptyChk, tn("Ch\u1ec9 \u0111i\u1ec1n \u00f4 tr\u1ed1ng"));
         mapHdrRow.append(mapTitle, onlyEmptyLbl);
         mapBar.append(mapHdrRow);
@@ -1865,6 +2156,10 @@
             });
             sel.value = st.colMapping[c] || "SKIP";
             sel.onchange = async () => {
+              if (saveGuard.isSaving()) {
+                sel.value = st.colMapping[c] || "SKIP";
+                return;
+              }
               st.colMapping[c] = sel.value;
               if (sel.value !== "SKIP" && !colCache.has(sel.value)) {
                 sel.disabled = true;
@@ -1872,10 +2167,11 @@
                   await prefetchColumn(sel.value);
                 } catch (err) {
                   alert(err.message);
+                } finally {
+                  sel.disabled = saveGuard.isSaving();
                 }
-                sel.disabled = false;
               }
-              rebuildPreview();
+              if (!saveGuard.isSaving()) rebuildPreview();
             };
             item.append(sel);
           }
@@ -1891,7 +2187,10 @@
           warnNoMsv.style.cssText = "margin:8px 0 0;font-weight:700";
           noMsvChk = ce("input");
           noMsvChk.type = "checkbox";
-          noMsvChk.onchange = () => rebuildPreview();
+          noMsvChk.onchange = () => {
+            if (saveGuard.isSaving()) return;
+            rebuildPreview();
+          };
           warnNoMsv.append(noMsvChk, tn("D\u1eef li\u1ec7u KH\u00d4NG c\u00f3 M\u00e3 SV \u2014 t\u00f4i \u0111\u00e3 ki\u1ec3m tra kh\u1edbp \u0111\u00fang th\u1ee9 t\u1ef1 t\u1eeb SV th\u1ee9 " + (startRowIdx + 1) + " trong b\u1ea3ng xem tr\u01b0\u1edbc."));
           mapBar.append(warnNoMsv);
         }
@@ -1934,10 +2233,22 @@
         const footNote = mkEl("div", "font-size:12.5px;color:#334155");
         const footBtns = mkCls("div", "tdy-row");
         const bBack = mkBtn("", "\u2190 Quay l\u1ea1i", () => {
+          if (saveGuard.isSaving()) return;
           vm.close(true);
           document.body.append(pm.ov);
         });
-        const bCancel = mkBtn("", "\u0110\u00f3ng", () => vm.close(false));
+        const bCancel = mkBtn("", "\u0110\u00f3ng", () => {
+          if (saveGuard.isSaving()) return;
+          vm.close(false);
+        });
+        const setSaveControlsLocked = (locked) => {
+          vm.setLocked(locked);
+          onlyEmptyChk.disabled = locked;
+          if (noMsvChk) noMsvChk.disabled = locked;
+          mapBar.querySelectorAll("select").forEach((el) => { el.disabled = locked; });
+          bBack.disabled = locked;
+          bCancel.disabled = locked;
+        };
         const bStop = mkBtn("tdy-btn-warn", "D\u1eebng");
         bStop.style.display = "none";
         const bSave = mkBtn("tdy-btn-primary", "L\u01b0u \u0111i\u1ec3m");
@@ -1946,8 +2257,10 @@
         vm.footer.append(footWrap);
 
         let currentPlan = null;
+        let saveSession = null;
 
         const rebuildPreview = () => {
+          if (saveGuard.isSaving()) return;
           const activeCols = [];
           const dupCheck = new Set();
           let dupErr = "";
@@ -1962,6 +2275,11 @@
           const errors = [];
           if (dupErr) errors.push(dupErr);
           if (!activeCols.length) errors.push("Ch\u01b0a ch\u1ecdn c\u1ed9t \u0111i\u1ec3m n\u00e0o \u0111\u1ec3 nh\u1eadp.");
+          const dupMsvRes = st.hasMsv
+            ? detectDuplicateMsvs(st.matrix, st.msvColIdx, activeCols, normMsvKey, normScore, st.skippedHeader)
+            : { hasDuplicates: false, duplicates: [] };
+          const dupMsvSet = new Set(dupMsvRes.duplicates.map((d) => d.msv));
+          dupMsvRes.duplicates.forEach((d) => errors.push(d.summary));
 
           const onlyEmpty = onlyEmptyChk.checked;
           const previewRows = [];
@@ -2028,7 +2346,7 @@
                 status = "new";
                 cntNew++;
               }
-              if (status === "new" || status === "overwrite") {
+              if ((status === "new" || status === "overwrite") && !dupMsvSet.has(targetRow.msv)) {
                 colAssignments.get(ac.colCode).set(targetRow.msv, { row: targetRow, val: ns.val });
               }
               cells.push({ oldVal, val: ns.val, status, multiDec: ns.multiDec });
@@ -2137,9 +2455,26 @@
           bSave.textContent = changedCols.length
             ? "L\u01b0u " + changedCols.length + " c\u1ed9t (" + (cntNew + cntOverwrite) + " \u00f4) l\u00ean UMS"
             : "L\u01b0u \u0111i\u1ec3m";
-          currentPlan = { activeCols: changedCols, colAssignments, isSingleCurCol, onlyEmpty };
+          const fingerprint = buildSavePlanFingerprint({
+            semLabel: SEM_LABEL,
+            lopHP,
+            hasMsv: st.hasMsv,
+            startRowIdx,
+            onlyEmpty,
+            colMapping: st.colMapping,
+            activeCols: changedCols,
+            colAssignments,
+          });
+          if (errors.length || !changedCols.length) {
+            currentPlan = null;
+            if (!saveGuard.isSaving()) saveSession = null;
+          } else {
+            if (!saveGuard.isSaving() && (!saveSession || !saveSession.isValidFor(fingerprint))) {
+              saveSession = createMultiColSaveSession(fingerprint, changedCols.map((a) => a.colCode));
+            }
+            currentPlan = { activeCols: changedCols, colAssignments, isSingleCurCol, onlyEmpty, fingerprint };
+          }
         };
-
         let stopSave = false;
         bStop.onclick = () => {
           stopSave = true;
@@ -2147,33 +2482,64 @@
         };
 
         bSave.onclick = async () => {
-          if (!currentPlan) return;
-          if (currentPlan.isSingleCurCol) {
-            const assign = currentPlan.colAssignments.get(curCol);
-            assign.forEach(({ row, val }) => {
-              if (row.inp.disabled || row.inp.readOnly) return;
-              row.inp.value = val;
-              row.inp.dispatchEvent(new Event("input", { bubbles: true }));
-              row.inp.dispatchEvent(new Event("change", { bubbles: true }));
-            });
-            vm.close(true);
-            if (typeof teaching_LuuDiemQTHT === "function") {
-              teaching_LuuDiemQTHT();
-            } else {
-              const btn = document.querySelector('button[onclick*="teaching_LuuDiemQTHT"]');
-              if (btn) btn.click();
-              else alert("Kh\u00f4ng t\u00ecm th\u1ea5y n\u00fat L\u01b0u \u0111i\u1ec3m QTHT.");
+          if (!currentPlan || !saveGuard.tryEnter()) return;
+          const plan = currentPlan;
+          if (plan.isSingleCurCol) {
+            setSaveControlsLocked(true);
+            bSave.disabled = true;
+            try {
+              const liveDom = extractUmsFormRows(form, normMsvKey);
+              if (!liveDom.ok) {
+                errBox.style.display = "block";
+                errBox.textContent = liveDom.error;
+                return;
+              }
+              const assign = plan.colAssignments.get(curCol);
+              liveDom.pairs.forEach(({ msv, dEl, locked }) => {
+                if (!assign.has(msv) || locked || dEl.disabled || dEl.readOnly) return;
+                const oldVal = (dEl.value || "").trim();
+                if (plan.onlyEmpty && !isExistingScoreEmpty(oldVal)) return;
+                dEl.value = assign.get(msv).val;
+                dEl.dispatchEvent(new Event("input", { bubbles: true }));
+                dEl.dispatchEvent(new Event("change", { bubbles: true }));
+              });
+              vm.close(true);
+              if (typeof teaching_LuuDiemQTHT === "function") {
+                teaching_LuuDiemQTHT();
+              } else {
+                const btn = document.querySelector('button[onclick*="teaching_LuuDiemQTHT"]');
+                if (btn) btn.click();
+                else alert("Kh\u00f4ng t\u00ecm th\u1ea5y n\u00fat L\u01b0u \u0111i\u1ec3m QTHT.");
+              }
+            } finally {
+              saveGuard.exit();
+              setSaveControlsLocked(false);
+              bSave.disabled = false;
             }
             return;
           }
 
+          if (!saveSession || !saveSession.isValidFor(plan.fingerprint)) {
+            saveSession = createMultiColSaveSession(plan.fingerprint, plan.activeCols.map((a) => a.colCode));
+          }
+          const session = saveSession;
+          const runnableCodes = new Set(session.getRunnableCols());
+          if (!runnableCodes.size) {
+            if (session.hasUnknown()) {
+              logBox.style.display = "block";
+              logBox.textContent += "\n\u26a0\ufe0f C\u00f3 c\u1ed9t \u1edf tr\u1ea1ng th\u00e1i ch\u01b0a r\u00f5 (timeout/m\u1ea5t m\u1ea1ng sau khi g\u1eedi). H\u00e3y t\u1ea3i l\u1ea1i trang UMS \u0111\u1ec3 x\u00e1c minh d\u1eef li\u1ec7u tr\u01b0\u1edbc khi th\u1eed l\u1ea1i.\n";
+            }
+            saveGuard.exit();
+            return;
+          }
+
           stopSave = false;
-          vm.setLocked(true);
+          setSaveControlsLocked(true);
           bSave.disabled = true;
           bSave.textContent = "\u0110ang l\u01b0u...";
           bStop.style.display = "inline-block";
+          bStop.disabled = false;
           logBox.style.display = "block";
-          logBox.textContent = "";
           vm.body.scrollTop = vm.body.scrollHeight;
           const log = (s) => {
             logBox.textContent += s + "\n";
@@ -2182,103 +2548,89 @@
 
           const encLop = encodeURIComponent(lopHP);
           const parser = new DOMParser();
-          let okCols = 0,
-            failCols = 0;
 
-          for (const ac of currentPlan.activeCols) {
-            if (stopSave) {
-              log("\u23f9\ufe0f \u0110\u00e3 d\u1eebng theo y\u00eau c\u1ea7u.");
-              break;
-            }
-            const colCode = ac.colCode;
-            const assign = currentPlan.colAssignments.get(colCode);
-            log("\u23f3 \u0110ang \u0111\u1ed3ng b\u1ed9 phi\u00ean l\u1edbp & t\u1ea3i token c\u1ed9t " + colLabel(colCode) + "...");
-            try {
-              const dRes = await fetch("/giangvien/Course/Details/" + encLop + "/", { credentials: "include" });
-              checkSession(dRes, await dRes.text());
-              const gRes = await fetch(
-                "/giangvien/Teaching/MiddleCourseMarkInput/" + encLop + "/?col=" + encodeURIComponent(colCode),
-                { credentials: "include" }
-              );
-              const gHtml = await gRes.text();
-              checkSession(gRes, gHtml);
-              const doc = parser.parseFromString(gHtml, "text/html");
-              const f = doc.querySelector("#formDiemQTHT");
-              const token = f?.querySelector('input[name="__RequestVerificationToken"]')?.value;
-              if (!f || !token) throw new Error("Kh\u00f4ng l\u1ea5y \u0111\u01b0\u1ee3c form/token c\u1ed9t " + colLabel(colCode));
-
-              const svEls = [...f.querySelectorAll('input[name="sinhvien[]"]')];
-              const dEls = [...f.querySelectorAll('input[name="diem[]"]')];
-              const fd = new URLSearchParams();
-              fd.append("__RequestVerificationToken", token);
-              fd.append("lophocphan", lopHP);
-              fd.append("cotdiem", colCode);
-
-              let filledHere = 0,
-                keptOld = 0,
-                keptLocked = 0;
-              svEls.forEach((svEl, idx) => {
-                const svKey = normMsvKey(svEl.value);
-                const dEl = dEls[idx];
-                const oldVal = (dEl?.value || "").trim();
-                const isLocked = Boolean(dEl && (dEl.disabled || dEl.readOnly));
-                let newVal = oldVal;
-                if (assign.has(svKey)) {
-                  if (isLocked) {
-                    keptLocked++;
-                  } else if (currentPlan.onlyEmpty && !isExistingScoreEmpty(oldVal)) {
-                    keptOld++;
-                  } else {
-                    newVal = assign.get(svKey).val;
-                    filledHere++;
-                  }
-                }
-                fd.append("sinhvien[]", svEl.value);
-                fd.append("diem[]", newVal);
-              });
-
-              const pRes = await fetch("/giangvien/Teaching/MiddleCourseMarkInput/", {
-                method: "POST",
-                credentials: "include",
-                headers: { "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8", "X-Requested-With": "XMLHttpRequest" },
-                body: fd.toString(),
-              });
-              const pTxt = await pRes.text();
-              checkSession(pRes, pTxt);
-              const resJson = parseJsonSafe(pRes, pTxt);
-              if (resJson && resJson.Code === 1) {
-                log(
-                  "\u2705 L\u01b0u xong " +
-                    colLabel(colCode) +
-                    ": ghi " +
-                    filledHere +
-                    " SV" +
-                    (keptOld ? " | gi\u1eef " + keptOld + " \u00f4 c\u00f3 \u0111i\u1ec3m" : "") +
-                    (keptLocked ? " | gi\u1eef " + keptLocked + " \u00f4 kh\u00f3a" : "") +
-                    "."
-                );
-                okCols++;
-              } else {
-                log("\u274c L\u1ed7i l\u01b0u " + colLabel(colCode) + ": " + (resJson?.Msg || pTxt.slice(0, 140)));
-                failCols++;
+          try {
+            for (const ac of plan.activeCols) {
+              const colCode = ac.colCode;
+              if (!runnableCodes.has(colCode)) {
+                log("\u23ed\ufe0f B\u1ecf qua " + colLabel(colCode) + " (tr\u1ea1ng th\u00e1i: " + session.getState(colCode) + ").");
+                continue;
               }
-            } catch (err) {
-              log("\u274c L\u1ed7i " + colLabel(colCode) + ": " + err.message);
-              failCols++;
-              if (/H\u1ebft phi\u00ean/i.test(err.message)) break;
-            }
-            await sleep(250);
-          }
+              if (stopSave) {
+                log("\u23f9\ufe0f \u0110\u00e3 d\u1eebng theo y\u00eau c\u1ea7u.");
+                break;
+              }
+              const assign = plan.colAssignments.get(colCode);
+              session.setState(colCode, "running");
+              log("\u23f3 \u0110ang \u0111\u1ed3ng b\u1ed9 phi\u00ean l\u1edbp & t\u1ea3i token c\u1ed9t " + colLabel(colCode) + "...");
+              let posted = false;
+              try {
+                const { chk: dChk } = await fetchWithTimeout("/giangvien/Course/Details/" + encLop + "/", { credentials: "include" }, 20000, false);
+                if (!dChk.ok) throw new Error(dChk.message);
+                const { text: gHtml, chk: gChk } = await fetchWithTimeout(
+                  "/giangvien/Teaching/MiddleCourseMarkInput/" + encLop + "/?col=" + encodeURIComponent(colCode),
+                  { credentials: "include" },
+                  20000,
+                  false
+                );
+                if (!gChk.ok) throw new Error(gChk.message);
+                const doc = parser.parseFromString(gHtml, "text/html");
+                const f = doc.querySelector("#formDiemQTHT");
+                const built = buildMarkInputPayload(f, lopHP, colCode, assign, plan.onlyEmpty, normMsvKey, isExistingScoreEmpty);
+                if (!built.ok) throw new Error(built.error);
+                const { fd, filledHere, keptOld, keptLocked } = built;
 
-          vm.setLocked(false);
-          bStop.style.display = "none";
-          log("\nHO\u00c0N T\u1ea4T \u2014 Th\u00e0nh c\u00f4ng: " + okCols + "/" + currentPlan.activeCols.length + " c\u1ed9t" + (failCols ? " | L\u1ed7i: " + failCols : ""));
-          if (okCols > 0 && failCols === 0 && !stopSave) {
-            log("\u{1F504} T\u1ef1 \u0111\u1ed9ng t\u1ea3i l\u1ea1i trang sau 1.5 gi\u00e2y...");
-            setTimeout(() => location.reload(), 1500);
-          } else {
-            bSave.disabled = false;
-            bSave.textContent = "Th\u1eed l\u1ea1i";
+                posted = true;
+                const { chk: pChk } = await fetchWithTimeout("/giangvien/Teaching/MiddleCourseMarkInput/", {
+                  method: "POST",
+                  credentials: "include",
+                  headers: { "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8", "X-Requested-With": "XMLHttpRequest" },
+                  body: fd.toString(),
+                }, 20000, true);
+                if (pChk.ok) {
+                  session.setState(colCode, "succeeded");
+                  log(
+                    "\u2705 L\u01b0u xong " +
+                      colLabel(colCode) +
+                      ": ghi " +
+                      filledHere +
+                      " SV" +
+                      (keptOld ? " | gi\u1eef " + keptOld + " \u00f4 c\u00f3 \u0111i\u1ec3m" : "") +
+                      (keptLocked ? " | gi\u1eef " + keptLocked + " \u00f4 kh\u00f3a" : "") +
+                      "."
+                  );
+                } else {
+                  session.setState(colCode, "failed", pChk.message);
+                  log("\u274c L\u1ed7i l\u01b0u " + colLabel(colCode) + ": " + pChk.message);
+                  if (pChk.kind === "session_expired") break;
+                }
+              } catch (err) {
+                if (posted && err && err.isNetworkOrTimeout) {
+                  session.setState(colCode, "unknown", err.message);
+                  log("\u26a0\ufe0f CH\u01afA R\u00d5 TR\u1ea0NG TH\u00c1I " + colLabel(colCode) + ": " + err.message + " (C\u1ea7n ki\u1ec3m tra tr\u00ean UMS tr\u01b0\u1edbc khi th\u1eed l\u1ea1i).");
+                } else {
+                  session.setState(colCode, "failed", err && err.message ? err.message : String(err));
+                  log("\u274c L\u1ed7i " + colLabel(colCode) + ": " + (err && err.message ? err.message : String(err)));
+                  if (/H\u1ebft phi\u00ean/i.test(err && err.message ? err.message : "")) break;
+                }
+              }
+              await sleep(250);
+            }
+          } finally {
+            saveGuard.exit();
+            setSaveControlsLocked(false);
+            bStop.style.display = "none";
+            bStop.disabled = false;
+            const statusSummary = session.entries().map((e) => colLabel(e.colCode) + "=" + e.state).join(" | ");
+            log("\nTR\u1ea0NG TH\u00c1I T\u1eeaNG C\u1ed8T: " + statusSummary);
+            if (session.allSucceeded() && !stopSave) {
+              log("\u{1F504} T\u1ef1 \u0111\u1ed9ng t\u1ea3i l\u1ea1i trang sau 1.5 gi\u00e2y...");
+              setTimeout(() => location.reload(), 1500);
+            } else {
+              const rem = session.getRunnableCols().length;
+              bSave.disabled = rem === 0;
+              bSave.textContent = rem > 0 ? "Th\u1eed l\u1ea1i " + rem + " c\u1ed9t ch\u01b0a xong" : "C\u1ea7n ki\u1ec3m tra UMS";
+            }
           }
         };
 
@@ -2291,7 +2643,7 @@
     // =========================================================================
     // 3. MIDDLECOURSEMARK FLOW
     // =========================================================================
-    if (/\/Teaching\/MiddleCourseMark\/?/i.test(path)) {
+    if (__TDY_ENABLE_MARK_VIEW__ && /\/Teaching\/MiddleCourseMark\/?/i.test(path)) {
       const info = inspectMiddleCourseMarkDoc(document);
       const hasCfg = info.cur.some((v) => v > 0);
       const inputLink = document.querySelector('a[href*="/Teaching/MiddleCourseMarkInput/"]');

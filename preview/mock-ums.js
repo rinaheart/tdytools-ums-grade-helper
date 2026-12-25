@@ -172,7 +172,7 @@ export function createMockUmsStore() {
       const val = colScores[sv.msv] ?? "0.0";
       return `<tr><td>${idx + 1}</td><td>${escapeXml(sv.msv)}<input type="hidden" name="sinhvien[]" value="${escapeXml(sv.msv)}" /></td><td>${escapeXml(sv.name)}</td><td><input type="text" class="input-diem" name="diem[]" value="${escapeXml(val)}" /></td></tr>`;
     }).join("");
-    return `<!doctype html><html><body><form id="formDiemQTHT"><input type="hidden" name="__RequestVerificationToken" value="preview-demo-token" /><input type="hidden" name="lophocphan" value="${escapeXml(cls.code)}" /><input type="hidden" name="cotdiem" value="${escapeXml(col)}" /><table class="table table-bordered"><tbody>${rows}</tbody></table></form></body></html>`;
+    return `<!doctype html><html><body><form id="formDiemQTHT"><input type="hidden" name="lophocphan" value="${escapeXml(cls.code)}" /><input type="hidden" name="cotdiem" value="${escapeXml(col)}" /><table class="table table-bordered"><tbody>${rows}</tbody></table></form></body></html>`;
   }
 
   function installFetchInterceptor() {

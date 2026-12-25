@@ -1,6 +1,6 @@
 {
   "name": "tdytools-ums-grade-helper",
-  "version": "2026.12.22",
+  "version": "2026.12.25",
   "private": true,
   "description": "Unofficial lecturer helper for UMS (cd.huemed-univ.edu.vn): Chrome Extension (MV3) + Bookmarklet built from a single core.",
   "scripts": {
@@ -10,7 +10,8 @@
     "build": "node scripts/build.mjs",
     "verify": "node scripts/verify.mjs",
     "test:preview": "node --test preview/preview-logic.test.mjs",
-    "release": "npm run build && npm run verify"
+    "release": "node scripts/build.mjs --sync-latest && npm run verify",
+    "test": "node --test"
   },
   "devDependencies": {
     "terser": "^5.31.0"
