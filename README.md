@@ -15,7 +15,7 @@ Công cụ hỗ trợ giảng viên **cài đặt hệ số QTHT hàng loạt** 
 ## Cách cài đặt (chọn 1 trong 2 cách)
 
 ### Cách 1: Cài Tiện ích trình duyệt (Khuyên dùng — Chrome, Edge, Cốc Cốc)
-1. Tải tệp `TdyTools-UMS-Grade-Helper-v2026.12.25.1827.zip` (trong thư mục `release/`) về máy tính rồi **giải nén** thành một thư mục.
+1. Tải tệp `TdyTools-UMS-Grade-Helper-v2026.12.26.0428.zip` (trong thư mục `release/`) về máy tính rồi **giải nén** thành một thư mục.
 2. Mở trình duyệt Chrome (hoặc Edge / Cốc Cốc), gõ `chrome://extensions` lên thanh địa chỉ rồi nhấn **Enter**.
 3. Bật công tắc **Chế độ dành cho nhà phát triển (Developer mode)** ở góc trên bên phải.
 4. Bấm nút **Tải tiện ích đã giải nén (Load unpacked)** → chọn thư mục vừa giải nén.
@@ -23,7 +23,7 @@ Công cụ hỗ trợ giảng viên **cài đặt hệ số QTHT hàng loạt** 
 
 ### Cách 2: Dùng Dấu trang nhanh — Bookmarklet (Không cần cài tiện ích)
 Phù hợp khi dùng máy tính dùng chung hoặc máy không cài được tiện ích:
-1. Mở tệp `NhapDiem_v2026.12.25.1827_Bookmarklet.js` (trong thư mục `release/`).
+1. Mở tệp `NhapDiem_v2026.12.26.0428_Bookmarklet.js` (trong thư mục `release/`).
 2. Nhấn **`Ctrl + A`** rồi **`Ctrl + C`** để sao chép toàn bộ nội dung bên trong.
 3. Trên thanh Dấu trang của trình duyệt (nếu chưa thấy thanh này, nhấn **`Ctrl + Shift + B`** để hiện), bấm chuột phải vào khoảng trống chọn **Thêm trang... (Add page...)**.
 4. Đặt tên là **`Nhập điểm UMS`**, dán đoạn vừa sao chép vào ô **URL**, rồi bấm **Lưu (Save)**.

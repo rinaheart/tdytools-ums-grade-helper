@@ -198,6 +198,13 @@ assert(coreSrc.includes("matchRate < 0.8"), "Missing 80% wrong-class hard block"
 assert(coreSrc.includes("MSSV (File)"), "Missing MSSV (File) column in preview");
 assert(coreSrc.includes("skippedDisabledKts"), "Missing skippedDisabledKts notice");
 assert(coreSrc.includes("xl/workbook.xml") && coreSrc.includes("xl/_rels/workbook.xml.rels"), "Missing OOXML workbook relationship worksheet resolver");
+assert(
+  coreSrc.includes("0xedb88320") &&
+    coreSrc.includes("0x08074b50") &&
+    coreSrc.includes('new TextDecoder("utf-8", { fatal: true })') &&
+    coreSrc.includes("0x7075"),
+  "Missing AUD-27 ZIP integrity checks (incremental CRC32, Data Descriptor, fatal UTF-8 filename, 0x7075 extra)"
+);
 assert(!coreSrc.includes("num.toFixed(2)"), "Premature toFixed(2) rounding must not exist in XLSX parser");
 assert(coreSrc.includes('t === "inlineStr"'), "Missing inlineStr support");
 const fnNormScore = coreSrc.match(/const normScore = (\([\s\S]*?\n\s*\});/);

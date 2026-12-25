@@ -668,7 +668,7 @@
     };
   };
 
-  // Pure-browser hardened XLSX reader (ZIP CD index + selective streaming deflate-raw + OOXML rels + quotas)
+  // Pure-browser hardened XLSX reader (ZIP CD/LFH/DD/overlap/encoding + incremental CRC32 + selective streaming deflate-raw + OOXML rels + quotas)
   const parseXlsxBuffer = async (arrayBuffer) => {
     const fail = (m) => { throw new Error("XLSX: " + m); };
     if (typeof DecompressionStream !== "function") fail("Thi\u1ebfu DecompressionStream.");
@@ -680,6 +680,19 @@
     const u32 = (o) => dv.getUint32(o, true);
     const byTag = (n, t) => [...n.getElementsByTagNameNS("*", t)];
     const getA = (n, k) => (n.getAttribute(k) || "").trim();
+
+    // Incremental IEEE 802.3 CRC32 (zero full-buffer copy)
+    const crcTbl = new Uint32Array(256);
+    for (let i = 0; i < 256; i++) {
+      let c = i;
+      for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+      crcTbl[i] = c >>> 0;
+    }
+    const crcStep = (c, buf) => {
+      for (let i = 0; i < buf.length; i++) c = crcTbl[(c ^ buf[i]) & 255] ^ (c >>> 8);
+      return c;
+    };
+    const crcOf = (buf) => (crcStep(0xffffffff, buf) ^ 0xffffffff) >>> 0;
 
     let eocd = -1;
     for (let i = bytes.length - 22; i >= Math.max(0, bytes.length - 65558); i--) {
@@ -694,12 +707,47 @@
       u16(eocd + 4) || u16(eocd + 6) || u16(eocd + 8) !== cdCount ||
       cdCount < 1 || cdCount > 4096 ||
       cdCount === 0xffff || cdSize === 0xffffffff || cdOffset === 0xffffffff ||
-      cdEnd > eocd
+      cdOffset > eocd || cdEnd > eocd
     ) fail("ZIP Central Directory kh\u00f4ng h\u1ee3p l\u1ec7.");
 
-    const dec = new TextDecoder("utf-8");
+    const decFatal = new TextDecoder("utf-8", { fatal: true });
+    const decodeEntryName = (rawName, flag) => {
+      if (!rawName.length) fail("ZIP tr\u00f9ng/r\u1ed7ng.");
+      const isUtf8 = (flag & 0x0800) !== 0;
+      for (let k = 0; k < rawName.length; k++) {
+        const b = rawName[k];
+        if (b < 0x20 || b === 0x7f || b === 0x5c || (!isUtf8 && b > 0x7f)) fail("ZIP encoding t\u00ean t\u1ec7p kh\u00f4ng h\u1ed7 tr\u1ee3.");
+      }
+      try {
+        return decFatal.decode(rawName);
+      } catch {
+        fail("ZIP encoding t\u00ean t\u1ec7p kh\u00f4ng h\u1ee3p l\u1ec7.");
+      }
+    };
+    const checkExtra = (start, len, rawName, expectedName) => {
+      const end = start + len;
+      let ep = start;
+      while (ep < end) {
+        if (ep + 4 > end) fail("ZIP extra field l\u1ed7i.");
+        const hid = u16(ep);
+        const esz = u16(ep + 2);
+        const dOff = ep + 4;
+        if (dOff + esz > end) fail("ZIP extra field v\u01b0\u1ee3t bi\u00ean.");
+        if (hid === 0x0001) fail("ZIP64 kh\u00f4ng h\u1ed7 tr\u1ee3.");
+        if (hid === 0x7075) {
+          if (esz < 5 || bytes[dOff] !== 1 || u32(dOff + 1) !== crcOf(rawName)) fail("ZIP Unicode extra l\u1ed7i.");
+          let uName;
+          try { uName = decFatal.decode(bytes.subarray(dOff + 5, dOff + esz)); } catch { fail("ZIP Unicode extra encoding l\u1ed7i."); }
+          if (uName !== expectedName) fail("ZIP Unicode extra kh\u00f4ng kh\u1edbp.");
+        }
+        ep = dOff + esz;
+      }
+    };
+
     const zipIndex = new Map();
     const seenLower = new Set();
+    const spans = [];
+    const LFH_ERR = "ZIP LFH/CD kh\u00f4ng kh\u1edbp: ";
     let pos = cdOffset;
     for (let i = 0; i < cdCount; i++) {
       if (pos + 46 > cdEnd || u32(pos) !== 0x02014b50) fail("ZIP CD l\u1ed7i.");
@@ -709,43 +757,76 @@
       const cs = u32(pos + 20);
       const us = u32(pos + 24);
       const nl = u16(pos + 28);
+      const el = u16(pos + 30);
       const lo = u32(pos + 42);
-      const next = pos + 46 + nl + u16(pos + 30) + u16(pos + 32);
+      const next = pos + 46 + nl + el + u16(pos + 32);
       if (next > cdEnd) fail("ZIP CD v\u01b0\u1ee3t bi\u00ean.");
       if (gp & 1) fail("T\u1ec7p m\u00e3 h\u00f3a kh\u00f4ng h\u1ed7 tr\u1ee3.");
       if (cs === 0xffffffff || us === 0xffffffff || lo === 0xffffffff) fail("ZIP64 kh\u00f4ng h\u1ed7 tr\u1ee3.");
-      const name = dec.decode(bytes.subarray(pos + 46, pos + 46 + nl));
+      const rawName = bytes.subarray(pos + 46, pos + 46 + nl);
+      const name = decodeEntryName(rawName, gp);
+      checkExtra(pos + 46 + nl, el, rawName, name);
       pos = next;
       const low = name.toLowerCase();
-      if (!name || zipIndex.has(name) || seenLower.has(low)) fail("ZIP tr\u00f9ng/r\u1ed7ng: " + name);
+      if (zipIndex.has(name) || seenLower.has(low)) fail("ZIP tr\u00f9ng/r\u1ed7ng: " + name);
       seenLower.add(low);
-      zipIndex.set(name, [name, mth, crc, cs, us, lo]);
+
+      // Validate LFH, Data Descriptor (bit 3), and entry span boundaries before decompression
+      if (lo + 30 > cdOffset || u32(lo) !== 0x04034b50) fail("ZIP LFH l\u1ed7i: " + name);
+      const lf = u16(lo + 6);
+      const lfhNl = u16(lo + 26);
+      const lfhEl = u16(lo + 28);
+      const dsOff = lo + 30 + lfhNl + lfhEl;
+      if ((lf & 1) || u16(lo + 8) !== mth || lo + 30 + lfhNl > cdOffset || dsOff > cdOffset || dsOff + cs > cdOffset) {
+        fail("ZIP metadata l\u1ed7i: " + name);
+      }
+      if ((lf & 8) !== (gp & 8) || (lf & 0x0800) !== (gp & 0x0800) || lfhNl !== nl) fail(LFH_ERR + name);
+      const lfhRawName = bytes.subarray(lo + 30, lo + 30 + lfhNl);
+      for (let k = 0; k < nl; k++) if (lfhRawName[k] !== rawName[k]) fail(LFH_ERR + name);
+      checkExtra(lo + 30 + lfhNl, lfhEl, lfhRawName, name);
+
+      const lCrc = u32(lo + 14);
+      const lCs = u32(lo + 18);
+      const lUs = u32(lo + 22);
+      const ddOff = dsOff + cs;
+      let entryEnd = ddOff;
+      if (gp & 8) {
+        if ((lCrc && lCrc !== crc) || (lCs && lCs !== cs) || (lUs && lUs !== us)) fail(LFH_ERR + name);
+        if (ddOff + 16 <= cdOffset && u32(ddOff) === 0x08074b50 && u32(ddOff + 4) === crc && u32(ddOff + 8) === cs && u32(ddOff + 12) === us) {
+          entryEnd = ddOff + 16;
+        } else if (ddOff + 12 <= cdOffset && u32(ddOff) === crc && u32(ddOff + 4) === cs && u32(ddOff + 8) === us) {
+          entryEnd = ddOff + 12;
+        } else {
+          fail("ZIP Data Descriptor l\u1ed7i: " + name);
+        }
+      } else if (lCs !== cs || lUs !== us || lCrc !== crc) {
+        fail(LFH_ERR + name);
+      }
+      if (entryEnd > cdOffset) fail("ZIP v\u01b0\u1ee3t bi\u00ean CD: " + name);
+      spans.push([lo, entryEnd]);
+      zipIndex.set(name, [mth, crc, cs, us, dsOff]);
     }
     if (pos !== cdEnd) fail("ZIP CD kh\u00f4ng kh\u1edbp.");
+    spans.sort((a, b) => a[0] - b[0]);
+    for (let i = 1; i < spans.length; i++) {
+      if (spans[i][0] < spans[i - 1][1]) fail("ZIP entry ch\u1ed3ng l\u1ea5n.");
+    }
 
+    const decXml = new TextDecoder("utf-8");
     const Q_ERR = "XML v\u01b0\u1ee3t gi\u1edbi h\u1ea1n an to\u00e0n.";
     let totalXmlBytes = 0;
     const readZipXml = async (entryName) => {
       const ent = zipIndex.get(entryName);
       if (!ent) return null;
-      const [name, mth, crc, cs, us, o] = ent;
+      const [mth, crc, cs, us, dsOff] = ent;
       if (mth !== 0 && mth !== 8) fail("ZIP method kh\u00f4ng h\u1ed7 tr\u1ee3: " + mth);
       if (us > MAX_XML_BYTES || totalXmlBytes + us > MAX_XLSX_TOTAL_XML_BYTES) fail(Q_ERR);
-      if (o + 30 > cdOffset || u32(o) !== 0x04034b50) fail("ZIP LFH l\u1ed7i: " + entryName);
-      const lf = u16(o + 6);
-      const nl = u16(o + 26);
-      const dsOff = o + 30 + nl + u16(o + 28);
-      if ((lf & 1) || u16(o + 8) !== mth || o + 30 + nl > cdOffset || dsOff + cs > cdOffset) {
-        fail("ZIP metadata l\u1ed7i: " + entryName);
-      }
-      if (dec.decode(bytes.subarray(o + 30, o + 30 + nl)) !== name || (!(lf & 8) && (u32(o + 18) !== cs || u32(o + 22) !== us || u32(o + 14) !== crc))) {
-        fail("ZIP LFH/CD kh\u00f4ng kh\u1edbp: " + entryName);
-      }
       const raw = bytes.subarray(dsOff, dsOff + cs);
       if (mth === 0) {
         if (raw.length !== us || raw.length > MAX_XML_BYTES || totalXmlBytes + raw.length > MAX_XLSX_TOTAL_XML_BYTES) fail(Q_ERR);
+        if (crcOf(raw) !== crc) fail("ZIP CRC32 sai: " + entryName);
         totalXmlBytes += raw.length;
-        return dec.decode(raw);
+        return decXml.decode(raw);
       }
       const ds = new DecompressionStream("deflate-raw");
       const w = ds.writable.getWriter();
@@ -755,6 +836,7 @@
       const sDec = new TextDecoder("utf-8");
       const parts = [];
       let entryBytes = 0;
+      let crcAcc = 0xffffffff;
       const abortStreams = async () => {
         parts.length = 0;
         await rd.cancel().catch(() => {});
@@ -770,6 +852,7 @@
             await abortStreams();
             fail(Q_ERR);
           }
+          crcAcc = crcStep(crcAcc, value);
           parts.push(sDec.decode(value, { stream: true }));
         }
         parts.push(sDec.decode());
@@ -778,7 +861,14 @@
         await abortStreams();
         throw e;
       }
-      if (writeErr || entryBytes !== us) fail("ZIP deflate l\u1ed7i: " + entryName);
+      if (writeErr || entryBytes !== us) {
+        parts.length = 0;
+        fail("ZIP deflate l\u1ed7i: " + entryName);
+      }
+      if (((crcAcc ^ 0xffffffff) >>> 0) !== crc) {
+        parts.length = 0;
+        fail("ZIP CRC32 sai: " + entryName);
+      }
       return parts.join("");
     };
 

@@ -160,6 +160,111 @@ bmSrc = bmSrc.replace(/(?<!#)\btdy-([a-z0-9_-]+)|~([a-z0-9_-]+)/g, (full, tSuf, 
   const code = clsMap.get(suf);
   return tSuf ? "t-" + code : "~" + code;
 });
+
+// Lossless deterministic Unicode-word dictionary compression for Bookmarklet UI/error strings only
+// (Touches ONLY double-quoted value literals containing \uXXXX after THEME_CSS; zero behavior/security change)
+function compressBookmarkletUnicodeStrings(src) {
+  const anchor = "(async () => {";
+  const anchorIdx = src.indexOf(anchor);
+  if (anchorIdx < 0) return src;
+  const scanStart = anchorIdx + anchor.length;
+
+  const toAsciiEsc = (s) =>
+    s.replace(/[^\x00-\x7f]/g, (ch) => "\\u" + ch.charCodeAt(0).toString(16).padStart(4, "0"));
+
+  // Tokenize after THEME_CSS to find double-quoted string literals safely (skipping comments/other strings)
+  const candidates = [];
+  let i = scanStart;
+  const len = src.length;
+  while (i < len) {
+    const ch = src[i];
+    if (ch === "/" && src[i + 1] === "/") {
+      const nl = src.indexOf("\n", i + 2);
+      i = nl < 0 ? len : nl + 1;
+      continue;
+    }
+    if (ch === "/" && src[i + 1] === "*") {
+      const end = src.indexOf("*/", i + 2);
+      i = end < 0 ? len : end + 2;
+      continue;
+    }
+    if (ch === "'" || ch === "`") {
+      const q = ch;
+      i++;
+      while (i < len && src[i] !== q) {
+        if (src[i] === "\\") i += 2;
+        else i++;
+      }
+      i++;
+      continue;
+    }
+    if (ch === '"') {
+      const start = i;
+      i++;
+      while (i < len && src[i] !== '"') {
+        if (src[i] === "\\") i += 2;
+        else i++;
+      }
+      const end = i + 1;
+      i = end;
+      const lit = src.slice(start, end);
+      if ((!/\\u[0-9a-fA-F]{4}/.test(lit) && !/[^\x00-\x7f]/.test(lit)) || lit.includes("~")) continue;
+      // Check surrounding tokens to guarantee expression position (not object key / case label)
+      let p = start - 1;
+      while (p >= 0 && /\s/.test(src[p])) p--;
+      let n = end;
+      while (n < len && /\s/.test(src[n])) n++;
+      const prevCh = src[p] || "";
+      const nextCh = src[n] || "";
+      if (nextCh === ":") continue;
+      if (!/[(=,+?:[\n]/.test(prevCh) && !/(?:return|throw)$/.test(src.slice(Math.max(0, p - 6), p + 1))) continue;
+      candidates.push({ start, end, body: toAsciiEsc(lit.slice(1, -1)) });
+      continue;
+    }
+    i++;
+  }
+
+  const wordFreq = new Map();
+  const WORD_RX = /(?:[A-Za-z]|\\u[0-9a-fA-F]{4})+/g;
+  for (const c of candidates) {
+    for (const m of c.body.matchAll(WORD_RX)) {
+      const w = m[0];
+      if (!w.includes("\\u") || w.length < 7) continue;
+      wordFreq.set(w, (wordFreq.get(w) || 0) + 1);
+    }
+  }
+  const CODES = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
+  const dictWords = [...wordFreq.entries()]
+    .map(([w, cnt]) => ({ w, cnt, net: cnt * (w.length - 2) - (w.length + 5) }))
+    .filter((x) => x.net > 12)
+    .sort((a, b) => b.net - a.net || (a.w < b.w ? -1 : a.w > b.w ? 1 : 0))
+    .slice(0, CODES.length)
+    .map((x) => x.w);
+  if (!dictWords.length) return src;
+
+  const wordToCode = new Map(dictWords.map((w, idx) => [w, "~" + CODES[idx]]));
+  const expandCheck = (s) =>
+    s.replace(/~([a-zA-Z])/g, (_, ch) => dictWords[ch.charCodeAt(0) > 96 ? ch.charCodeAt(0) - 97 : ch.charCodeAt(0) - 39]);
+
+  let out = "";
+  let cursor = 0;
+  for (const c of candidates) {
+    const compBody = c.body.replace(WORD_RX, (w) => wordToCode.get(w) || w);
+    if (compBody === c.body || compBody.length + 4 >= c.body.length) continue;
+    if (expandCheck(compBody) !== c.body) throw new Error("Lossless string compression round-trip mismatch");
+    out += src.slice(cursor, c.start) + `__TDY_S("${compBody}")`;
+    cursor = c.end;
+  }
+  out += src.slice(cursor);
+
+  const helper =
+    `const __TDY_D=[${dictWords.map((w) => `"${w}"`).join(",")}];` +
+    `const __TDY_S=s=>s.replace(/~([a-zA-Z])/g,(_,c)=>__TDY_D[c.charCodeAt(0)>96?c.charCodeAt(0)-97:c.charCodeAt(0)-39]);`;
+  const insPos = out.indexOf(anchor) + anchor.length;
+  return out.slice(0, insPos) + helper + out.slice(insPos);
+}
+
+bmSrc = compressBookmarkletUnicodeStrings(bmSrc);
 const bmTmpPath = path.join(distDir, "_bookmarklet_src.tmp.js");
 fs.writeFileSync(bmTmpPath, bmSrc, "utf8");
 

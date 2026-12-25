@@ -1,6 +1,6 @@
 {
   "name": "tdytools-ums-grade-helper",
-  "version": "2026.12.25",
+  "version": "2026.12.26",
   "private": true,
   "description": "Unofficial lecturer helper for UMS (cd.huemed-univ.edu.vn): Chrome Extension (MV3) + Bookmarklet built from a single core.",
   "scripts": {

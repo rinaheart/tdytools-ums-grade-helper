@@ -152,3 +152,14 @@
 | **Write Gate (UMS Production Release)** | **NO-GO** | Bị chặn cho tới khi `P0-04` được xác minh trực tiếp |
 | **Bookmarklet LTS** | **NO-GO** | Chặn cứng bởi trần `65,536` ký tự (còn dư `251` ký tự) |
 | **Extension v2.0 Write Adapter** | **NO-GO** | Ngoài phạm vi AUD-26 và chờ `P0-04` |
+
+---
+
+## 11. Post-AUD-26 Addendum (CI Run #3 & Chuyển tiếp sang AUD-27)
+
+- **Kết quả GitHub Actions CI thực tế cho AUD-26 (`v2026.12.25.1827`)**:
+  - Commit trên `main`: `82e9482b1df6d67450e6b87101f740debd1f8bd4`
+  - GitHub Actions Workflow Run #3: **`51845551219` — SUCCESS** (`31/31` tests PASS, Build #1/#2 & `npm run verify` PASS).
+- **Đóng các điểm còn mở về tính toàn vẹn ZIP trong AUD-27 (`v2026.12.26.0428`)**:
+  - Các giới hạn còn lại sau AUD-26 ở lớp ZIP của `parseXlsxBuffer()` — gồm **tính và đối chiếu CRC32 thực tế theo luồng (STORE + DEFLATE)**, **xác thực đầy đủ Data Descriptor (bit 3 có/không chữ ký `0x08074b50`) thay vì bỏ qua đối chiếu LFH/CD**, **kiểm tra chống chồng lấn span/LFH/DD và biên `cdOffset` toàn archive**, cùng **giải mã tên tệp fatal UTF-8 / bit 11 và kiểm tra TLV extra field (`0x7075`, `0x0001`)** — đã được khắc phục và kiểm thử đầy đủ trong `AUD-27` (xem chi tiết tại `docs/audit/AUD-27-REPORT.md`).
+

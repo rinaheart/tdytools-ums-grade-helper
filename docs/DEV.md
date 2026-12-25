@@ -49,7 +49,7 @@ npm run release       # Đồng bộ docs/ + latest.json và chạy toàn bộ k
 
 - **Dung lượng tệp & giải nén:** Tệp `.xlsx` tối đa `15 MB` (`MAX_XLSX_BYTES`), mỗi entry XML tối đa `20 MB` (`MAX_XML_BYTES`), tổng dung lượng XML giải nén cho một lần đọc tối đa `24 MB` (`MAX_XLSX_TOTAL_XML_BYTES`). Chỉ lập chỉ mục Central Directory trước và giải nén chọn lọc các tệp cần dùng (`xl/workbook.xml`, `xl/_rels/workbook.xml.rels`, worksheet đích, `xl/sharedStrings.xml` nếu có).
 - **Kích thước bảng tính:** Tối đa `500` cột (`MAX_XLSX_COLS`), `5,000` hàng XML (`MAX_XLSX_ROWS`), và `100,000` ô XML (`MAX_XLSX_CELLS`) — tính cả hàng/ô trống, từ chối rõ ràng khi vượt ngưỡng (không cắt ngầm).
-- **Toàn vẹn dữ liệu & OOXML:** Định tuyến worksheet đích qua `xl/workbook.xml` + `xl/_rels/workbook.xml.rels` (chặn `External` / path traversal `..` / fallback mù); từ chối ô lỗi Excel (`t="e"`, `#REF!`, `#DIV/0!`, `#VALUE!`, `#N/A`, ...) và công thức thiếu `<v>` kèm tọa độ ô; không làm tròn sớm `toFixed(2)` để đồng nhất tuyệt đối với `normScore()`.
+- **Toàn vẹn ZIP, CRC32 & OOXML:** Kiểm tra toàn bộ LFH/CD/Data Descriptor (bit 3 có/không chữ ký `0x08074b50`), chống chồng lấn span/vượt biên `cdOffset`, kiểm tra mã hóa tên tệp (bit 11 UTF-8 fatal / 7-bit ASCII, TLV extra field, `0x7075`, chặn `0x0001` ZIP64) trước khi giải nén; tính CRC32 gia tăng theo từng chunk (STORE & DEFLATE) và khớp với Central Directory; định tuyến worksheet đích qua `xl/workbook.xml` + `xl/_rels/workbook.xml.rels` (chặn `External` / path traversal `..` / fallback mù); từ chối ô lỗi Excel (`t="e"`, `#REF!`, `#DIV/0!`, `#VALUE!`, `#N/A`, ...) và công thức thiếu `<v>` kèm tọa độ ô; không làm tròn sớm `toFixed(2)` để đồng nhất tuyệt đối với `normScore()`.
 
 ## Quy trình phát hành bản mới
 
@@ -59,7 +59,7 @@ npm run release       # Đồng bộ docs/ + latest.json và chạy toàn bộ k
 4. Kiểm tra `git diff` rồi commit và đẩy tag phát hành (khi đạt Release Gate):
    ```bash
    git add .
-   git commit -m "release: v2026.12.25.1827"
-   git tag v2026.12.25.1827
+   git commit -m "release: v2026.12.26.0428"
+   git tag v2026.12.26.0428
    git push origin main --tags
    ```
