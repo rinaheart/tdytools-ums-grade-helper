@@ -1,0 +1,58 @@
+# Tài liệu Phát triển & Triển khai (DEV Guide)
+
+Tài liệu này dành cho lập trình viên / người bảo trì dự án **TdyTools - UMS Grade Helper**. Tài liệu hướng dẫn sử dụng dành cho giảng viên nằm riêng tại [`../README.md`](../README.md).
+
+## Kiến trúc 1 lõi — 2 đầu ra
+
+Toàn bộ nghiệp vụ và giao diện nằm trong một tệp lõi duy nhất `src/core/ums-grade-helper.js`, được `scripts/build.mjs` biên dịch đồng thời ra 2 đầu ra:
+
+1. **Chrome Extension (Manifest V3):** `dist/TdyTools-UMS-Grade-Helper-<file_tag>.zip` — chạy trên Chrome, Edge, Cốc Cốc; chỉ yêu cầu quyền tối thiểu `activeTab` + `scripting` (không có `host_permissions`).
+2. **Bookmarklet (1 dòng ASCII):** `dist/NhapDiem_<file_tag>_Bookmarklet.js` — nén qua Terser (`ascii_only=true`) và tự động rút gọn tên class CSS (`.tdy-*` → `.t-*`) để luôn nằm dưới ngưỡng `65,536` ký tự của trình duyệt.
+
+## Cấu trúc thư mục
+
+```text
+tdytools-ums-grade-helper/
+├── version.json                         # Nguồn chân lý duy nhất cho phiên bản (GMT+7)
+├── src/
+│   ├── core/ums-grade-helper.js         # Lõi nghiệp vụ + UI (Variant C Hybrid, CSP-safe)
+│   └── adapters/extension/              # Manifest V3 template, background.js, bộ icon PNG/SVG
+├── scripts/
+│   ├── build.mjs                        # Build Extension (.zip) + Bookmarklet (.js) + docs/latest.json
+│   └── verify.mjs                       # Kiểm thử tĩnh, bảo mật CWS, giới hạn Bookmarklet & rò rỉ dữ liệu
+├── preview/                             # UMS Hitec Bootstrap 3 Preview Studio (dev-only, không đóng gói release)
+├── docs/                                # GitHub Pages (index.html, privacy-policy.html, latest.json, previews/, DEV.md)
+├── store-assets/                        # Văn bản nộp duyệt Chrome Web Store
+└── .github/workflows/release.yml        # Tự động build & tạo GitHub Release khi push tag v*
+```
+
+## Chạy Preview Studio & Kiểm thử cục bộ
+
+```bash
+npm install
+npm run preview       # Mở Preview Studio tại http://localhost:3000 (mô phỏng UMS Hitec 3 môn / 6 lớp / 15 SV)
+npm run test:preview  # Chạy unit test cho preview-logic.mjs
+npm run release       # Build Extension + Bookmarklet và chạy toàn bộ kiểm định scripts/verify.mjs
+```
+
+> Thư mục `preview/` và `server.js` chỉ dùng nội bộ khi phát triển, **không bao giờ** được đóng gói vào Extension `.zip` hay Bookmarklet (được kiểm tra tự động trong `scripts/verify.mjs`).
+
+## Quy ước CSS & Giới hạn dung lượng Bookmarklet
+
+- Giữ `THEME_CSS` ở mức tối giản (flat academic tokens, không hiệu ứng thừa) để dành dung lượng mở rộng tính năng.
+- Mọi class nội bộ dùng tiền tố `.tdy-*` trong `src/core/ums-grade-helper.js` (để tương thích Preview Studio). Khi build Bookmarklet, `scripts/build.mjs` tự động rút gọn `.tdy-*` → `.t-*` (giữ nguyên ID `#tdy-nhapdiem-overlay` và `#tdy-ums-theme`).
+- Mọi SVG (kể cả logo lấy chuẩn theo `docs/icon.svg`) phải dựng bằng `document.createElementNS` (tuyệt đối không dùng `.innerHTML` hoặc `insertAdjacentHTML`).
+
+## Quy trình phát hành bản mới
+
+1. Chỉnh sửa mã trong `src/core/ums-grade-helper.js` (và `preview/` nếu có).
+2. Cập nhật `version.json` (định dạng GMT+7: `yyyy.MM.dd.HHmm`) và ghi chú vào `CHANGELOG.md`.
+3. Chạy `npm run test:preview && npm run release` — đảm bảo 100% kiểm thử đạt và Bookmarklet `< 65,536` ký tự.
+4. Đồng bộ tệp `dist/NhapDiem_<file_tag>_Bookmarklet.js` sang `docs/` (xóa bản bookmarklet cũ trong `docs/`).
+5. Commit và đẩy tag phát hành:
+   ```bash
+   git add .
+   git commit -m "release: v2026.12.24.1630"
+   git tag v2026.12.24.1630
+   git push origin main --tags
+   ```

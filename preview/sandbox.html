@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>UMS Sandbox Viewport — TdyTools Preview</title>
+  <title>UMS Sandbox — cd.huemed-univ.edu.vn (Hitec Bootstrap 3 Mockup)</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
@@ -15,117 +15,321 @@
     * { box-sizing: border-box; }
     body {
       margin: 0;
-      font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
-      background: #f6f7f8;
-      color: #141923;
+      font-family: Tahoma, Arial, Helvetica, sans-serif;
+      background: #f2f2f2;
+      color: #000;
       font-size: 13px;
       line-height: 1.45;
     }
-    .ums-topbar {
-      background: #1b365d;
+
+    /* Authentic UMS Hitec Tier-1 Title Bar (#062f3c) */
+    .hitec-title {
+      background: #062f3c;
       color: #fff;
-      padding: 9px 20px;
+      padding: 8px 18px;
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 12px;
+      border-bottom: 1px solid #04212b;
     }
-    .ums-brand { font-weight: 600; font-size: 13px; letter-spacing: -0.01em; }
-    #divThietLapHocKy .hitec-year { font-size: 12px; opacity: 0.9; }
-    .ums-shell { max-width: 1120px; margin: 18px auto; padding: 0 20px 36px; }
-    .ums-page-head {
+    .hitec-brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+    .hitec-crest {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      background: #fff;
+      color: #062f3c;
+      font: 700 11px/1 Arial, sans-serif;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border: 2px solid #93c5fd;
+      flex-shrink: 0;
+    }
+    .hitec-org {
+      font: 700 13px/1.25 Arial, sans-serif;
+      letter-spacing: 0.01em;
+      text-transform: uppercase;
+    }
+    .hitec-sys {
+      font-size: 11.5px;
+      color: #cfe4ec;
+    }
+    .hitec-user-bar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+    #divThietLapHocKy .hitec-year {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 3px;
+      background: #fff8f3;
+      border: 1px solid #f0c9a8;
+      color: #aa4400;
+      font: 700 11.5px/1.4 Tahoma, Arial, sans-serif;
+      white-space: nowrap;
+    }
+    .hitec-user-pill {
+      font-size: 12px;
+      color: #e6eef2;
+      background: rgba(255, 255, 255, 0.1);
+      padding: 3px 9px;
+      border-radius: 3px;
+      white-space: nowrap;
+    }
+
+    /* Authentic UMS Hitec Tier-2 Navbar (#365f91) */
+    .hitec-navbar {
+      background: #365f91;
+      border-bottom: 1px solid #2b4c75;
+      padding: 0 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .hitec-nav-list {
+      display: flex;
+      align-items: center;
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      flex-wrap: wrap;
+    }
+    .hitec-nav-btn {
+      border: 0;
+      background: transparent;
+      color: #e6eef7;
+      padding: 9px 13px;
+      font: 600 12.5px/1.3 Tahoma, Arial, sans-serif;
+      cursor: pointer;
+      border-bottom: 2px solid transparent;
+    }
+    .hitec-nav-btn:hover {
+      background: rgba(255, 255, 255, 0.12);
+      color: #fff;
+    }
+    .hitec-nav-btn.is-active {
+      background: #2b4c75;
+      color: #fff;
+      border-bottom-color: #f0ad4e;
+    }
+    .hitec-nav-right {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 0;
+    }
+
+    /* UMS Content Container */
+    .ums-shell {
+      max-width: 1160px;
+      margin: 14px auto 28px;
+      padding: 0 16px;
+    }
+    .hitec-breadcrumb {
+      font-size: 12px;
+      color: #555;
+      margin-bottom: 10px;
+      padding: 6px 10px;
+      background: #fff;
+      border: 1px solid #d9d9d9;
+      border-radius: 4px;
+    }
+    .hitec-breadcrumb b { color: #004275; }
+    .hitec-content {
+      background: #fff;
+      border: 1px solid #d9d9d9;
+      border-radius: 4px;
+      padding: 14px 16px 18px;
+    }
+    .hitec-content h2 {
+      margin: 0 0 10px;
+      padding-bottom: 6px;
+      border-bottom: 1px solid #d9d9d9;
+      font: 700 16px/1.3 Arial, sans-serif;
+      color: #004275;
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      gap: 12px;
+      gap: 8px;
+    }
+    .hitec-meta-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 18px;
+      padding: 8px 11px;
       margin-bottom: 12px;
+      background: #f9f9f9;
+      border: 1px solid #ddd;
+      border-radius: 4px;
+      font-size: 12.5px;
+      color: #333;
     }
-    .ums-page-head h1 { margin: 0; font-size: 16px; font-weight: 700; color: #141923; letter-spacing: -0.01em; }
-    .ums-sub { color: #525c6b; font-size: 12px; margin-top: 2px; }
-    .ums-panel {
+    .hitec-meta-bar b { color: #004275; }
+
+    /* Authentic Bootstrap 3 Full-Grid Table (.table-bordered) */
+    table.table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12.5px;
       background: #fff;
-      border: 1px solid #dce1e7;
-      border-radius: 3px;
-      overflow: hidden;
     }
-    table.table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
-    table.table th, table.table td {
-      padding: 8px 10px;
-      border-bottom: 1px solid #eef1f4;
+    table.table th,
+    table.table td {
+      padding: 6px 8px;
+      border: 1px solid #ddd;
       text-align: left;
+      vertical-align: middle;
     }
     table.table thead th {
-      background: #f8f9fa;
-      color: #334155;
-      font-weight: 600;
-      border-bottom-color: #dce1e7;
+      background: #d2d2d2;
+      color: #000;
+      font-weight: 700;
+      border-bottom-color: #bbb;
     }
-    table.table td.num, table.table th.num {
+    table.table tbody tr:nth-child(odd) { background: #fff; }
+    table.table tbody tr:nth-child(even) { background: #f3f3f3; }
+    table.table tbody tr:hover { background: #eaf3fb; }
+    table.table td.num,
+    table.table th.num {
       text-align: right;
       font-variant-numeric: tabular-nums;
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-family: Consolas, Menlo, monospace;
     }
+    table.table td.ctr,
+    table.table th.ctr {
+      text-align: center;
+    }
+
     input.input-diem {
-      width: 68px;
+      width: 72px;
       padding: 4px 6px;
-      border: 1px solid #cbd5e1;
-      border-radius: 2px;
+      border: 1px solid #ccc;
+      border-radius: 4px;
       font-variant-numeric: tabular-nums;
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      color: #141923;
+      font-family: Consolas, Menlo, monospace;
+      font-size: 12.5px;
+      color: #000;
+      text-align: right;
+      background: #fff;
+    }
+    input.input-diem:focus {
+      outline: 0;
+      border-color: #66afe9;
+      box-shadow: 0 0 0 2px rgba(102, 175, 233, 0.25);
     }
     input.input-diem[readonly] {
-      background: #f1f3f5;
-      color: #64748b;
+      background: #eee;
+      color: #666;
     }
+
+    /* Authentic Bootstrap 3 Buttons */
     .ums-actions {
       display: flex;
       flex-wrap: wrap;
       gap: 8px;
-      padding: 10px 14px;
-      background: #f8f9fa;
-      border-top: 1px solid #dce1e7;
+      margin-top: 12px;
+      padding-top: 10px;
+      border-top: 1px solid #ddd;
       align-items: center;
       justify-content: space-between;
     }
     .ums-btn {
-      padding: 5px 11px;
-      border-radius: 2px;
-      border: 1px solid #cbd5e1;
+      display: inline-block;
+      padding: 5px 12px;
+      border-radius: 4px;
+      border: 1px solid #ccc;
       background: #fff;
-      color: #141923;
-      font-size: 12px;
-      font-weight: 600;
+      color: #333;
+      font: 600 12.5px/1.4 Tahoma, Arial, sans-serif;
       cursor: pointer;
+      white-space: nowrap;
     }
-    .ums-btn-primary {
-      background: #1b365d;
-      border-color: #1b365d;
-      color: #fff;
-    }
+    .ums-btn:hover { background: #e6e6e6; border-color: #adadad; }
+    .ums-btn-primary { background: #337ab7; border-color: #2e6da4; color: #fff; }
+    .ums-btn-primary:hover { background: #286090; border-color: #204d74; }
+    .ums-btn-success { background: #5cb85c; border-color: #4cae4c; color: #fff; }
+    .ums-btn-success:hover { background: #449d44; border-color: #398439; }
+    .ums-btn-warn { background: #f0ad4e; border-color: #eea236; color: #fff; }
+    .ums-btn-warn:hover { background: #ec971f; border-color: #d58512; }
+    .ums-btn-tdy { background: #0b5d56; border-color: #0b5d56; color: #fff; }
+    .ums-btn-tdy:hover { background: #094a44; border-color: #094a44; }
+
     .ums-toast {
-      margin-bottom: 12px;
+      margin-bottom: 10px;
       padding: 8px 12px;
-      border-radius: 2px;
-      background: #f0fdf4;
-      border: 1px solid #bbf7d0;
-      color: #166534;
-      font-size: 12px;
-      font-weight: 600;
+      border-radius: 4px;
+      background: #eef9f0;
+      border: 1px solid #b7dfb9;
+      color: #1e6b34;
+      font-size: 12.5px;
+      font-weight: 700;
       display: none;
     }
-    .ums-link { color: #1b365d; text-decoration: none; font-weight: 600; }
-    .ums-link:hover { text-decoration: underline; }
-    .ums-col-tabs { display: flex; gap: 6px; align-items: center; }
+    .ums-link { color: #337ab7; text-decoration: none; font-weight: 700; }
+    .ums-link:hover { text-decoration: underline; color: #23527c; }
+    .ums-col-tabs { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+    .ums-tag-ok {
+      display: inline-block;
+      padding: 1px 6px;
+      border-radius: 3px;
+      font-size: 11px;
+      font-weight: 700;
+      background: #eef9f0;
+      border: 1px solid #b7dfb9;
+      color: #1e6b34;
+    }
+    .ums-tag-warn {
+      display: inline-block;
+      padding: 1px 6px;
+      border-radius: 3px;
+      font-size: 11px;
+      font-weight: 700;
+      background: #fcf8e3;
+      border: 1px solid #faebcc;
+      color: #8a5300;
+    }
   </style>
   <style id="tdy-preview-overrides"></style>
 </head>
 <body>
-  <header class="ums-topbar">
-    <div class="ums-brand">UMS Portal Sandbox — cd.huemed-univ.edu.vn</div>
-    <div id="divThietLapHocKy"><span class="hitec-year">Học kỳ 1, năm học: 2026-2027</span></div>
+  <header class="hitec-title">
+    <div class="hitec-brand">
+      <div class="hitec-crest" aria-hidden="true">HUMP</div>
+      <div>
+        <div class="hitec-org">Trường Đại học Y - Dược, Đại học Huế</div>
+        <div class="hitec-sys">Cổng thông tin Giảng viên · Hệ thống Quản lý Đào tạo Cao đẳng (UMS Sandbox)</div>
+      </div>
+    </div>
+    <div class="hitec-user-bar">
+      <div id="divThietLapHocKy"><span class="hitec-year">Học kỳ 1, năm học: 2026-2027</span></div>
+      <span class="hitec-user-pill">GV. Giảng viên Demo</span>
+    </div>
   </header>
+
+  <nav class="hitec-navbar" aria-label="Menu UMS">
+    <ul class="hitec-nav-list" id="ums-nav">
+      <li><button type="button" class="hitec-nav-btn" data-nav="courseList">Kế hoạch giảng dạy</button></li>
+      <li><button type="button" class="hitec-nav-btn" data-nav="markInput">Nhập điểm QTHT</button></li>
+      <li><button type="button" class="hitec-nav-btn" data-nav="markView">Xem điểm QTHT</button></li>
+      <li><button type="button" class="hitec-nav-btn" data-nav="other">Thời khóa biểu</button></li>
+    </ul>
+    <div class="hitec-nav-right">
+      <button type="button" id="btn-launch-tdy" class="ums-btn ums-btn-tdy">Mở TdyTools</button>
+    </div>
+  </nav>
 
   <main class="ums-shell">
     <div id="ums-toast" class="ums-toast" role="status" aria-live="polite"></div>
@@ -139,20 +343,18 @@
         if (!root || root.childNodes.length > 0) return;
         var box = document.createElement("div");
         box.style.cssText =
-          "background:#fff;border:1px solid #fecaca;border-radius:8px;padding:16px 18px;color:#991b1b;font-size:13px;line-height:1.5";
+          "background:#fff;border:1px solid #ebccd1;border-radius:4px;padding:14px 16px;color:#a94442;font-size:13px;line-height:1.5";
         var title = document.createElement("div");
         title.style.cssText = "font-weight:700;margin-bottom:6px";
         title.textContent = "Không thể khởi chạy khung mô phỏng UMS";
         var detail = document.createElement("div");
-        detail.style.cssText = "color:#475569;margin-bottom:10px;word-break:break-word";
+        detail.style.cssText = "color:#555;margin-bottom:10px;word-break:break-word";
         detail.textContent = String(msg || "Lỗi không xác định khi tải script preview.");
         var btn = document.createElement("button");
         btn.type = "button";
         btn.className = "ums-btn ums-btn-primary";
         btn.textContent = "Tải lại khung mô phỏng";
-        btn.onclick = function () {
-          location.reload();
-        };
+        btn.onclick = function () { location.reload(); };
         box.append(title, detail, btn);
         root.append(box);
       }
@@ -174,19 +376,21 @@
     try {
       store.installFetchInterceptor();
     } catch (_) {
-      // Keep rendering even if the host restricts window.fetch; core preview uses window.__TDY_PREVIEW_FETCH__.
+      // Keep rendering even if host restricts window.fetch; core uses window.__TDY_PREVIEW_FETCH__.
     }
 
+    const DEMO_CLASS_CODE = "2026-2027.1.SIN204.001";
     const SCREEN_PATHS = {
-      markInput: "/giangvien/Teaching/MiddleCourseMarkInput/2026-2027.1.SIN204.001/",
+      markInput: "/giangvien/Teaching/MiddleCourseMarkInput/" + DEMO_CLASS_CODE + "/",
       courseList: "/giangvien/Teaching/CourseList",
-      markView: "/giangvien/Teaching/MiddleCourseMark/2026-2027.1.SIN204.001/",
+      markView: "/giangvien/Teaching/MiddleCourseMark/" + DEMO_CLASS_CODE + "/",
       other: "/giangvien/TimeTable",
     };
 
     const root = document.getElementById("ums-root");
     const toast = document.getElementById("ums-toast");
     const overrideStyle = document.getElementById("tdy-preview-overrides");
+    const navBtns = [...document.querySelectorAll(".hitec-nav-btn[data-nav]")];
     let currentScreen = new URLSearchParams(location.search).get("screen") || "markInput";
     let currentCol = "1";
 
@@ -212,72 +416,104 @@
       return node;
     }
 
+    function syncNavbar() {
+      navBtns.forEach((b) => b.classList.toggle("is-active", b.dataset.nav === currentScreen));
+    }
+
+    navBtns.forEach((btn) => {
+      btn.addEventListener("click", () => navigateToScreen(btn.dataset.nav));
+    });
+    document.getElementById("btn-launch-tdy").addEventListener("click", () => runCore());
+
     window.teaching_LuuDiemQTHT = () => {
-      const cls = store.getClass("2026-2027.1.SIN204.001");
+      const cls = store.getClass(DEMO_CLASS_CODE);
       const inputs = [...document.querySelectorAll("input.input-diem")];
       const svs = [...document.querySelectorAll('input[name="sinhvien[]"]')];
       if (!cls.scores[currentCol]) cls.scores[currentCol] = {};
       svs.forEach((sv, idx) => {
         if (!inputs[idx]?.readOnly) cls.scores[currentCol][sv.value] = inputs[idx]?.value || "";
       });
-      showToast("Đã lưu điểm cột KT" + currentCol + " vào dữ liệu mô phỏng UMS.");
+      showToast("Đã lưu điểm cột KT" + currentCol + " cho " + svs.length + " sinh viên demo vào UMS Sandbox.");
     };
 
     window.teaching_NhapCauHinhDiem = () => {
       showToast("Đã kích hoạt hộp thoại Qui định hệ số QTHT (xác nhận fallback MV3 hoạt động).");
     };
 
-    function renderCourseList() {
-      const head = el("div", { class: "ums-page-head" }, [
-        el("div", {}, [
-          el("h1", { text: "Kế hoạch giảng dạy — Danh sách lớp học phần" }),
-          el("div", { class: "ums-sub", text: "/giangvien/Teaching/CourseList · 3 môn học · 6 lớp học phần mô phỏng" }),
-        ]),
+    function mkBreadcrumb(leaf) {
+      const bc = el("div", { class: "hitec-breadcrumb" }, [
+        "Trang chủ / Giảng dạy / ",
+        el("b", { text: leaf }),
       ]);
+      return bc;
+    }
+
+    function renderCourseList() {
+      const classes = store.listClasses();
+      const bc = mkBreadcrumb("Kế hoạch giảng dạy (CourseList)");
 
       const thead = el("thead", {}, [
         el("tr", {}, [
-          el("th", { text: "STT" }),
+          el("th", { class: "ctr", style: "width:42px", text: "STT" }),
           el("th", { text: "Mã lớp học phần" }),
           el("th", { text: "Tên học phần" }),
-          el("th", { class: "num", text: "Hệ số hiện tại" }),
+          el("th", { class: "ctr", text: "Lớp sinh viên" }),
+          el("th", { class: "ctr", style: "width:64px", text: "Sĩ số" }),
+          el("th", { class: "num", text: "Hệ số QTHT" }),
+          el("th", { class: "ctr", text: "Trạng thái" }),
         ]),
       ]);
 
       const tbody = el("tbody");
-      store.listClasses().forEach((cls, idx) => {
+      classes.forEach((cls, idx) => {
+        const isSet = cls.weights.some((w) => w > 0);
         const a = el("a", {
           class: "ums-link",
           href: "/giangvien/Course/Details/" + encodeURIComponent(cls.code) + "/",
           text: cls.code,
-          onclick: (e) => { e.preventDefault(); showToast("Mô phỏng mở chi tiết lớp " + cls.code); },
+          onclick: (e) => {
+            e.preventDefault();
+            navigateToScreen("markInput");
+          },
         });
-        const nameCell = el("td", {}, [
-          el("strong", { text: cls.subjectName + " - " + cls.groupName }),
-        ]);
         tbody.append(
           el("tr", {}, [
-            el("td", { text: String(idx + 1) }),
+            el("td", { class: "ctr", text: String(idx + 1) }),
             el("td", {}, [a]),
-            nameCell,
+            el("td", {}, [el("strong", { text: cls.subjectName + " - " + cls.groupName })]),
+            el("td", { class: "ctr", text: cls.lopSh }),
+            el("td", { class: "ctr", text: String(store.students.length) }),
             el("td", { class: "num", text: "[" + cls.weights.join(",") + "]" }),
+            el("td", { class: "ctr" }, [
+              el("span", {
+                class: isSet ? "ums-tag-ok" : "ums-tag-warn",
+                text: isSet ? "Đã cài hệ số" : "Chưa cài",
+              }),
+            ]),
           ])
         );
       });
 
-      const panel = el("div", { class: "ums-panel" }, [
-        el("table", { class: "table" }, [thead, tbody]),
+      const content = el("section", { class: "hitec-content" }, [
+        el("h2", {}, [
+          "KẾ HOẠCH GIẢNG DẠY — DANH SÁCH LỚP HỌC PHẦN",
+          el("span", { style: "font-size:12px;font-weight:400;color:#555", text: "3 môn demo · 6 lớp học phần · 15 SV/lớp" }),
+        ]),
+        el("table", { class: "table table-bordered" }, [thead, tbody]),
       ]);
-      root.replaceChildren(head, panel);
+      root.replaceChildren(bc, content);
     }
 
     function renderMarkInput() {
-      const cls = store.getClass("2026-2027.1.SIN204.001");
-      const head = el("div", { class: "ums-page-head" }, [
-        el("div", {}, [
-          el("h1", { text: "Nhập điểm quá trình học tập — " + cls.subjectName }),
-          el("div", { class: "ums-sub", text: "Lớp HP: " + cls.code + " · Cột đang mở: KT" + currentCol + " · Bật: KT1, KT2, KT3" }),
-        ]),
+      const cls = store.getClass(DEMO_CLASS_CODE);
+      const bc = mkBreadcrumb("Nhập điểm quá trình học tập (KT" + currentCol + ")");
+
+      const meta = el("div", { class: "hitec-meta-bar" }, [
+        el("span", {}, ["Mã lớp HP: ", el("b", { text: cls.code })]),
+        el("span", {}, ["Học phần: ", el("b", { text: cls.subjectName + " (" + cls.credits + " TC)" })]),
+        el("span", {}, ["Lớp SH: ", el("b", { text: cls.lopSh })]),
+        el("span", {}, ["Sĩ số: ", el("b", { text: store.students.length + " sinh viên" })]),
+        el("span", {}, ["Cột mở: ", el("b", { text: "KT1 (HS 1), KT2 (HS 2), KT3 (HS 1)" })]),
       ]);
 
       const form = el("form", { id: "formDiemQTHT" });
@@ -292,10 +528,12 @@
 
       const thead = el("thead", {}, [
         el("tr", {}, [
-          el("th", { text: "STT" }),
-          el("th", { text: "Mã SV" }),
+          el("th", { class: "ctr", style: "width:42px", text: "STT" }),
+          el("th", { style: "width:110px", text: "Mã sinh viên" }),
           el("th", { text: "Họ và tên" }),
-          el("th", { class: "num", text: "Điểm KT" + currentCol }),
+          el("th", { class: "ctr", style: "width:105px", text: "Ngày sinh" }),
+          el("th", { class: "ctr", style: "width:110px", text: "Lớp sinh hoạt" }),
+          el("th", { class: "num", style: "width:115px", text: "Điểm KT" + currentCol }),
         ]),
       ]);
 
@@ -311,24 +549,26 @@
         });
         tbody.append(
           el("tr", {}, [
-            el("td", { text: String(idx + 1) }),
-            el("td", {}, [
+            el("td", { class: "ctr", text: String(idx + 1) }),
+            el("td", { style: "font-family:Consolas,Menlo,monospace;font-weight:700;color:#004275" }, [
               sv.msv,
               el("input", { type: "hidden", name: "sinhvien[]", value: sv.msv }),
             ]),
             el("td", { text: sv.name }),
+            el("td", { class: "ctr", text: sv.dob }),
+            el("td", { class: "ctr", text: sv.lopSh }),
             el("td", { class: "num" }, [inp]),
           ])
         );
       });
 
       const colSwitcher = el("div", { class: "ums-col-tabs" }, [
-        el("span", { text: "Cột UMS:" }),
+        el("span", { style: "font-weight:700;color:#333", text: "Chọn cột điểm UMS:" }),
         ...["1", "2", "3"].map((k) =>
           el("button", {
             type: "button",
             class: "ums-btn" + (currentCol === k ? " ums-btn-primary" : ""),
-            text: "KT" + k,
+            text: "Điểm KT" + k,
             onclick: () => {
               currentCol = k;
               renderScreen(currentScreen);
@@ -345,21 +585,31 @@
       });
       saveBtn.addEventListener("click", () => window.teaching_LuuDiemQTHT());
 
-      const panel = el("div", { class: "ums-panel" }, [
-        el("table", { class: "table" }, [thead, tbody]),
-        el("div", { class: "ums-actions" }, [colSwitcher, saveBtn]),
+      form.append(
+        el("table", { class: "table table-bordered" }, [thead, tbody]),
+        el("div", { class: "ums-actions" }, [colSwitcher, saveBtn])
+      );
+
+      const content = el("section", { class: "hitec-content" }, [
+        el("h2", {}, [
+          "NHẬP ĐIỂM QUÁ TRÌNH HỌC TẬP",
+          el("span", { style: "font-size:12px;font-weight:400;color:#555", text: "Đang nhập cột KT" + currentCol + " · 15 SV" }),
+        ]),
+        meta,
+        form,
       ]);
-      form.append(panel);
-      root.replaceChildren(head, form);
+      root.replaceChildren(bc, content);
     }
 
     function renderMarkView() {
-      const cls = store.getClass("2026-2027.1.SIN204.001");
-      const head = el("div", { class: "ums-page-head" }, [
-        el("div", {}, [
-          el("h1", { text: "Xem điểm quá trình học tập — " + cls.subjectName }),
-          el("div", { class: "ums-sub", text: "Lớp HP: " + cls.code + " · Hệ số: [" + cls.weights.join(",") + "]" }),
-        ]),
+      const cls = store.getClass(DEMO_CLASS_CODE);
+      const bc = mkBreadcrumb("Xem điểm quá trình học tập (MiddleCourseMark)");
+
+      const meta = el("div", { class: "hitec-meta-bar" }, [
+        el("span", {}, ["Mã lớp HP: ", el("b", { text: cls.code })]),
+        el("span", {}, ["Học phần: ", el("b", { text: cls.subjectName })]),
+        el("span", {}, ["Sĩ số: ", el("b", { text: store.students.length + " sinh viên" })]),
+        el("span", {}, ["Hệ số hiện tại: ", el("b", { text: "KT1×1, KT2×2, KT3×1" })]),
       ]);
 
       const hiddenWeights = cls.weights.map((w, idx) =>
@@ -368,9 +618,10 @@
 
       const thead = el("thead", {}, [
         el("tr", {}, [
-          el("th", { text: "STT" }),
-          el("th", { text: "Mã SV" }),
+          el("th", { class: "ctr", style: "width:42px", text: "STT" }),
+          el("th", { style: "width:110px", text: "Mã sinh viên" }),
           el("th", { text: "Họ và tên" }),
+          el("th", { class: "ctr", style: "width:110px", text: "Lớp SH" }),
           el("th", { class: "num", text: "Điểm KT1" }),
           el("th", { class: "num", text: "Điểm KT2" }),
           el("th", { class: "num", text: "Điểm KT3" }),
@@ -381,9 +632,10 @@
       store.students.forEach((sv, idx) => {
         tbody.append(
           el("tr", {}, [
-            el("td", { text: String(idx + 1) }),
-            el("td", { text: sv.msv }),
+            el("td", { class: "ctr", text: String(idx + 1) }),
+            el("td", { style: "font-family:Consolas,Menlo,monospace;font-weight:700;color:#004275", text: sv.msv }),
             el("td", { text: sv.name }),
+            el("td", { class: "ctr", text: sv.lopSh }),
             el("td", { class: "num", text: cls.scores["1"]?.[sv.msv] || "0.0" }),
             el("td", { class: "num", text: cls.scores["2"]?.[sv.msv] || "0.0" }),
             el("td", { class: "num", text: cls.scores["3"]?.[sv.msv] || "0.0" }),
@@ -392,7 +644,8 @@
       });
 
       const inputLink = el("a", {
-        class: "ums-link",
+        class: "ums-btn ums-btn-primary",
+        style: "text-decoration:none",
         href: "/giangvien/Teaching/MiddleCourseMarkInput/" + encodeURIComponent(cls.code) + "/",
         text: "Sang trang Nhập điểm QTHT",
         onclick: (e) => {
@@ -402,31 +655,35 @@
       });
       const cfgBtn = el("button", {
         type: "button",
-        class: "ums-btn",
+        class: "ums-btn ums-btn-warn",
         onclick: "teaching_NhapCauHinhDiem()",
         text: "Qui định hệ số QTHT",
       });
       cfgBtn.addEventListener("click", () => window.teaching_NhapCauHinhDiem());
 
-      const panel = el("div", { class: "ums-panel" }, [
+      const content = el("section", { class: "hitec-content" }, [
+        el("h2", {}, [
+          "BẢNG ĐIỂM QUÁ TRÌNH HỌC TẬP",
+          el("span", { style: "font-size:12px;font-weight:400;color:#555", text: "15 sinh viên demo" }),
+        ]),
+        meta,
         ...hiddenWeights,
-        el("table", { class: "table" }, [thead, tbody]),
-        el("div", { class: "ums-actions" }, [inputLink, cfgBtn]),
+        el("table", { class: "table table-bordered" }, [thead, tbody]),
+        el("div", { class: "ums-actions" }, [cfgBtn, inputLink]),
       ]);
-      root.replaceChildren(head, panel);
+      root.replaceChildren(bc, content);
     }
 
     function renderOther() {
-      const head = el("div", { class: "ums-page-head" }, [
-        el("div", {}, [
-          el("h1", { text: "Thời khóa biểu giảng dạy" }),
-          el("div", { class: "ums-sub", text: "/giangvien/TimeTable · Trang không thuộc luồng nhập điểm trực tiếp" }),
-        ]),
+      const bc = mkBreadcrumb("Thời khóa biểu giảng dạy (TimeTable)");
+      const content = el("section", { class: "hitec-content" }, [
+        el("h2", { text: "THỜI KHÓA BIỂU GIẢNG DẠY" }),
+        el("div", {
+          style: "padding:14px;background:#fcf8e3;border:1px solid #faebcc;border-radius:4px;color:#8a5300",
+          text: "Trang mô phỏng ngoài luồng nhập điểm (/giangvien/TimeTable) để kiểm thử hộp thoại hướng dẫn điều hướng của TdyTools.",
+        }),
       ]);
-      const panel = el("div", { class: "ums-panel" }, [
-        el("div", { style: "padding:18px;color:#475569", text: "Màn hình mô phỏng trang ngoài luồng để kiểm thử hộp thoại hướng dẫn điều hướng của TdyTools." }),
-      ]);
-      root.replaceChildren(head, panel);
+      root.replaceChildren(bc, content);
     }
 
     function removeOverlay() {
@@ -439,6 +696,7 @@
 
     function renderScreen(screen) {
       currentScreen = SCREEN_PATHS[screen] ? screen : "markInput";
+      syncNavbar();
       removeOverlay();
       if (currentScreen === "courseList") renderCourseList();
       else if (currentScreen === "markView") renderMarkView();
@@ -448,7 +706,26 @@
 
     function notifyParentScreen(screen) {
       if (window.parent && window.parent !== window) {
+        const path = SCREEN_PATHS[screen] || SCREEN_PATHS.markInput;
+        window.parent.postMessage(
+          {
+            source: "tdy-preview-sandbox",
+            type: "navigated",
+            screen,
+            url: "https://cd.huemed-univ.edu.vn" + path,
+          },
+          window.location.origin
+        );
         window.parent.postMessage({ type: "screenChanged", screen }, window.location.origin);
+      }
+    }
+
+    function notifyParentReady() {
+      if (window.parent && window.parent !== window) {
+        window.parent.postMessage(
+          { source: "tdy-preview-sandbox", type: "ready" },
+          window.location.origin
+        );
       }
     }
 
@@ -483,7 +760,10 @@
         const s = document.createElement("script");
         s.id = "tdy-preview-core-script";
         s.src = "/preview/api/core.js?t=" + Date.now();
-        s.onload = () => resolve(true);
+        s.onload = () => {
+          notifyParentReady();
+          resolve(true);
+        };
         s.onerror = () => {
           showToast("Không tải được /preview/api/core.js — hãy bấm Chạy lại tool hoặc tải lại trang.");
           resolve(false);
@@ -495,21 +775,26 @@
     async function runScenario(scenarioId) {
       if (currentScreen !== "markInput") {
         renderScreen("markInput");
+        notifyParentScreen("markInput");
       }
       await runCore();
-      const waitModal = () =>
+      const waitFor = (fn, maxTries = 50) =>
         new Promise((resolve) => {
           let tries = 0;
           const t = setInterval(() => {
-            const ov = document.getElementById("tdy-nhapdiem-overlay");
-            if (ov || tries++ > 40) {
+            const val = fn();
+            if (val || tries++ > maxTries) {
               clearInterval(t);
-              resolve(ov);
+              resolve(val);
             }
           }, 50);
         });
-      const ov = await waitModal();
+      const ov = await waitFor(() => document.getElementById("tdy-nhapdiem-overlay"));
       if (!ov) return;
+
+      if (scenarioId === "step1-upload") {
+        return;
+      }
 
       if (scenarioId === "xlsx_demo") {
         const fileInp = ov.querySelector('input[type="file"]');
@@ -526,28 +811,32 @@
       const nextBtn = [...ov.querySelectorAll("button")].find((b) => b.textContent.includes("Xem trước"));
       if (!ta || !nextBtn) return;
 
+      const cleanSample = [
+        "STT\tMã sinh viên\tHọ và tên\tĐiểm KT1\tĐiểm KT2\tĐiểm KT3",
+        ...store.students.map((sv, i) =>
+          [i + 1, sv.msv, sv.name, (7 + (i % 4) * 0.5).toFixed(1), (7.5 + ((i + 1) % 4) * 0.5).toFixed(1), (8 + (i % 3) * 0.5).toFixed(1)].join("\t")
+        ),
+      ].join("\n");
+
+      const conflictSample = [
+        "STT\tMã sinh viên\tHọ và tên\tĐiểm KT1\tĐiểm KT2",
+        ...store.students.map((sv, i) => {
+          const kt1 = i === 1 ? "11.5" : i === 2 ? "vắng" : i % 4 === 0 ? "" : i % 4 === 1 ? "0" : (7.5 + (i % 3) * 0.5).toFixed(1);
+          const kt2 = i % 3 === 0 ? "" : "8.0";
+          return [i + 1, sv.msv, sv.name, kt1, kt2].join("\t");
+        }),
+      ].join("\n");
+
       const samples = {
-        multi_col: [
-          "STT\tMã sinh viên\tHọ và tên\tĐiểm KT1\tĐiểm KT2\tĐiểm KT3",
-          "1\t24Y1001\tNguyễn Minh Anh\t8.0\t9.0\t8.5",
-          "2\t24Y1002\tTrần Quốc Bảo\t8.2\t7.5\t8.0",
-          "3\t24Y1003\tLê Thị Hồng Châu\t7.5\t8.0\t7.0",
-          "4\t24Y1004\tPhạm Đức Duy\t9.5\t9.0\t9.0",
-          "5\t24Y1005\tHoàng Thảo Nguyên\t7.0\t7.5\t8.0",
-          "6\t24Y1006\tVũ Gia Huy\t8.5\t8.0\t7.5",
-          "7\t24Y1007\tĐặng Khánh Linh\t8.5\t8.5\t9.0",
-          "8\t24Y1008\tBùi Thanh Tùng\t7.5\t7.0\t7.5",
-        ].join("\n"),
+        "step2-preview-clean": cleanSample,
+        "step2-preview-conflicts": conflictSample,
+        "step3-saved": cleanSample,
+        multi_col: cleanSample,
         empty_vs_zero: [
           "Mã sinh viên\tĐiểm KT1\tĐiểm KT2",
-          "24Y1001\t\t8.5",
-          "24Y1002\t0\t7.5",
-          "24Y1003\t7.5\t",
-          "24Y1004\t9.0\t9.5",
-          "24Y1005\t0\t0",
-          "24Y1006\t8.0\t8.0",
-          "24Y1007\t\t7.5",
-          "24Y1008\t7.0\t8.0",
+          ...store.students.map((sv, i) =>
+            [sv.msv, i % 4 === 0 ? "" : i % 4 === 1 ? "0" : (7.5 + (i % 3) * 0.5).toFixed(1), i % 3 === 0 ? "" : "8.0"].join("\t")
+          ),
         ].join("\n"),
         wrong_class: [
           "Mã sinh viên\tĐiểm KT1",
@@ -567,11 +856,28 @@
           "24Y1006\t8.0",
           "24Y1007\t8.5",
           "24Y1008\t7.0",
+          "24Y1009\t8.0",
+          "24Y1010\t7.5",
+          "24Y1011\t8.5",
+          "24Y1012\t7.0",
+          "24Y1013\t9.0",
+          "24Y1014\t7.5",
+          "24Y1015\t8.0",
         ].join("\n"),
       };
 
-      ta.value = samples[scenarioId] || samples.multi_col;
+      ta.value = samples[scenarioId] || cleanSample;
       nextBtn.click();
+
+      if (scenarioId === "step3-saved") {
+        const saveBtn = await waitFor(() =>
+          [...document.querySelectorAll("#tdy-nhapdiem-overlay button")].find(
+            (b) => !b.disabled && /Lưu\s+\d+\s+cột/.test(b.textContent || "")
+          ),
+          60
+        );
+        if (saveBtn) saveBtn.click();
+      }
     }
 
     window.addEventListener("message", (ev) => {
@@ -580,11 +886,13 @@
       if (msg.type === "setScreen") {
         renderScreen(msg.screen);
         if (msg.autoRun !== false) runCore();
-      } else if (msg.type === "runCore") {
+      } else if (msg.type === "runCore" || msg.type === "run-tool") {
         runCore();
       } else if (msg.type === "applyTokens") {
         overrideStyle.textContent = buildPreviewCssOverrides(msg.tokens);
-      } else if (msg.type === "runScenario") {
+      } else if (msg.type === "apply-css") {
+        overrideStyle.textContent = String(msg.css || "");
+      } else if (msg.type === "runScenario" || msg.type === "run-scenario") {
         runScenario(msg.scenario);
       } else if (msg.type === "setDelay") {
         store.setDelay(msg.delayMs);
@@ -592,7 +900,7 @@
         store.reset();
         renderScreen(currentScreen);
         runCore();
-        showToast("Đã đặt lại toàn bộ dữ liệu lớp học phần & điểm mô phỏng.");
+        showToast("Đã đặt lại toàn bộ dữ liệu 6 lớp học phần & 15 sinh viên demo.");
       } else if (msg.type === "downloadSampleXlsx") {
         const f = createDemoXlsxFile();
         const url = URL.createObjectURL(f);
@@ -606,8 +914,18 @@
       }
     });
 
+    const bootParams = new URLSearchParams(location.search);
+    const bootAutoRun = bootParams.get("autorun") !== "0";
+    const bootScenario = bootParams.get("scenario") || "";
+
     renderScreen(currentScreen);
-    runCore();
+    if (bootScenario) {
+      runScenario(bootScenario);
+    } else if (bootAutoRun) {
+      runCore();
+    } else {
+      notifyParentReady();
+    }
   </script>
 </body>
 </html>

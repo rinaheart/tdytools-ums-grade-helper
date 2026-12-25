@@ -1,59 +1,103 @@
-# TdyTools - UMS Grade Helper (Trợ lý Nhập điểm Tín chỉ)
+# TdyTools — Trợ lý Nhập điểm Tín chỉ UMS
 
 <p align="center">
-  <img src="./docs/icon.svg" alt="TdyTools Logo" width="84" />
+  <img src="./docs/icon.svg" alt="Logo TdyTools" width="76" />
 </p>
 
-Công cụ hỗ trợ không chính thức (unofficial) giúp giảng viên nhập điểm quá trình học tập từ tệp Excel (`.xlsx`) và cấu hình hệ số QTHT hàng loạt trên cổng `https://cd.huemed-univ.edu.vn`.
+Công cụ hỗ trợ giảng viên **cài đặt hệ số QTHT hàng loạt** và **nhập điểm từ file Excel** nhanh chóng, chính xác trên cổng đào tạo Hệ Cao đẳng — Trường Đại học Y - Dược, Đại học Huế (`https://cd.huemed-univ.edu.vn`).
 
-Dự án áp dụng kiến trúc **1 lõi dùng chung — 2 đầu ra**:
-- **Chrome Extension (Manifest V3):** Chạy trên Chrome, Microsoft Edge, Cốc Cốc; chỉ kích hoạt khi bấm biểu tượng trên thanh công cụ (`activeTab` + `scripting`), tự động cập nhật qua Chrome Web Store.
-- **Bookmarklet (1 dòng ASCII):** Bản dự phòng gọn nhẹ cho các máy không cài được Extension.
+- **Nhanh gọn:** Kéo thả trực tiếp file danh sách `DSSV_*.xlsx` xuất từ UMS hoặc copy-paste từ Excel / Google Sheets, nhập cùng lúc nhiều cột (KT1–KT5).
+- **An toàn tuyệt đối:** Tự động chặn nếu chọn nhầm file của lớp khác (khớp dưới 80% MSSV); luôn có bảng xem trước đối chiếu điểm cũ → điểm mới trước khi lưu.
+- **Riêng tư 100%:** Toàn bộ thao tác xử lý ngay trên trình duyệt của bạn, không gửi điểm sinh viên ra bên ngoài. Xem thêm [Chính sách quyền riêng tư](./docs/privacy-policy.html).
 
-## Tính năng chính
-- **Nhập điểm từ `.xlsx` & Copy-Paste:** Kéo thả trực tiếp tệp `DSSV_*.xlsx` xuất từ UMS, tự nhận diện tiêu đề cột tiếng Việt, hỗ trợ nhập 1 cột hoặc đa cột (KT1–KT5) tuần tự theo phiên ASP.NET.
-- **An toàn dữ liệu:** Chặn cứng nhập nhầm lớp nếu khớp MSSV `< 80%`, bảng xem trước đối chiếu `MSSV (File)` cạnh `MSSV (UMS)`, tùy chọn *"Chỉ điền ô trống"* nhận diện chính xác ô `0.0`, làm sạch sai số dấu phẩy động IEEE-754 từ Excel, và báo rõ các cột KT đang tắt trên UMS.
-- **Cấu hình & Đồng bộ hệ số (CourseList):** Tự động hiển thị Học kỳ / Năm học, gom lớp theo Mã môn học, áp dụng hệ số `1–2`, mặc định bảo vệ lớp đã có điểm.
-- **100% Cục bộ & Minh bạch:** Không thu thập dữ liệu, không gọi máy chủ bên thứ ba. Xem [Chính sách Quyền riêng tư](./docs/privacy-policy.html).
+---
 
-## Cấu trúc thư mục
-```text
-tdytools-ums-grade-helper/
-├── version.json                         # Nguồn chân lý duy nhất cho phiên bản (GMT+7)
-├── src/
-│   ├── core/ums-grade-helper.js         # Lõi nghiệp vụ dùng chung
-│   └── adapters/extension/              # Manifest V3, background.js, bộ icon PNG/SVG
-├── scripts/
-│   ├── build.mjs                        # Build đồng thời Extension (.zip) + Bookmarklet (.js)
-│   └── verify.mjs                       # Kiểm thử tĩnh, hồi quy & rà soát rò rỉ dữ liệu
-├── docs/                                # GitHub Pages (privacy-policy.html, index.html, latest.json)
-├── preview/                             # UI/UX Preview Studio cục bộ (dev-only, không đóng gói release)
-├── store-assets/                        # Bộ văn bản nộp duyệt Chrome Web Store
-└── .github/workflows/release.yml        # Tự động build & tạo GitHub Release khi push tag v*
-```
+## Cách cài đặt (chọn 1 trong 2 cách)
 
-## Xem trước & chỉnh sửa UI/UX cục bộ (Dev Preview)
-```bash
-npm install
-npm run preview   # Mở TdyTools Studio tại http://localhost:3000 để xem trước trực quan cả 4 màn hình UMS
-```
-> Thư mục `preview/` và `server.js` chỉ phục vụ phát triển & kiểm thử giao diện, **không bao giờ** được đóng gói vào file `.zip` Extension hay Bookmarklet khi chạy `npm run release` (được xác minh tự động trong `scripts/verify.mjs`).
+### Cách 1: Cài Tiện ích trình duyệt (Khuyên dùng — Chrome, Edge, Cốc Cốc)
+1. Tải tệp `TdyTools-UMS-Grade-Helper-v2026.12.23.1356.zip` (trong thư mục `release/`) về máy tính rồi **giải nén** thành một thư mục.
+2. Mở trình duyệt Chrome (hoặc Edge / Cốc Cốc), gõ `chrome://extensions` lên thanh địa chỉ rồi nhấn **Enter**.
+3. Bật công tắc **Chế độ dành cho nhà phát triển (Developer mode)** ở góc trên bên phải.
+4. Bấm nút **Tải tiện ích đã giải nén (Load unpacked)** → chọn thư mục vừa giải nén.
+5. Bấm biểu tượng mảnh ghép (Extensions) ở góc trên bên phải trình duyệt và bấm **ghim (Pin)** biểu tượng **`d>` màu xanh** để dùng nhanh mọi lúc.
 
-## Lệnh build & kiểm thử
-```bash
-npm install
-npm run release   # Chạy build.mjs -> sinh dist/*.zip & dist/*_Bookmarklet.js -> chạy verify.mjs
-```
+### Cách 2: Dùng Dấu trang nhanh — Bookmarklet (Không cần cài tiện ích)
+Phù hợp khi dùng máy tính dùng chung hoặc máy không cài được tiện ích:
+1. Mở tệp `NhapDiem_v2026.12.23.1356_Bookmarklet.js` (trong thư mục `release/`).
+2. Nhấn **`Ctrl + A`** rồi **`Ctrl + C`** để sao chép toàn bộ nội dung bên trong.
+3. Trên thanh Dấu trang của trình duyệt (nếu chưa thấy thanh này, nhấn **`Ctrl + Shift + B`** để hiện), bấm chuột phải vào khoảng trống chọn **Thêm trang... (Add page...)**.
+4. Đặt tên là **`Nhập điểm UMS`**, dán đoạn vừa sao chép vào ô **URL**, rồi bấm **Lưu (Save)**.
 
-## Quy trình phát hành bản mới
-1. Sửa mã trong `src/core/ums-grade-helper.js`.
-2. Cập nhật `version.json` và `CHANGELOG.md`.
-3. Chạy `npm run release` để xác minh 100% kiểm thử đạt.
-4. Commit & đẩy tag phiên bản mới:
-   ```bash
-   git add .
-   git commit -m "release: v2026.12.22.2306"
-   git tag v2026.12.22.2306
-   git push origin main --tags
-   ```
-5. GitHub Actions sẽ tự động tạo Release kèm sẵn file `.zip` để tải lên Chrome Web Store Developer Dashboard và file Bookmarklet dự phòng.
+---
+
+## Hướng dẫn sử dụng
+
+Trước khi dùng, hãy đăng nhập bình thường vào cổng giảng viên `https://cd.huemed-univ.edu.vn/giangvien/`. Khi cần dùng ở trang nào, chỉ cần bấm vào biểu tượng **`d>`** (hoặc dấu trang **`Nhập điểm UMS`**).
+
+### 1. Cài đặt & đồng bộ hệ số QTHT hàng loạt
+Dùng tại mục **Kế hoạch giảng dạy** trên UMS:
+
+![Giao diện cài đặt và đồng bộ hệ số QTHT hàng loạt](./docs/previews/01_cai_he_so_qtht.png)
+
+1. Mở trang **Kế hoạch giảng dạy**, chọn đúng học kỳ rồi bấm mở **TdyTools**.
+2. Giữ nguyên chế độ mặc định **Chỉ cài lớp chưa có hệ số (khuyến nghị)** để bảo vệ các lớp đã có điểm.
+3. Với mỗi môn học, bấm nhanh tổ hợp hệ số có sẵn (`1,2`, `1,1,2`, `1,1,1,2`, `1,2,2`) hoặc gõ trực tiếp (chỉ gồm hệ số `1` hoặc `2`). Bạn cũng có thể bấm **Copy Zalo / Copy Excel** để gửi thống nhất trong Bộ môn, rồi dùng **Dán quy định chung** để áp dụng tự động.
+4. Tích ô **Xác nhận thay đổi hệ số điểm QTHT** ở góc dưới bên trái rồi bấm **Áp dụng hệ số**.
+
+---
+
+### 2. Nhập điểm từ file Excel hoặc Copy-Paste (Bước 1)
+Dùng tại trang **Nhập điểm QTHT** của một lớp học phần:
+
+![Giao diện chọn tệp Excel hoặc dán điểm từ bảng tính](./docs/previews/02_nhap_diem_tai_excel.png)
+
+1. Mở trang **Nhập điểm QTHT** của lớp cần nhập, sau đó bấm mở **TdyTools**.
+2. **Cách nhanh nhất (Khuyên dùng):** Kéo thả trực tiếp tệp `DSSV_*.xlsx` (file Excel xuất từ UMS đã điền điểm) vào khung bên trái, hoặc bấm **Chọn tệp .xlsx từ máy**.
+3. **Hoặc dán bảng tính:** Bôi đen vùng dữ liệu điểm trong Excel / Google Sheets (nên bôi kèm dòng tiêu đề có `Mã sinh viên` và `Điểm KT1`, `Điểm KT2`...), nhấn `Ctrl + C` rồi dán (`Ctrl + V`) vào ô bên phải.
+4. Bấm **Phân tích & Xem trước →** để chuyển sang bước kiểm tra.
+
+---
+
+### 3. Đối chiếu bảng xem trước & Lưu lên UMS (Bước 2)
+Công cụ tự động ghép đúng từng sinh viên theo **MSSV** và hiển thị bảng đối chiếu trước khi ghi lên hệ thống:
+
+![Bảng xem trước đối chiếu MSSV và điểm cũ sang điểm mới](./docs/previews/03_xem_truoc_doi_chieu.png)
+
+1. Kiểm tra mục **Ghép cột điểm** phía trên (công cụ tự nhận diện cột `MSSV`, `KT1`, `KT2`, `KT3`...; bạn có thể đổi lại nếu cần).
+2. Nếu chỉ muốn điền vào các ô chưa có điểm và giữ nguyên điểm đã nhập trước đó, hãy tích chọn **Chỉ điền ô trống**.
+3. Dùng các nút lọc nhanh **Tất cả / Chỉ ô thay đổi / Cần chú ý** để rà soát:
+   - **Màu xanh:** Ô điền điểm mới.
+   - **Màu vàng (`điểm cũ → điểm mới`):** Ô sẽ ghi đè lên điểm hiện có.
+   - **Màu xám:** Điểm giống hệt trên UMS, không thay đổi.
+4. Khi mọi số liệu đã chính xác, bấm **Lưu ... lên UMS** và chờ công cụ tự động lưu từng cột đến khi hoàn tất.
+
+---
+
+### 4. Xem nhanh tiến độ nhập điểm của lớp
+Dùng tại trang **Xem điểm QTHT** của một lớp học phần:
+
+![Bảng thống kê tiến độ nhập điểm theo từng cột KT1 đến KT5](./docs/previews/04_thong_ke_tien_do.png)
+
+1. Mở trang **Xem điểm QTHT** rồi bấm mở **TdyTools**.
+2. Xem ngay sĩ số lớp, số cột kiểm tra đã mở hệ số và tỷ lệ sinh viên đã có điểm (`> 0`) ở từng cột `KT1`–`KT5`.
+3. Bấm **Mở trang Nhập điểm →** hoặc **Cài đặt hệ số QTHT** nếu cần chuyển nhanh sang thao tác tiếp.
+
+---
+
+## Một số lưu ý nhanh
+
+- **An toàn khi chọn nhầm lớp:** Nếu tệp Excel bạn chọn không khớp ít nhất 80% mã sinh viên của lớp đang mở, công cụ sẽ tự động dừng và cảnh báo ngay để tránh nhập nhầm lớp.
+- **Lưu ý về điểm `0.0`:** Hệ thống UMS mặc định hiển thị `0.0` cho cả ô chưa nhập điểm. Khi nhập điểm từ Excel, các ô trống trong Excel sẽ được bỏ qua; chỉ những ô bạn chủ động ghi số mới được cập nhật.
+- **Phiên đăng nhập UMS:** Nếu để trang UMS quá lâu không thao tác, bạn chỉ cần tải lại trang và đăng nhập lại UMS trước khi chạy công cụ.
+
+---
+
+## Báo lỗi & Góp ý
+
+Trong quá trình sử dụng, nếu bạn gặp lỗi hiển thị, không lưu được điểm hoặc muốn đề xuất thêm tính năng cho giảng viên, hãy phản hồi qua một trong hai kênh sau:
+
+1. **Gửi trực tiếp trên trang dự án (GitHub Issues):** [Báo lỗi hoặc góp ý tại đây](https://github.com/rinaheart/tdytools-ums-grade-helper/issues)
+2. **Liên hệ trực tiếp tác giả:** Nhắn cho **@TdyPhan** qua Zalo/email nội bộ Trường kèm giúp 3 thông tin ngắn:
+   - Bạn đang thao tác ở màn hình nào trên UMS (*Kế hoạch giảng dạy*, *Nhập điểm*, hay *Xem điểm*).
+   - Ảnh chụp màn hình vị trí lỗi (nhớ che danh sách sinh viên nếu cần).
+   - Trình duyệt máy tính bạn đang dùng (Chrome, Edge hay Cốc Cốc).

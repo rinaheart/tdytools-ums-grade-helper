@@ -31,6 +31,16 @@ app.get("/health", (_req, res) => {
   res.json({ ok: true });
 });
 
+app.get("/preview/api/version", (_req, res) => {
+  try {
+    const pkgVer = JSON.parse(fs.readFileSync(versionPath, "utf8"));
+    res.setHeader("Cache-Control", "no-store");
+    res.json(pkgVer);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // Serve live-instrumented core script strictly in memory for the local UI/UX preview.
 // Never mutates src/core/ums-grade-helper.js and never ships in dist/ releases.
 app.get("/preview/api/core.js", async (_req, res) => {

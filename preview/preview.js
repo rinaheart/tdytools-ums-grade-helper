@@ -1,211 +1,338 @@
 import {
   DEFAULT_UI_TOKENS,
+  DESKTOP_VIEWPORT,
+  computeDesktopPreviewScale,
   sanitizeUiTokens,
+  buildPreviewCssOverrides,
   formatTokenDiffSnippet,
 } from "./preview-logic.mjs";
 
-const SCREEN_META = {
-  markInput: {
-    label: "Nhập điểm QTHT",
-    url: "https://cd.huemed-univ.edu.vn/giangvien/Teaching/MiddleCourseMarkInput/2026-2027.1.SIN204.001/",
-  },
-  courseList: {
-    label: "Kế hoạch giảng dạy",
-    url: "https://cd.huemed-univ.edu.vn/giangvien/Teaching/CourseList",
-  },
-  markView: {
-    label: "Xem tiến độ điểm",
-    url: "https://cd.huemed-univ.edu.vn/giangvien/Teaching/MiddleCourseMark/2026-2027.1.SIN204.001/",
-  },
-  other: {
-    label: "Trang ngoài luồng",
-    url: "https://cd.huemed-univ.edu.vn/giangvien/TimeTable",
-  },
+const SCREEN_URLS = {
+  courseList: "https://cd.huemed-univ.edu.vn/giangvien/Teaching/CourseList",
+  markInput: "https://cd.huemed-univ.edu.vn/giangvien/Teaching/MiddleCourseMarkInput/2026-2027.1.SIN204.001/",
+  markView: "https://cd.huemed-univ.edu.vn/giangvien/Teaching/MiddleCourseMark/2026-2027.1.SIN204.001/",
+  other: "https://cd.huemed-univ.edu.vn/giangvien/TimeTable",
 };
 
-const iframe = document.getElementById("sandbox-frame");
-const browserFrame = document.getElementById("browser-frame");
-const addressBar = document.getElementById("address-bar");
-const navButtons = [...document.querySelectorAll(".nav-link[data-screen]")];
-const scenarioButtons = [...document.querySelectorAll(".scenario-btn[data-scenario]")];
-const viewportButtons = [...document.querySelectorAll(".seg-btn[data-width]")];
-const swatchButtons = [...document.querySelectorAll(".swatch-btn[data-color]")];
-const statusNote = document.getElementById("token-status");
+const state = {
+  screen: "markInput",
+  tokens: { ...DEFAULT_UI_TOKENS },
+  desktopWidth: DESKTOP_VIEWPORT.width,
+  desktopHeight: DESKTOP_VIEWPORT.height,
+  zoomMode: "fit",
+  manualScale: 1,
+  ready: false,
+};
 
-const inpColor = document.getElementById("tok-color");
-const valColor = document.getElementById("val-color");
-const inpRadius = document.getElementById("tok-radius");
-const valRadius = document.getElementById("val-radius");
-const inpBtnRadius = document.getElementById("tok-btn-radius");
-const valBtnRadius = document.getElementById("val-btn-radius");
-const inpMaxWidth = document.getElementById("tok-max-width");
-const valMaxWidth = document.getElementById("val-max-width");
-const inpFontSize = document.getElementById("tok-font-size");
-const valFontSize = document.getElementById("val-font-size");
-const inpOpacity = document.getElementById("tok-opacity");
-const valOpacity = document.getElementById("val-opacity");
+const $ = (sel) => document.querySelector(sel);
+const $$ = (sel) => Array.from(document.querySelectorAll(sel));
 
-let currentScreen = "markInput";
-let tokens = { ...DEFAULT_UI_TOKENS };
-
-function postToSandbox(payload) {
-  if (!iframe.contentWindow) return;
-  iframe.contentWindow.postMessage(payload, window.location.origin);
-}
+const iframe = $("#sandbox-frame");
+const addressBar = $("#address-bar");
+const browserFrame = $("#browser-frame");
+const viewportStage = $("#viewport-stage");
+const viewportSizer = $("#viewport-sizer");
+const desktopDimBadge = $("#desktop-dim-badge");
+const zoomVal = $("#zoom-val");
+const statusNote = $("#studio-status");
+const versionBadge = $("#version-badge");
+const drawerToggleBtn = $("#btn-drawer-toggle");
+const drawerCloseBtn = $("#btn-drawer-close");
+const drawerBackdrop = $("#drawer-backdrop");
 
 function setStatus(msg) {
   statusNote.textContent = msg;
-  clearTimeout(statusNote._t);
-  if (msg) {
-    statusNote._t = setTimeout(() => {
-      statusNote.textContent = "";
-    }, 3500);
+  if (!msg) return;
+  clearTimeout(setStatus._timer);
+  setStatus._timer = setTimeout(() => {
+    if (statusNote.textContent === msg) statusNote.textContent = "";
+  }, 2600);
+}
+
+function setDrawerOpen(open) {
+  document.body.classList.toggle("drawer-open", open);
+  if (drawerToggleBtn) drawerToggleBtn.setAttribute("aria-expanded", String(open));
+  if (drawerBackdrop) drawerBackdrop.hidden = !open;
+}
+
+function postToSandbox(msg) {
+  if (!iframe.contentWindow) return;
+  iframe.contentWindow.postMessage({ source: "tdy-preview-host", ...msg }, location.origin);
+}
+
+function applyDesktopScale() {
+  if (!viewportStage || !viewportSizer || !browserFrame) return;
+  const availW = Math.max(280, viewportStage.clientWidth - 2);
+  const res = computeDesktopPreviewScale({
+    containerWidth: availW,
+    desktopWidth: state.desktopWidth,
+    desktopHeight: state.desktopHeight,
+    mode: state.zoomMode,
+    manualScale: state.manualScale,
+  });
+
+  if (desktopDimBadge) {
+    desktopDimBadge.textContent = `Desktop ${res.desktopWidth}×${res.desktopHeight}`;
+  }
+  if (zoomVal) {
+    zoomVal.textContent = `${res.percent}%`;
+  }
+
+  if (res.isScaled) {
+    viewportStage.classList.add("is-scaled");
+    browserFrame.classList.add("is-scaled");
+    viewportSizer.style.width = `${res.scaledWidth}px`;
+    viewportSizer.style.height = `${res.scaledHeight}px`;
+    browserFrame.style.width = `${res.desktopWidth}px`;
+    browserFrame.style.height = `${res.desktopHeight}px`;
+    browserFrame.style.transform = `scale(${res.scale})`;
+  } else {
+    viewportStage.classList.remove("is-scaled");
+    browserFrame.classList.remove("is-scaled");
+    viewportSizer.style.width = "100%";
+    viewportSizer.style.height = "100%";
+    browserFrame.style.width = "100%";
+    browserFrame.style.height = "100%";
+    browserFrame.style.transform = "";
+  }
+
+  $$("[data-zoom]").forEach((btn) => {
+    const z = btn.dataset.zoom;
+    const isPressed =
+      (z === "fit" && state.zoomMode === "fit") ||
+      (state.zoomMode === "manual" && Math.abs(Number(z) - state.manualScale) < 0.01);
+    btn.setAttribute("aria-pressed", String(isPressed));
+  });
+}
+
+function updateAddressBar(screen, customUrl) {
+  addressBar.textContent = customUrl || SCREEN_URLS[screen] || SCREEN_URLS.markInput;
+}
+
+function setActiveTab(screen) {
+  state.screen = screen;
+  $$(".tab-btn").forEach((btn) => {
+    if (btn.dataset.screen === screen) {
+      btn.setAttribute("aria-current", "page");
+    } else {
+      btn.removeAttribute("aria-current");
+    }
+  });
+  updateAddressBar(screen);
+}
+
+function syncControlsFromTokens() {
+  const t = state.tokens;
+  $("#tok-primary").value = t.primaryColor;
+  $("#val-primary").textContent = t.primaryColor;
+  $("#tok-modal-radius").value = String(t.modalRadius);
+  $("#val-modal-radius").textContent = `${t.modalRadius}px`;
+  $("#tok-btn-radius").value = String(t.buttonRadius);
+  $("#val-btn-radius").textContent = `${t.buttonRadius}px`;
+  $("#tok-max-width").value = String(t.modalMaxWidth);
+  $("#val-max-width").textContent = `${t.modalMaxWidth}px`;
+  $("#tok-font-size").value = String(t.fontSize);
+  $("#val-font-size").textContent = `${t.fontSize}px`;
+  $("#tok-backdrop").value = String(t.backdropOpacity);
+  $("#val-backdrop").textContent = t.backdropOpacity.toFixed(2);
+  $$("[data-swatch]").forEach((btn) => {
+    btn.setAttribute("aria-pressed", String(btn.dataset.swatch.toLowerCase() === t.primaryColor.toLowerCase()));
+  });
+}
+
+function applyTokenOverrides() {
+  state.tokens = sanitizeUiTokens(state.tokens);
+  syncControlsFromTokens();
+  const css = buildPreviewCssOverrides(state.tokens);
+  postToSandbox({ type: "apply-css", css });
+}
+
+function loadScreen(screen, autoRun = true, scenario = "") {
+  setActiveTab(screen);
+  state.ready = false;
+  const params = new URLSearchParams({
+    screen,
+    autorun: autoRun ? "1" : "0",
+    t: String(Date.now()),
+  });
+  if (scenario) params.set("scenario", scenario);
+  iframe.src = `/preview/sandbox.html?${params.toString()}`;
+}
+
+async function initVersion() {
+  try {
+    const res = await fetch("/preview/api/version");
+    const ver = await res.json();
+    versionBadge.textContent = ver.file_tag || `v${ver.version_name || "dev"}`;
+  } catch (_) {
+    versionBadge.textContent = "preview";
   }
 }
 
-function syncTokenUI() {
-  tokens = sanitizeUiTokens(tokens);
-  inpColor.value = tokens.primaryColor;
-  valColor.textContent = tokens.primaryColor;
-  inpRadius.value = String(tokens.modalRadius);
-  valRadius.textContent = tokens.modalRadius + "px";
-  inpBtnRadius.value = String(tokens.buttonRadius);
-  valBtnRadius.textContent = tokens.buttonRadius + "px";
-  inpMaxWidth.value = String(tokens.modalMaxWidth);
-  valMaxWidth.textContent = tokens.modalMaxWidth + "px";
-  inpFontSize.value = String(tokens.fontSize);
-  valFontSize.textContent = tokens.fontSize + "px";
-  inpOpacity.value = String(tokens.backdropOpacity);
-  valOpacity.textContent = tokens.backdropOpacity.toFixed(2);
+// Drawer controls on mobile
+drawerToggleBtn?.addEventListener("click", () => {
+  setDrawerOpen(!document.body.classList.contains("drawer-open"));
+});
+drawerCloseBtn?.addEventListener("click", () => setDrawerOpen(false));
+drawerBackdrop?.addEventListener("click", () => setDrawerOpen(false));
 
-  swatchButtons.forEach((btn) => {
-    btn.setAttribute(
-      "aria-pressed",
-      String(btn.dataset.color.toLowerCase() === tokens.primaryColor.toLowerCase())
-    );
-  });
-
-  postToSandbox({ type: "applyTokens", tokens });
-}
-
-function updateScreenChrome(screen) {
-  currentScreen = SCREEN_META[screen] ? screen : "markInput";
-  navButtons.forEach((b) => {
-    if (b.dataset.screen === currentScreen) b.setAttribute("aria-current", "page");
-    else b.removeAttribute("aria-current");
-  });
-  addressBar.textContent = SCREEN_META[currentScreen].url;
-}
-
-function selectScreen(screen) {
-  updateScreenChrome(screen);
-  postToSandbox({ type: "setScreen", screen: currentScreen, autoRun: true });
-}
-
-window.addEventListener("message", (ev) => {
-  if (ev.origin !== window.location.origin || ev.source !== iframe.contentWindow) return;
-  const msg = ev.data || {};
-  if (msg.type === "screenChanged" && SCREEN_META[msg.screen]) {
-    updateScreenChrome(msg.screen);
-  }
+// Screen tabs
+$$(".tab-btn").forEach((btn) => {
+  btn.addEventListener("click", () => loadScreen(btn.dataset.screen, true));
 });
 
-navButtons.forEach((btn) => {
-  btn.addEventListener("click", () => selectScreen(btn.dataset.screen));
+// Topbar & Chrome actions
+$("#btn-run-tool").addEventListener("click", () => {
+  postToSandbox({ type: "run-tool" });
+  setStatus("Đã chạy lại tool trong khung Desktop.");
+});
+$("#btn-ext-icon").addEventListener("click", () => {
+  postToSandbox({ type: "run-tool" });
+});
+$("#btn-reset-mock").addEventListener("click", () => {
+  loadScreen(state.screen, true);
+  setStatus("Đã khôi phục dữ liệu 15 SV mẫu.");
 });
 
-document.getElementById("btn-rerun").addEventListener("click", () => {
-  postToSandbox({ type: "runCore" });
-  setStatus("Đã nạp lại mã nguồn mới nhất từ src/core/ums-grade-helper.js");
-});
-
-document.getElementById("btn-ext-icon").addEventListener("click", () => {
-  postToSandbox({ type: "runCore" });
-});
-
-scenarioButtons.forEach((btn) => {
+// Quick scenarios
+$$("[data-scenario]").forEach((btn) => {
   btn.addEventListener("click", () => {
     const sc = btn.dataset.scenario;
-    if (sc === "download_xlsx") {
-      postToSandbox({ type: "downloadSampleXlsx" });
-      setStatus("Đã tạo và tải xuống tệp .xlsx mẫu.");
-      return;
+    setDrawerOpen(false);
+    if (state.screen !== "markInput") {
+      loadScreen("markInput", true, sc);
+    } else {
+      postToSandbox({ type: "run-scenario", scenario: sc });
     }
-    currentScreen = "markInput";
-    navButtons.forEach((b) => {
-      if (b.dataset.screen === "markInput") b.setAttribute("aria-current", "page");
-      else b.removeAttribute("aria-current");
-    });
-    addressBar.textContent = SCREEN_META.markInput.url;
-    postToSandbox({ type: "runScenario", scenario: sc });
+    setStatus("Đã tải kịch bản mẫu.");
   });
 });
 
-swatchButtons.forEach((btn) => {
+// Zoom bar controls
+$$("[data-zoom]").forEach((btn) => {
   btn.addEventListener("click", () => {
-    tokens.primaryColor = btn.dataset.color;
-    syncTokenUI();
+    const z = btn.dataset.zoom;
+    if (z === "fit") {
+      state.zoomMode = "fit";
+    } else {
+      state.zoomMode = "manual";
+      state.manualScale = Number(z) || 1;
+    }
+    applyDesktopScale();
   });
 });
 
-inpColor.addEventListener("input", () => {
-  tokens.primaryColor = inpColor.value;
-  syncTokenUI();
-});
-inpRadius.addEventListener("input", () => {
-  tokens.modalRadius = Number(inpRadius.value);
-  syncTokenUI();
-});
-inpBtnRadius.addEventListener("input", () => {
-  tokens.buttonRadius = Number(inpBtnRadius.value);
-  syncTokenUI();
-});
-inpMaxWidth.addEventListener("input", () => {
-  tokens.modalMaxWidth = Number(inpMaxWidth.value);
-  syncTokenUI();
-});
-inpFontSize.addEventListener("input", () => {
-  tokens.fontSize = Number(inpFontSize.value);
-  syncTokenUI();
-});
-inpOpacity.addEventListener("input", () => {
-  tokens.backdropOpacity = Number(inpOpacity.value);
-  syncTokenUI();
+$("#btn-zoom-out")?.addEventListener("click", () => {
+  const availW = Math.max(280, viewportStage.clientWidth - 2);
+  const current = computeDesktopPreviewScale({
+    containerWidth: availW,
+    desktopWidth: state.desktopWidth,
+    desktopHeight: state.desktopHeight,
+    mode: state.zoomMode,
+    manualScale: state.manualScale,
+  }).scale;
+  state.zoomMode = "manual";
+  state.manualScale = Math.max(DESKTOP_VIEWPORT.minScale, Number((current - 0.1).toFixed(2)));
+  applyDesktopScale();
 });
 
-document.getElementById("btn-copy-tokens").addEventListener("click", async () => {
-  const snippet = formatTokenDiffSnippet(tokens);
+$("#btn-zoom-in")?.addEventListener("click", () => {
+  const availW = Math.max(280, viewportStage.clientWidth - 2);
+  const current = computeDesktopPreviewScale({
+    containerWidth: availW,
+    desktopWidth: state.desktopWidth,
+    desktopHeight: state.desktopHeight,
+    mode: state.zoomMode,
+    manualScale: state.manualScale,
+  }).scale;
+  state.zoomMode = "manual";
+  state.manualScale = Math.min(DESKTOP_VIEWPORT.maxScale, Number((current + 0.1).toFixed(2)));
+  applyDesktopScale();
+});
+
+// UI Token controls
+$("#tok-primary").addEventListener("input", (e) => {
+  state.tokens.primaryColor = e.target.value;
+  applyTokenOverrides();
+});
+$$("[data-swatch]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    state.tokens.primaryColor = btn.dataset.swatch;
+    applyTokenOverrides();
+  });
+});
+$("#tok-modal-radius").addEventListener("input", (e) => {
+  state.tokens.modalRadius = Number(e.target.value);
+  applyTokenOverrides();
+});
+$("#tok-btn-radius").addEventListener("input", (e) => {
+  state.tokens.buttonRadius = Number(e.target.value);
+  applyTokenOverrides();
+});
+$("#tok-max-width").addEventListener("input", (e) => {
+  state.tokens.modalMaxWidth = Number(e.target.value);
+  applyTokenOverrides();
+});
+$("#tok-font-size").addEventListener("input", (e) => {
+  state.tokens.fontSize = Number(e.target.value);
+  applyTokenOverrides();
+});
+$("#tok-backdrop").addEventListener("input", (e) => {
+  state.tokens.backdropOpacity = Number(e.target.value);
+  applyTokenOverrides();
+});
+
+$("#btn-reset-tokens").addEventListener("click", () => {
+  state.tokens = { ...DEFAULT_UI_TOKENS };
+  applyTokenOverrides();
+  setStatus("Đã khôi phục token mặc định.");
+});
+
+$("#btn-copy-tokens").addEventListener("click", async () => {
+  const txt = formatTokenDiffSnippet(state.tokens);
   try {
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      await navigator.clipboard.writeText(snippet);
-      setStatus("Đã copy thông số UI để áp dụng vào core.");
-      return;
-    }
-  } catch (_) {}
-  setStatus("Không thể ghi clipboard tự động — hãy kiểm tra quyền trình duyệt.");
+    await navigator.clipboard.writeText(txt);
+    setStatus("Đã copy thông số UI tokens vào clipboard.");
+  } catch (_) {
+    window.prompt("Copy thông số UI tokens:", txt);
+  }
 });
 
-document.getElementById("btn-reset-tokens").addEventListener("click", () => {
-  tokens = { ...DEFAULT_UI_TOKENS };
-  syncTokenUI();
-  setStatus("Đã khôi phục giao diện gốc của tool.");
-});
-
-viewportButtons.forEach((btn) => {
+// Desktop viewport width presets
+$$("[data-vp]").forEach((btn) => {
   btn.addEventListener("click", () => {
-    viewportButtons.forEach((b) => b.setAttribute("aria-pressed", String(b === btn)));
-    const w = btn.dataset.width;
-    browserFrame.style.maxWidth = w === "full" ? "100%" : w + "px";
+    const vp = Number(btn.dataset.vp) || DESKTOP_VIEWPORT.width;
+    state.desktopWidth = vp;
+    $$("[data-vp]").forEach((b) => b.setAttribute("aria-pressed", String(b === btn)));
+    applyDesktopScale();
+    setDrawerOpen(false);
   });
 });
 
-document.getElementById("btn-reset-mock").addEventListener("click", () => {
-  postToSandbox({ type: "resetMock" });
-  setStatus("Đã đặt lại toàn bộ dữ liệu mô phỏng UMS.");
+// Listen for messages from sandbox iframe
+window.addEventListener("message", (event) => {
+  if (event.origin !== location.origin) return;
+  const data = event.data;
+  if (!data || data.source !== "tdy-preview-sandbox") return;
+  if (data.type === "ready") {
+    state.ready = true;
+    applyTokenOverrides();
+  } else if (data.type === "navigated") {
+    if (data.screen) setActiveTab(data.screen);
+    if (data.url) updateAddressBar(state.screen, data.url);
+  } else if (data.type === "status" && data.message) {
+    setStatus(data.message);
+  }
 });
 
-iframe.addEventListener("load", () => {
-  syncTokenUI();
-});
+// Auto-rescale on resize / orientation change
+if (typeof ResizeObserver !== "undefined" && viewportStage) {
+  const ro = new ResizeObserver(() => applyDesktopScale());
+  ro.observe(viewportStage);
+}
+window.addEventListener("resize", applyDesktopScale);
 
-syncTokenUI();
+syncControlsFromTokens();
+initVersion();
+applyDesktopScale();
+loadScreen("markInput", true);

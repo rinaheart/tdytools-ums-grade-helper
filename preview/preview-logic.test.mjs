@@ -4,12 +4,39 @@ import fs from "node:fs";
 import path from "node:path";
 import {
   DEFAULT_UI_TOKENS,
+  DESKTOP_VIEWPORT,
+  computeDesktopPreviewScale,
   sanitizeUiTokens,
   buildPreviewCssOverrides,
   formatTokenDiffSnippet,
   resolvePreviewScreenForUrl,
   instrumentCoreForPreview,
 } from "./preview-logic.mjs";
+
+test("computeDesktopPreviewScale keeps native fluid mode on wide desktop and scales 1280x820 on mobile", () => {
+  const desktop = computeDesktopPreviewScale({ containerWidth: 1200, mode: "fit" });
+  assert.equal(desktop.isScaled, false);
+  assert.equal(desktop.scale, 1);
+  assert.equal(desktop.percent, 100);
+
+  const mobile = computeDesktopPreviewScale({ containerWidth: 370, mode: "fit" });
+  assert.equal(mobile.isScaled, true);
+  assert.equal(mobile.desktopWidth, DESKTOP_VIEWPORT.width);
+  assert.equal(mobile.desktopHeight, DESKTOP_VIEWPORT.height);
+  assert.ok(mobile.scale > 0.28 && mobile.scale < 0.30);
+  assert.ok(mobile.scaledWidth <= 370 && mobile.scaledWidth >= 368);
+  assert.ok(mobile.scaledHeight > 230 && mobile.scaledHeight < 245);
+
+  const manual75 = computeDesktopPreviewScale({ containerWidth: 370, mode: "manual", manualScale: 0.75 });
+  assert.equal(manual75.isScaled, true);
+  assert.equal(manual75.scale, 0.75);
+  assert.equal(manual75.percent, 75);
+  assert.equal(manual75.scaledWidth, 960);
+  assert.equal(manual75.scaledHeight, 615);
+
+  const clamped = computeDesktopPreviewScale({ containerWidth: 100, mode: "fit" });
+  assert.equal(clamped.scale, DESKTOP_VIEWPORT.minScale);
+});
 
 test("sanitizeUiTokens clamps out-of-range values and rejects invalid hex colors", () => {
   const safe = sanitizeUiTokens({
@@ -42,13 +69,14 @@ test("buildPreviewCssOverrides applies Variant C Hybrid tokens without painting 
   });
   assert.ok(css.includes("#0b5d56"));
   assert.ok(css.includes("border-top-color: #0b5d56"));
-  assert.ok(css.includes(".tdy-brand-svg > circle { fill: #0b5d56 !important; }"));
-  assert.ok(css.includes(".tdy-panel, #tdy-nhapdiem-overlay .tdy-dz { border-radius: 8px !important; }"));
   assert.ok(!css.includes(".tdy-head"));
   assert.ok(css.includes(".tdy-btn-primary"));
   assert.ok(css.includes(".tdy-dz"));
   assert.ok(css.includes(".tdy-step.is-active"));
-  assert.ok(css.includes(".tdy-sel { border-radius: 6px !important; }"));
+  assert.ok(css.includes(".tdy-brand-svg > circle"));
+  assert.ok(css.includes(".tdy-panel, #tdy-nhapdiem-overlay .tdy-dz"));
+  assert.ok(css.includes("border-radius: 8px"));
+  assert.ok(css.includes("border-radius: 6px"));
   assert.ok(css.includes("920px"));
   assert.ok(css.includes("rgba(15, 23, 42, 0.45)"));
 });

@@ -125,10 +125,27 @@ const zipPath = path.join(distDir, zipName);
 createZip(extDir, zipPath);
 console.log(`[BUILD] Chrome Extension ZIP: dist/${zipName} (${fs.statSync(zipPath).size} bytes)`);
 
-// 2. Build Bookmarklet (single-line ASCII-only)
-const bmSrc = coreTemplate
+// 2. Build Bookmarklet (single-line ASCII-only + automatic CSS class minification for extra feature headroom)
+const BM_CLS_MAP = [
+  ["tdy-btn-primary", "t-bp"], ["tdy-btn-success", "t-bs"], ["tdy-btn-danger", "t-bd"], ["tdy-btn-warn", "t-bw"],
+  ["tdy-btn-sm", "t-bm"], ["tdy-btn-xs", "t-bx"], ["tdy-note-info", "t-ni"], ["tdy-note-warn", "t-nw"],
+  ["tdy-note-err", "t-ne"], ["tdy-note-ok", "t-no"], ["tdy-brand-svg", "t-lg"], ["tdy-title-row", "t-tr"],
+  ["tdy-sec-title", "t-st"], ["tdy-tbl-wrap", "t-tw"], ["tdy-chk-lbl", "t-cl"], ["tdy-step-num", "t-sn"],
+  ["tdy-step-sep", "t-ss"], ["tdy-kpi-grid", "t-kg"], ["tdy-kpi-lbl", "t-kl"], ["tdy-kpi-val", "t-kv"],
+  ["tdy-prog-track", "t-pt"], ["tdy-prog-fill", "t-pf"], ["tdy-dz-badge", "t-db"], ["tdy-muted-it", "t-mi"],
+  ["tdy-between", "t-bt"], ["tdy-stepper", "t-sp"], ["tdy-chip-on", "t-co"], ["tdy-head-l", "t-hl"],
+  ["tdy-head-r", "t-hr"], ["tdy-grid-2", "t-g2"]
+];
+let bmSrc = coreTemplate
   .replaceAll("__TDY_VERSION_NAME__", pkgVer.version_name)
-  .replaceAll("__TDY_TITLE_PREFIX__", "\u2705 TdyTools - UMS Grade Helper");
+  .replaceAll("__TDY_TITLE_PREFIX__", "\u2705 TdyTools - UMS Grade Helper")
+  .replace('.replace(/~/g, ".tdy-")', '.replace(/~/g, ".t-")');
+for (const [longCls, shortCls] of BM_CLS_MAP) {
+  const shortSuffix = shortCls.slice(2);
+  const longSuffix = longCls.slice(4);
+  bmSrc = bmSrc.replaceAll(longCls, shortCls).replaceAll("~" + longSuffix, "~" + shortSuffix);
+}
+bmSrc = bmSrc.replace(/(?<!#)(tdy-)(?!nhapdiem-overlay|ums-theme)/g, "t-");
 const bmTmpPath = path.join(distDir, "_bookmarklet_src.tmp.js");
 fs.writeFileSync(bmTmpPath, bmSrc, "utf8");
 

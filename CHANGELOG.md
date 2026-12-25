@@ -1,5 +1,23 @@
 # Changelog
 
+## v2026.12.24.1630 (2026-12-24)
+
+- **Sửa lỗi CSS `font:` shorthand & In đậm tiêu đề tool**: Thay `inherit` không hợp lệ trong `font:` shorthand của `THEME_CSS` bằng biến `var(--f)` (`$6`), giúp tiêu đề **TdyTools - UMS Grade Helper | v...** (`700 15.5px`), tiêu đề mục, badge học kỳ và các nút bấm hiển thị đậm rõ nét đúng thiết kế trên mọi trình duyệt. Bổ sung `flex-wrap: wrap` cho `.tdy-head` tránh vỡ tiêu đề khi cửa sổ hẹp.
+- **Preview Studio hỗ trợ xem giao diện Desktop trên Mobile**:
+  - Tự động thu phóng khung giả lập Desktop chuẩn (`1280×820`, tùy chọn `1366` / `1440`) vừa khít chiều ngang điện thoại (`Vừa màn`), kèm thanh thu phóng nhanh (`50%`, `75%`, `100%`, `−`, `+`) và cuộn chạm mượt (`-webkit-overflow-scrolling: touch`).
+  - Gom bảng điều khiển thành ngăn kéo trượt (`Điều khiển`) và tách thanh 4 tab màn hình có thể cuộn ngang trên mobile để không che khuất khung xem trước.
+  - Bổ sung hàm thuần `computeDesktopPreviewScale` và unit test tương ứng trong `preview/preview-logic.mjs` & `preview/preview-logic.test.mjs`.
+
+## v2026.12.23 - 06:30 (`2026.12.23.0630`)
+
+- **Variant C (TdyTools Hybrid) — 1:1 Structural Parity (`C1`–`C4`)**:
+  - **Header**: Moved `#AA4400` semester badge `.tdy-year` to right cluster next to close `×` button.
+  - **C1 (CourseList)**: Added quick filter pills (`Tất cả / Chưa cài / Đã cài`), inline active-highlighted preset weight chips (`1,2`, `1,1,2`, `1,1,1,2`, `1,2,2`), and full-grid bordered `.tdy-tbl` class table.
+  - **C2 (GradeInput)**: Added CSP-safe upload SVG icon, `"Khuyên dùng · Nhanh & chính xác 1:1"` pill, teal upload CTA, shortcut key badge, safety hints, and local-privacy footer note.
+  - **C3 (Preview)**: Added quick filter pills (`Tất cả / Chỉ ô thay đổi / Cần chú ý`), `← Quay lại` Step 1 button, and dynamic Save CTA count.
+  - **C4 (Summary)**: Upgraded to 5-column full-grid table showing all `KT1`–`KT5` rows with muted italic `"Chưa mở hệ số"` for unconfigured columns.
+  - **Preview Studio**: Fixed `buildPreviewCssOverrides` radius separation (`8px` panels vs `6px` controls) and live `.tdy-brand-svg` swatch sync.
+
 Tất cả các thay đổi đáng chú ý của dự án được ghi nhận tại đây theo chuẩn [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) và quy ước phiên bản GMT+7 (`vyyyy.MM.dd.HHmm`).
 
 ## [2026.12.22.2306]

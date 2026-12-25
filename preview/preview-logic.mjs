@@ -7,7 +7,71 @@ export const DEFAULT_UI_TOKENS = Object.freeze({
   backdropOpacity: 0.45,
 });
 
+export const DESKTOP_VIEWPORT = Object.freeze({
+  width: 1280,
+  height: 820,
+  autoScaleThreshold: 1120,
+  minScale: 0.25,
+  maxScale: 1,
+});
+
 const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
+
+export function computeDesktopPreviewScale({
+  containerWidth,
+  desktopWidth = DESKTOP_VIEWPORT.width,
+  desktopHeight = DESKTOP_VIEWPORT.height,
+  mode = "fit",
+  manualScale = 1,
+  autoScaleThreshold = DESKTOP_VIEWPORT.autoScaleThreshold,
+} = {}) {
+  const safeContainer = Number.isFinite(Number(containerWidth)) && Number(containerWidth) > 0
+    ? Number(containerWidth)
+    : desktopWidth;
+  const safeDesktopW = Math.max(640, Number(desktopWidth) || DESKTOP_VIEWPORT.width);
+  const safeDesktopH = Math.max(480, Number(desktopHeight) || DESKTOP_VIEWPORT.height);
+  const clampScale = (v) => {
+    const bounded = Math.min(DESKTOP_VIEWPORT.maxScale, Math.max(DESKTOP_VIEWPORT.minScale, v));
+    return Math.floor(bounded * 10000) / 10000;
+  };
+
+  if (mode === "manual") {
+    const scale = clampScale(Number(manualScale) || 1);
+    return {
+      isScaled: true,
+      scale,
+      percent: Math.round(scale * 100),
+      desktopWidth: safeDesktopW,
+      desktopHeight: safeDesktopH,
+      scaledWidth: Math.round(safeDesktopW * scale),
+      scaledHeight: Math.round(safeDesktopH * scale),
+    };
+  }
+
+  // Fit / Auto mode: native fluid 100% on wide desktop screens; scaled 1280x820 desktop canvas on narrow screens
+  if (safeContainer >= autoScaleThreshold) {
+    return {
+      isScaled: false,
+      scale: 1,
+      percent: 100,
+      desktopWidth: safeDesktopW,
+      desktopHeight: safeDesktopH,
+      scaledWidth: safeContainer,
+      scaledHeight: safeDesktopH,
+    };
+  }
+
+  const fitScale = clampScale(safeContainer / safeDesktopW);
+  return {
+    isScaled: true,
+    scale: fitScale,
+    percent: Math.round(fitScale * 100),
+    desktopWidth: safeDesktopW,
+    desktopHeight: safeDesktopH,
+    scaledWidth: Math.floor(safeDesktopW * fitScale),
+    scaledHeight: Math.ceil(safeDesktopH * fitScale),
+  };
+}
 
 export function sanitizeUiTokens(input = {}) {
   const clamp = (val, min, max, fallback) => {
@@ -35,12 +99,13 @@ export function buildPreviewCssOverrides(rawTokens = {}) {
   const rules = [
     `#tdy-nhapdiem-overlay { background: rgba(15, 23, 42, ${t.backdropOpacity}) !important; font-size: ${t.fontSize}px !important; }`,
     `#tdy-nhapdiem-overlay .tdy-box { border-radius: ${t.modalRadius}px !important; max-width: min(${t.modalMaxWidth}px, 96vw) !important; border-top-color: ${t.primaryColor} !important; }`,
-    `#tdy-nhapdiem-overlay .tdy-brand-svg > circle { fill: ${t.primaryColor} !important; }`,
-    `#tdy-nhapdiem-overlay .tdy-panel, #tdy-nhapdiem-overlay .tdy-dz { border-radius: ${t.modalRadius}px !important; }`,
-    `#tdy-nhapdiem-overlay .tdy-btn-primary, #tdy-nhapdiem-overlay .tdy-pill.is-active, #tdy-nhapdiem-overlay .tdy-chip-on { background: ${t.primaryColor} !important; border-color: ${t.primaryColor} !important; }`,
+    `#tdy-nhapdiem-overlay .tdy-btn-primary { background: ${t.primaryColor} !important; border-color: ${t.primaryColor} !important; }`,
     `#tdy-nhapdiem-overlay .tdy-dz { border-color: ${t.primaryColor} !important; }`,
     `#tdy-nhapdiem-overlay .tdy-step.is-active { color: ${t.primaryColor} !important; }`,
     `#tdy-nhapdiem-overlay .tdy-step.is-active .tdy-step-num { background: ${t.primaryColor} !important; }`,
+    `#tdy-nhapdiem-overlay .tdy-pill.is-active, #tdy-nhapdiem-overlay .tdy-chip-on { background: ${t.primaryColor} !important; border-color: ${t.primaryColor} !important; }`,
+    `#tdy-nhapdiem-overlay .tdy-brand-svg > circle { fill: ${t.primaryColor} !important; }`,
+    `#tdy-nhapdiem-overlay .tdy-panel, #tdy-nhapdiem-overlay .tdy-dz, #tdy-nhapdiem-overlay .tdy-tbl-wrap, #tdy-nhapdiem-overlay .tdy-kpi { border-radius: ${t.modalRadius}px !important; }`,
     `#tdy-nhapdiem-overlay .tdy-btn, #tdy-nhapdiem-overlay .tdy-inp, #tdy-nhapdiem-overlay .tdy-ta, #tdy-nhapdiem-overlay .tdy-sel { border-radius: ${t.buttonRadius}px !important; }`,
   ];
   return rules.join("\n");

@@ -1,11 +1,11 @@
 {
   "product": "TdyTools - UMS Grade Helper (Trợ lý Nhập điểm Tín chỉ)",
-  "version": "2026.12.22.2306",
-  "version_name": "2026.12.22.2306",
-  "file_tag": "v2026.12.22.2306",
-  "updated_at": "2026-12-22T23:06:00+07:00",
+  "version": "2026.12.24.1630",
+  "version_name": "2026.12.24.1630",
+  "file_tag": "v2026.12.24.1630",
+  "updated_at": "2026-12-24T16:30:00+07:00",
   "artifacts": {
-    "extension_zip": "TdyTools-UMS-Grade-Helper-v2026.12.22.2306.zip",
-    "bookmarklet_js": "NhapDiem_v2026.12.22.2306_Bookmarklet.js"
+    "extension_zip": "TdyTools-UMS-Grade-Helper-v2026.12.24.1630.zip",
+    "bookmarklet_js": "NhapDiem_v2026.12.24.1630_Bookmarklet.js"
   }
 }

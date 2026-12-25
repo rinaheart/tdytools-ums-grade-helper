@@ -81,154 +81,55 @@
 
   const PASTE_KEY = /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent || "") ? "\u2318+V" : "Ctrl+V";
   const O = "#" + OVERLAY_ID;
-  const THEME_CSS = (
-    "~{--fm:'JetBrains Mono',Consolas,Menlo,monospace;position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:999999;display:flex;align-items:center;justify-content:center;padding:14px;font:13px/1.45 'Be Vietnam Pro',-apple-system,BlinkMacSystemFont,'Segoe UI',Tahoma,Arial,sans-serif;color:#0f172a;box-sizing:border-box}" +
-    "~ *,~ *::before,~ *::after{box-sizing:border-box}" +
-    "^box,^panel,^tbl-wrap,^stepper,^kpi{border:1px solid #cbd5e1;border-radius:8px}" +
-    "^panel,^tbl-wrap,^stepper,^kpi,^head,^foot,^btn,^inp,^ta,^sel,^pill,^note{background:#fff}" +
-    "^head-r,^title-row,^x,^btn,^row,^between,^chk-lbl,^stepper,^step,^step-num{display:flex;align-items:center}" +
-    "^btn,^inp,^ta,^sel,^pill{font-family:inherit;border:1px solid #cbd5e1}" +
-    "^x,^note,^btn,^inp,^ta,^sel,^log{border-radius:6px}" +
-    "^pill,^step-num,^prog-track,^prog-fill{border-radius:999px}" +
-    "^year,^btn,^pill,^badge{white-space:nowrap}" +
-    "^head,^head-r,^brand-svg,^x,^foot,^dz-ico{flex-shrink:0}" +
-    "^x,^btn,^dz,^pill,^chk-lbl{cursor:pointer}" +
-    "^mono,^tbl,^stats{font-variant-numeric:tabular-nums}" +
-    "^ta,^mono,^log,^kpi-val{font-family:var(--fm)}" +
-    "^sec-title,^panel,^note,^stepper,^kpi-grid{margin-bottom:10px}" +
-    "^title,^year,^sec-title,^tbl thead th,^badge,^c-new,^c-ow,^c-err,^step-num,^kpi-val{font-weight:700}" +
-    "^btn,^pill,^step,^kpi-lbl{font-weight:600}" +
-    "^sub,^pill,^log,^stepper{font-size:12px}" +
-    "^note,^btn,^tbl,^chk-lbl{font-size:12.5px}" +
-    "^year,^badge,^kpi-lbl{font-size:11.5px}" +
-    "^sub,^x,^pill,^b-neu,^step-num{color:#475569}" +
-    "^c-neu,^stepper,^kpi-lbl{color:#64748b}" +
-    "^box{background:#f8fafc;border-top:3px solid #0b5d56;width:100%;max-height:92vh;display:flex;flex-direction:column;box-shadow:0 12px 32px rgba(15,23,42,.22);overflow:hidden}" +
-    "^head{padding:12px 16px;border-bottom:1px solid #e2e8f0;display:flex;align-items:flex-start;justify-content:space-between;gap:12px}" +
-    "^head-l{min-width:0;flex:1}" +
-    "^head-r{gap:8px}" +
-    "^title-row{flex-wrap:wrap;gap:8px}" +
-    "^brand-svg{width:22px;height:22px;display:block}" +
-    "^title{font-size:15px;line-height:1.3;margin:0;letter-spacing:-.01em}" +
-    "^year{display:inline-block;padding:2px 8px;border-radius:4px;background:#fff7ed;border:1px solid #fdba74;color:#aa4400;line-height:1.35}" +
-    "^sub{margin-top:4px;line-height:1.4}" +
-    "^x{border:1px solid transparent;background:transparent;width:32px;height:32px;font:600 20px/1 Arial,sans-serif;padding:0;justify-content:center}" +
-    "^x:hover:not(:disabled){background:#f1f5f9;color:#0f172a;border-color:#cbd5e1}" +
-    "^x:disabled{opacity:.4;cursor:not-allowed}" +
-    "^body{padding:14px 16px;overflow-y:auto;flex:1;min-height:0;background:#f8fafc}" +
-    "^foot{padding:11px 16px;border-top:1px solid #e2e8f0;display:none}" +
-    "^sec-title{font-size:13.5px;line-height:1.3;border-bottom:1px solid #e2e8f0;padding-bottom:6px;margin-top:0}" +
-    "^panel{padding:12px 14px}" +
-    "^note{padding:9px 12px;line-height:1.45;border:1px solid #cbd5e1}" +
-    "^note-ok{background:#ecfdf5;border-color:#a7f3d0;color:#15803d}" +
-    "^note-warn,^b-ow{background:#fffbeb;border-color:#fde68a;color:#b45309}" +
-    "^note-err,^b-err{background:#fef2f2;border-color:#fecaca;color:#b91c1c}" +
-    "^note-info,^b-new,^b-info{background:#f0fdfa;border-color:#99f6e4;color:#0b5d56}" +
-    "^btn{display:inline-flex;justify-content:center;gap:5px;padding:6px 13px;color:#334155;line-height:1.35}" +
-    "^btn:hover:not(:disabled){background:#f1f5f9;border-color:#94a3b8;color:#0f172a}" +
-    "^btn:disabled{opacity:.5;cursor:not-allowed}" +
-    "^btn-sm{padding:4px 10px;font-size:12px}" +
-    "^btn-xs{padding:2px 8px;font-size:11.5px}" +
-    "^btn-primary{background:#0b5d56;border-color:#0b5d56}" +
-    "^btn-primary:hover:not(:disabled){background:#094a44;border-color:#094a44;color:#fff}" +
-    "^btn-success{background:#15803d;border-color:#15803d}" +
-    "^btn-success:hover:not(:disabled){background:#166534;border-color:#166534;color:#fff}" +
-    "^btn-warn{background:#d97706;border-color:#d97706}" +
-    "^btn-warn:hover:not(:disabled){background:#b45309;border-color:#b45309;color:#fff}" +
-    "^btn-danger{background:#dc2626;border-color:#dc2626}" +
-    "^btn-danger:hover:not(:disabled){background:#b91c1c;border-color:#b91c1c;color:#fff}" +
-    "^inp,^ta,^sel{color:#0f172a;font-size:13px;line-height:1.4;padding:5px 9px}" +
-    "^inp:focus,^ta:focus,^sel:focus{outline:0;border-color:#0b5d56;box-shadow:0 0 0 2px rgba(11,93,86,.18)}" +
-    "^inp::placeholder,^ta::placeholder{font-family:inherit;color:#94a3b8}" +
-    "^ta{width:100%;font-size:12.5px;line-height:1.45;resize:vertical}" +
-    "^sel{padding:3px 7px;font-size:12.5px}" +
-    "^dz{border:1.5px dashed #0b5d56;background:#f0fdfa;border-radius:8px;padding:18px 14px;text-align:center;display:flex;flex-direction:column;align-items:center;justify-content:center}" +
-    "^dz:hover,^dz.is-over{background:#ccfbf1;border-color:#094a44}" +
-    "^dz-ico{width:34px;height:34px;color:#0b5d56;margin-bottom:6px}" +
-    "^tbl-wrap{overflow:auto;max-height:340px}" +
-    "^tbl{width:100%;border-collapse:collapse;line-height:1.45}" +
-    "^tbl th,^tbl td{border:1px solid #cbd5e1;border-radius:0;padding:6px 9px;text-align:left;vertical-align:middle}" +
-    "^tbl thead th{background:#e2e8f0;position:sticky;top:0;z-index:2;border-bottom:1px solid #94a3b8}" +
-    "^tbl tbody tr:nth-child(odd){background:#fff}" +
-    "^tbl tbody tr:nth-child(even){background:#f8fafc}" +
-    "^tbl tbody tr:hover{background:#f0fdfa}" +
-    "^stats{display:flex;flex-wrap:wrap;gap:6px}" +
-    "^pills{display:inline-flex;flex-wrap:wrap;gap:4px}" +
-    "^pill{padding:3px 10px;line-height:1.35}" +
-    "^pill:hover{border-color:#94a3b8;color:#0f172a}" +
-    "^pill.is-active,^chip-on{background:#0b5d56!important;border-color:#0b5d56!important;color:#fff!important}" +
-    "^badge{display:inline-block;padding:2px 8px;border-radius:4px;border:1px solid transparent}" +
-    "^b-zc{color:#aa4400;background:#fff7ed;border-color:#fdba74}" +
-    "^b-neu{background:#f1f5f9;border-color:#cbd5e1}" +
-    "^c-new{color:#0b5d56;background:#f0fdfa}" +
-    "^c-ow{color:#b45309;background:#fffbeb}" +
-    "^c-err{color:#b91c1c;background:#fef2f2}" +
-    "^log{display:none;margin-top:10px;padding:10px 12px;background:#0f172a;color:#e2e8f0;border:1px solid #1e293b;line-height:1.5;max-height:200px;overflow-y:auto;white-space:pre-wrap}" +
-    "^row{flex-wrap:wrap;gap:8px}" +
-    "^between{flex-wrap:wrap;justify-content:space-between;gap:8px}" +
-    "^chk-lbl{gap:6px;margin:4px 0}" +
-    "^chk-lbl input,^tbl input[type=checkbox]{margin:0;accent-color:#0b5d56}" +
-    "^stepper{gap:8px;padding:8px 12px;flex-wrap:wrap}" +
-    "^step{display:inline-flex;gap:6px}" +
-    "^step-num{width:20px;height:20px;display:inline-flex;justify-content:center;font-size:11px;background:#e2e8f0}" +
-    "^step.is-active{color:#0b5d56}" +
-    "^step.is-active ^step-num,^prog-fill{background:#0b5d56}" +
-    "^step.is-done{color:#15803d}" +
-    "^step.is-done ^step-num{background:#15803d}" +
-    "^step-sep{flex:1;min-width:16px;height:1px;background:#cbd5e1}" +
-    "^btn-primary,^btn-success,^btn-warn,^btn-danger,^step.is-active ^step-num,^step.is-done ^step-num{color:#fff}" +
-    "^grid-2{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:stretch}" +
-    "@media(max-width:640px){^grid-2{grid-template-columns:1fr}}" +
-    "^kpi-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}" +
-    "^kpi{padding:10px 12px}" +
-    "^kpi-val{font-size:18px;line-height:1.25;margin-top:3px}" +
-    "^prog-track{width:84px;height:6px;background:#e2e8f0;overflow:hidden;display:inline-block;vertical-align:middle;margin-right:8px}" +
-    "^prog-fill{display:block;height:100%}"
-  ).replace(/\^/g, O + " .tdy-").replace(/~/g, O);
+  const THEME_CSS = (`@{--b:#0b5d56;--bd:#cbd5e1;--tx:#0f172a;--mu:#475569;--f:"Be Vietnam Pro",-apple-system,BlinkMacSystemFont,"Segoe UI",Tahoma,Arial,sans-serif;--m:"JetBrains Mono",Consolas,Menlo,monospace;position:fixed;inset:0;$grgba(15,23,42,.45);z-index:999999;$f;justify-content:center;$p14px;$o13px/1.45 $6;$k$3;box-sizing:border-box}@ *,@ *::before,@ *::after{box-sizing:border-box}@ button,@ input,@ select,@ textarea{font-family:inherit}@ ~box,@ ~panel,@ ~tbl-wrap,@ ~stepper,@ ~kpi{$d$2;$r8px;$g#fff}@ ~box{$g#f8fafc;border-top:3px solid $1;width:100%;max-height:92vh;display:flex;flex-direction:column;box-shadow:0 12px 32px rgba(15,23,42,.22);overflow:hidden}@ ~head{$p12px 16px;border-bottom:1px solid #e2e8f0;display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:10px 12px;$g#fff;flex-shrink:0}@ ~head-l{min-width:0;flex:1}@ ~head-r{$f;gap:8px;flex-shrink:0}@ ~title-row{$f;flex-wrap:wrap;gap:8px}@ ~brand-svg{width:26px;height:26px;flex-shrink:0;display:block}@ ~title{$o700 15.5px/1.3 $6;margin:0;letter-spacing:-.01em}@ ~year{display:inline-block;$p2px 8px;$r4px;$g#fff7ed;$d#fdba74;$k#aa4400;$o700 11.5px/1.35 $6;white-space:nowrap}@ ~sub{$s12px;$k$4;$t4px;line-height:1.4}@ ~x{$dtransparent;$gtransparent;$k$4;width:32px;height:32px;$r6px;$u;$o600 20px/1 Arial,sans-serif;flex-shrink:0;$p0;display:inline-flex;align-items:center;justify-content:center}@ ~x:hover:not(:disabled){$g#f1f5f9;$k$3;$c$2}@ ~x:disabled,@ ~btn:disabled{opacity:.45;cursor:not-allowed}@ ~body{$p14px 16px;overflow-y:auto;flex:1;min-height:0;$g#f8fafc}@ ~foot{$p11px 16px;border-top:1px solid #e2e8f0;$g#fff;display:none;flex-shrink:0}@ ~sec-title{$o700 13.5px/1.3 $6;border-bottom:1px solid #e2e8f0;padding-bottom:6px;margin:0 0 10px}@ ~panel{$p12px 14px;$b10px}@ ~note{$p9px 12px;$r6px;$b10px;$s12.5px;line-height:1.45;$d$2;$g#fff}@ ~note-ok{$g#ecfdf5;$c#a7f3d0;$k#15803d}@ ~note-warn,@ ~b-ow{$g#fffbeb;$c#fde68a;$k#b45309}@ ~note-err,@ ~b-err{$g#fef2f2;$c#fecaca;$k#b91c1c}@ ~note-info,@ ~b-new,@ ~b-info{$g#f0fdfa;$c#99f6e4;$k$1}@ ~btn,@ ~inp,@ ~ta,@ ~sel{$d$2;$r6px;$g#fff}@ ~btn{display:inline-flex;align-items:center;justify-content:center;gap:5px;$p6px 13px;$k#334155;$u;$o600 12.5px/1.35 $6;white-space:nowrap}@ ~btn:hover:not(:disabled){filter:brightness(.95)}@ ~btn-sm{$p4px 10px;$s12px}@ ~btn-xs{$p2px 8px;$s11.5px}@ ~btn-primary,@ ~btn-success,@ ~btn-warn,@ ~btn-danger{$k#fff}@ ~btn-primary{$g$1;$c$1}@ ~btn-success{$g#15803d;$c#15803d}@ ~btn-warn{$g#d97706;$c#d97706}@ ~btn-danger{$g#dc2626;$c#dc2626}@ ~inp,@ ~ta,@ ~sel{$k$3;$o13px/1.4 $6;$p5px 9px}@ ~inp:focus,@ ~ta:focus,@ ~sel:focus{outline:0;$c$1;box-shadow:0 0 0 2px rgba(11,93,86,.18)}@ ~inp::placeholder,@ ~ta::placeholder{$k#94a3b8}@ ~ta{width:100%;$o12.5px/1.45 $5;resize:vertical}@ ~sel{$p3px 7px;$s12.5px}@ ~mono{font-family:$5;font-variant-numeric:tabular-nums}@ ~dz{border:1.5px dashed $1;$g#f0fdfa;$r8px;$p18px 14px;text-align:center;$u;display:flex;flex-direction:column;align-items:center;justify-content:center}@ ~dz:hover,@ ~dz.is-over{$g#ccfbf1}@ ~tbl-wrap{overflow:auto;max-height:min(50vh,440px)}@ ~tbl{width:100%;border-collapse:collapse;$s12.5px;line-height:1.45;font-variant-numeric:tabular-nums}@ ~tbl th,@ ~tbl td{$d$2;$r0;$p6px 9px;text-align:left;vertical-align:middle}@ ~tbl thead th{$g#e2e8f0;$w;position:sticky;top:0;z-index:2;border-bottom:1px solid #94a3b8}@ ~tbl tbody tr:nth-child(even){$g#f8fafc}@ ~tbl tbody tr:hover{$g#f0fdfa}@ ~stats{display:flex;flex-wrap:wrap;gap:6px;$b8px;font-variant-numeric:tabular-nums}@ ~badge{display:inline-block;$p2px 8px;$r4px;$s11.5px;$w;$dtransparent;white-space:nowrap}@ ~b-zc{$k#aa4400;$g#fff7ed;$c#fdba74}@ ~b-neu{$k$4;$g#f1f5f9;$c$2}@ ~c-new{$k$1;$g#f0fdfa;$w}@ ~c-ow{$k#b45309;$g#fffbeb;$w}@ ~c-err{$k#b91c1c;$g#fef2f2;$w}@ ~c-neu{$k#64748b}@ ~log{display:none;$t10px;$p10px 12px;$g#0f172a;$k#e2e8f0;$d#1e293b;$r6px;$o12px/1.5 $5;max-height:200px;overflow-y:auto;white-space:pre-wrap}@ ~row{$f;flex-wrap:wrap;gap:8px}@ ~between{$f;flex-wrap:wrap;justify-content:space-between;gap:8px}@ ~chk-lbl{$f;gap:6px;$s12.5px;margin:4px 0;$u}@ ~chk-lbl input{margin:0;accent-$k$1}@ ~stepper{$f;gap:8px;$p8px 12px;$b10px;$s12px;$k#64748b;flex-wrap:wrap}@ ~step{display:inline-flex;align-items:center;gap:6px;font-weight:600}@ ~step-num{width:20px;height:20px;$r999px;display:inline-flex;align-items:center;justify-content:center;$s11px;$w;$g#e2e8f0;$k$4}@ ~step.is-active{$k$1}@ ~step.is-active ~step-num{$g$1;$k#fff}@ ~step.is-done{$k#15803d}@ ~step.is-done ~step-num{$g#15803d;$k#fff}@ ~step-sep{flex:1;min-width:16px;height:1px;$g$2}@ ~grid-2{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:stretch}@ ~kpi-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;$b10px}@ ~kpi{$p10px 12px}@ ~kpi-lbl{$s11.5px;$k#64748b;font-weight:600}@ ~kpi-val{$o700 18px/1.25 $5;$t3px}@ ~prog-track{width:84px;height:6px;$g#e2e8f0;$r999px;overflow:hidden;display:inline-block;vertical-align:middle;margin-right:8px}@ ~prog-fill{display:block;height:100%;$g$1;$r999px}@ ~pills{display:inline-flex;flex-wrap:wrap;gap:4px;$g#f1f5f9;$p3px;$r6px;$d$2}@ ~pill{border:0;$gtransparent;$k$4;$p4px 10px;$r4px;$o600 12px/1.3 $6;$u;white-space:nowrap}@ ~pill.is-active,@ ~chip-on{$g$1!important;$c$1!important;$k#fff!important}@ ~pill.is-err{$k#b91c1c;$g#fef2f2}@ ~pill.is-err.is-active{$g#dc2626!important;$k#fff!important}@ ~dz-badge{display:inline-block;$p2px 8px;$r999px;$g#fff;$d#99f6e4;$k$1;$o700 11px/1.4 $6;$b8px}@ ~kbd{display:inline-block;$p1px 6px;$r4px;$g#f1f5f9;$d$2;$k$4;$o600 11px/1.4 $5}@ ~hints{$t8px;$s11.5px;$k$4;display:flex;flex-direction:column;gap:2px}@ ~muted-it{$k#64748b;font-style:italic}`).replace(/@/g, O).replace(/~/g, ".tdy-").replace(/\^media/g, "@media").replace(/\$f/g, "display:flex;align-items:center").replace(/\$r/g, "border-radius:").replace(/\$g/g, "background:").replace(/\$c/g, "border-color:").replace(/\$d/g, "border:1px solid ").replace(/\$s/g, "font-size:").replace(/\$w/g, "font-weight:700").replace(/\$t/g, "margin-top:").replace(/\$b/g, "margin-bottom:").replace(/\$1/g, "var(--b)").replace(/\$2/g, "var(--bd)").replace(/\$3/g, "var(--tx)").replace(/\$4/g, "var(--mu)").replace(/\$5/g, "var(--m)").replace(/\$6/g, "var(--f)").replace(/\$p/g, "padding:").replace(/\$k/g, "color:").replace(/\$o/g, "font:").replace(/\$u/g, "cursor:pointer");
 
-  const mk = (t) => document.createElement(t);
-  const mkTxt = (s) => document.createTextNode(s);
-  const mkCls = (tag, cls, text, css) => {
-    const el = mk(tag);
-    if (cls) el.className = cls;
-    if (text !== undefined) el.textContent = text;
+  const ce = (t) => document.createElement(t);
+  const tn = (s) => document.createTextNode(s);
+  const mkEl = (tag, css, text) => {
+    const el = ce(tag);
     if (css) el.style.cssText = css;
+    if (text !== undefined) el.textContent = text;
     return el;
   };
-  const mkEl = (tag, css, text) => mkCls(tag, "", text, css);
-  const mkBtn = (cls, text, onClick, css) => {
-    const b = mkCls("button", "tdy-btn " + (cls || ""), text, css);
+  const mkCls = (tag, cls, text) => {
+    const el = ce(tag);
+    if (cls) el.className = cls;
+    if (text !== undefined) el.textContent = text;
+    return el;
+  };
+  const mkBtn = (cls, text, onClick) => {
+    const b = mkCls("button", "tdy-btn " + (cls || ""), text);
     b.type = "button";
     if (onClick) b.onclick = onClick;
     return b;
   };
 
-  const mkSvg = (vb, cls, items) => {
+  const mkSvg = (vb, attrs, elems) => {
     const ns = "http://www.w3.org/2000/svg";
-    const mk = (tag, attrs, kids) => {
-      const n = document.createElementNS(ns, tag);
-      for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
-      if (kids) kids.forEach((c) => n.append(mk(c[0], c[1], c[2])));
-      return n;
+    const mk = (t, a, p) => {
+      const e = document.createElementNS(ns, t);
+      for (const [k, v] of Object.entries(a)) e.setAttribute(k, v);
+      if (p) p.append(e);
+      return e;
     };
-    return mk("svg", { viewBox: vb, class: cls, "aria-hidden": "true" }, items);
+    const s = mk("svg", { viewBox: vb, "aria-hidden": "true", ...attrs });
+    elems(mk, s);
+    return s;
   };
   const mkBrandSvg = () =>
-    mkSvg("0 0 100 100", "tdy-brand-svg", [
-      ["circle", { cx: "50", cy: "50", r: "46", fill: "#0b5d56" }],
-      ["g", { fill: "none", stroke: "#fff", "stroke-width": "6.2", "stroke-linecap": "round", "stroke-linejoin": "round" }, [
-        ["circle", { cx: "40", cy: "55", r: "9.6" }],
-        ["path", { d: "M49.6 34.4v30.2M59 45.4l9.6 9.6-9.6 9.6" }],
-      ]],
-    ]);
+    mkSvg("0 0 100 100", { class: "tdy-brand-svg" }, (mk, s) => {
+      mk("circle", { cx: "50", cy: "50", r: "44", fill: "#fff" }, s);
+      mk("circle", { cx: "50", cy: "50", r: "47", fill: "none", stroke: "#0b5d56", "stroke-width": "6" }, s);
+      mk("circle", { cx: "50", cy: "50", r: "39", fill: "#0b5d56" }, s);
+      const g = mk("g", { fill: "none", stroke: "#fff", "stroke-width": "5.6", "stroke-linecap": "round", "stroke-linejoin": "round" }, s);
+      mk("circle", { cx: "40", cy: "55", r: "9.6" }, g);
+      mk("path", { d: "M49.6 34.4v30.2M59 45.4l9.6 9.6-9.6 9.6" }, g);
+    });
   const mkUploadSvg = () =>
-    mkSvg("0 0 24 24", "tdy-dz-ico", [
-      ["g", { fill: "none", stroke: "currentColor", "stroke-width": "1.8", "stroke-linecap": "round", "stroke-linejoin": "round" }, [
-        ["path", { d: "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" }],
-        ["polyline", { points: "17 8 12 3 7 8" }],
-        ["line", { x1: "12", y1: "3", x2: "12", y2: "15" }],
-      ]],
-    ]);
+    mkSvg("0 0 24 24", { width: "28", height: "28", style: "margin-bottom:6px;color:#0b5d56" }, (mk, s) => {
+      const g = mk("g", { fill: "none", stroke: "currentColor", "stroke-width": "1.8", "stroke-linecap": "round", "stroke-linejoin": "round" }, s);
+      ["M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4", "M17 8l-5-5-5 5", "M12 3v12"].forEach((d) => mk("path", { d }, g));
+    });
 
   const mkStepper = (activeStep) => {
     const wrap = mkCls("div", "tdy-stepper");
@@ -236,7 +137,7 @@
     labels.forEach((lbl, idx) => {
       const num = idx + 1;
       const step = mkCls("span", "tdy-step" + (num === activeStep ? " is-active" : num < activeStep ? " is-done" : ""));
-      step.append(mkCls("span", "tdy-step-num", num < activeStep ? "\u2713" : String(num)), mkTxt(lbl));
+      step.append(mkCls("span", "tdy-step-num", num < activeStep ? "\u2713" : String(num)), tn(lbl));
       wrap.append(step);
       if (idx < labels.length - 1) wrap.append(mkCls("span", "tdy-step-sep"));
     });
@@ -256,12 +157,13 @@
     let locked = Boolean(opts.locked);
     let mdOnOv = false;
 
-    const ov = mk("div");
+    const ov = ce("div");
     ov.id = OVERLAY_ID;
-    const styleEl = mk("style");
+    const styleEl = ce("style");
     styleEl.id = "tdy-ums-theme";
     styleEl.textContent = THEME_CSS;
-    const box = mkCls("div", "tdy-box", undefined, "max-width:" + maxW + "px");
+    const box = mkCls("div", "tdy-box");
+    box.style.maxWidth = maxW + "px";
     const head = mkCls("div", "tdy-head");
     const headLeft = mkCls("div", "tdy-head-l");
     const titleRow = mkCls("div", "tdy-title-row");
@@ -271,7 +173,9 @@
     headLeft.append(titleRow, hSub);
 
     const headRight = mkCls("div", "tdy-head-r");
-    if (SEM_LABEL) headRight.append(mkCls("span", "tdy-year", SEM_LABEL));
+    if (SEM_LABEL) {
+      headRight.append(mkCls("span", "tdy-year", SEM_LABEL));
+    }
     const closeBtn = mkCls("button", "tdy-x", "\u00d7");
     closeBtn.type = "button";
     closeBtn.title = "\u0110\u00f3ng (Esc)";
@@ -766,7 +670,7 @@
       const historyMap = lsLoad();
       const m = mkModal(
         "Nh\u1eadp h\u1ec7 s\u1ed1 " + HS_ALLOWED_TEXT + " (t\u1ed1i \u0111a 5 c\u1ed9t) ho\u1eb7c d\u00f9ng \u0110\u1ed3ng b\u1ed9 B\u1ed9 m\u00f4n.",
-        920
+        1020
       );
       m.showFooter();
 
@@ -831,7 +735,7 @@
       let currentMode = "only_unset";
       modeDefs.forEach(([val, lbl]) => {
         const l = mkCls("label", "tdy-chk-lbl");
-        const r = mk("input");
+        const r = ce("input");
         r.type = "radio";
         r.name = "tdy_hs_mode";
         r.value = val;
@@ -840,44 +744,55 @@
           currentMode = val;
           syncAllStates();
         };
-        l.append(r, mkTxt(lbl));
+        l.append(r, tn(lbl));
         modeBox.append(l);
       });
 
-      // Unified Toolbar: Filter Pills (Left) + Department Sync Actions (Right)
+      // Top Filter Pills + Department Sync Bar (Variant C)
+      let c1Filter = "all";
       const syncBar = mkCls("div", "tdy-panel");
-      const toolbarRow = mkCls("div", "tdy-between");
+      const toolbarTop = mkCls("div", "tdy-between");
       const filterPills = mkCls("div", "tdy-pills");
-      let subFilter = "all";
-      const mkPill = (key) => {
-        const b = mkCls("button", "tdy-pill" + (key === "all" ? " is-active" : ""));
+      const mkFilterPill = (key, label) => {
+        const b = mkCls("button", "tdy-pill" + (key === "all" ? " is-active" : ""), label);
         b.type = "button";
+        b.dataset.f = key;
         b.onclick = () => {
-          subFilter = key;
+          c1Filter = key;
+          [...filterPills.children].forEach((el) => el.classList.toggle("is-active", el.dataset.f === key));
           syncAllStates();
         };
         return b;
       };
-      const pillAll = mkPill("all");
-      const pillUnset = mkPill("unset");
-      const pillSet = mkPill("set");
+      const pillAll = mkFilterPill("all", "T\u1ea5t c\u1ea3");
+      const pillUnset = mkFilterPill("unset", "Ch\u01b0a c\u00e0i");
+      const pillSet = mkFilterPill("set", "\u0110\u00e3 c\u00e0i");
       filterPills.append(pillAll, pillUnset, pillSet);
-      const syncTop = mkCls("div", "tdy-row", undefined, "gap:6px");
+      const syncTop = mkCls("div", "tdy-row");
+      syncTop.style.gap = "6px";
+      let allExpanded = false;
+      const bExpAll = mkBtn("tdy-btn-sm", "M\u1edf t\u1ea5t c\u1ea3", () => {
+        allExpanded = !allExpanded;
+        bExpAll.textContent = allExpanded ? "Thu g\u1ecdn t\u1ea5t c\u1ea3" : "M\u1edf t\u1ea5t c\u1ea3";
+        inputs.forEach((it) => it.setExpanded && it.setExpanded(allExpanded));
+      });
       const bExpTsv = mkBtn("tdy-btn-sm", "Copy Excel");
       const bExpZalo = mkBtn("tdy-btn-sm", "Copy Zalo");
-      const bImpToggle = mkBtn("tdy-btn-sm tdy-btn-primary", "D\u00e1n quy \u0111\u1ecbnh chung");
-      syncTop.append(bExpTsv, bExpZalo, bImpToggle);
-      toolbarRow.append(filterPills, syncTop);
+      const bImpToggle = mkBtn("tdy-btn-sm", "D\u00e1n quy \u0111\u1ecbnh chung");
+      syncTop.append(bExpAll, bExpTsv, bExpZalo, bImpToggle);
+      toolbarTop.append(filterPills, syncTop);
       const syncMsg = mkEl("div", "font-size:12px;margin-top:6px;color:#0b5d56;display:none");
       const impBox = mkEl("div", "margin-top:8px;display:none");
-      const impTa = mkCls("textarea", "tdy-ta", undefined, "height:92px");
+      const impTa = mkCls("textarea", "tdy-ta");
+      impTa.style.height = "92px";
       impTa.placeholder = "D\u00e1n b\u1ea3ng Excel (TSV), Zalo (|), ho\u1eb7c d\u1ea1ng M\u00e3M\u00f4n=1,2 ho\u1eb7c M\u00e3M\u00f4n;1,2...";
-      const impBtnRow = mkCls("div", "tdy-row", undefined, "margin-top:6px");
+      const impBtnRow = mkCls("div", "tdy-row");
+      impBtnRow.style.marginTop = "6px";
       const bImpApply = mkBtn("tdy-btn-sm tdy-btn-success", "\u0110i\u1ec1n theo M\u00e3 m\u00f4n");
       const bImpCancel = mkBtn("tdy-btn-sm", "\u1ea8n");
       impBtnRow.append(bImpApply, bImpCancel);
       impBox.append(impTa, impBtnRow);
-      syncBar.append(toolbarRow, syncMsg, impBox);
+      syncBar.append(toolbarTop, syncMsg, impBox);
 
       const showSyncMsg = (txt, isErr) => {
         syncMsg.style.display = "block";
@@ -936,14 +851,10 @@
 
       const syncAllStates = () => {
         let willChange = 0,
-          willSkip = 0,
-          fUnset = 0,
-          fSet = 0;
+          willSkip = 0;
         for (const it of inputs) {
           const parsed = parseHsStrict(it.inp.value);
           const targetNums = parsed.ok && !parsed.skip ? parsed.nums : null;
-          const normVal = targetNums ? fmtHsCsv(targetNums) : (it.inp.value || "").trim().replace(/\s+/g, "");
-          it.chips.forEach((ch) => ch.btn.classList.toggle("tdy-chip-on", Boolean(normVal) && normVal === ch.val));
 
           if (!parsed.ok) {
             it.hint.style.display = "block";
@@ -993,13 +904,6 @@
           const setC = it.group.classes.filter((c) => !c.err && c.cur && c.cur.some((v) => v > 0)).length;
           const unsetC = it.group.classes.filter((c) => !c.err && c.cur && !c.cur.some((v) => v > 0)).length;
           const errC = it.group.classes.filter((c) => c.err).length;
-          const isSubUnset = unsetC > 0;
-          const isSubSet = unsetC === 0 && setC > 0;
-          if (isSubUnset) fUnset++;
-          else if (isSubSet) fSet++;
-          it.card.style.display =
-            subFilter === "all" || (subFilter === "unset" && isSubUnset) || (subFilter === "set" && isSubSet) ? "" : "none";
-
           const distinct = getSubjectConsistency(it.group);
           it.subSummary.textContent =
             it.group.classes.length +
@@ -1012,104 +916,124 @@
             (distinct.length > 1 ? " \u00b7 L\u1ec6CH H\u1ec6 S\u1ed0 (" + distinct.join(" vs ") + ")" : "") +
             (errC ? " \u00b7 " + errC + " l\u1ed7i" : "");
           it.subSummary.style.color = distinct.length > 1 ? "#b45309" : "#475569";
+          if (it.chips) {
+            const normVal = it.inp.value.replace(/\s+/g, "");
+            it.chips.forEach(({ btn, val }) => btn.classList.toggle("tdy-chip-on", normVal === val));
+          }
+          if (it.card) {
+            const showCard = c1Filter === "all" || (c1Filter === "unset" ? unsetC > 0 : setC > 0);
+            it.card.style.display = showCard ? "" : "none";
+          }
         }
-        pillAll.textContent = "T\u1ea5t c\u1ea3 (" + inputs.length + ")";
-        pillUnset.textContent = "Ch\u01b0a c\u00e0i (" + fUnset + ")";
-        pillSet.textContent = "\u0110\u00e3 c\u00e0i (" + fSet + ")";
-        pillAll.classList.toggle("is-active", subFilter === "all");
-        pillUnset.classList.toggle("is-active", subFilter === "unset");
-        pillSet.classList.toggle("is-active", subFilter === "set");
+        const totalAll = allCls.length;
+        const totalSet = allCls.filter((c) => !c.err && c.cur && c.cur.some((v) => v > 0)).length;
+        const totalUnset = allCls.filter((c) => !c.err && c.cur && !c.cur.some((v) => v > 0)).length;
+        pillAll.textContent = "T\u1ea5t c\u1ea3 (" + totalAll + ")";
+        pillUnset.textContent = "Ch\u01b0a c\u00e0i (" + totalUnset + ")";
+        pillSet.textContent = "\u0110\u00e3 c\u00e0i (" + totalSet + ")";
         footerCount.textContent = "S\u1ebd \u0111\u1ed5i: " + willChange + " l\u1edbp \u00b7 B\u1ecf qua: " + willSkip;
+        if (typeof bRun !== "undefined" && !isBusy) {
+          bRun.textContent = "\u00c1p d\u1ee5ng h\u1ec7 s\u1ed1" + (willChange > 0 ? " (" + willChange + " l\u1edbp)" : "");
+        }
       };
 
       list.forEach((g, idx) => {
-        const card = mkCls("div", "tdy-panel", undefined, "margin-bottom:0");
+        const card = mkCls("div", "tdy-panel");
+        card.style.marginBottom = "0";
         const topRow = mkCls("div", "tdy-between");
-        const titleEl = mkEl("div", "font-weight:700;font-size:13px", (idx + 1) + ". " + g.subjectName + " (" + g.subjectCode + ")");
-        const topBtns = mkCls("div", "tdy-row", undefined, "gap:5px");
+        const titleEl = mkEl("div", "font:700 13px/1.3 inherit;color:#0f172a", (idx + 1) + ". " + g.subjectName + " (" + g.subjectCode + ")");
+        const topBtns = mkCls("div", "tdy-row");
+        topBtns.style.gap = "5px";
         const bToggleCls = mkBtn("tdy-btn-xs", "\u25b6 Xem " + g.classes.length + " l\u1edbp");
         const bResetSub = mkBtn("tdy-btn-xs tdy-btn-danger", "\u0110\u1eb7t l\u1ea1i 0");
         topBtns.append(bToggleCls, bResetSub);
         topRow.append(titleEl, topBtns);
 
         const subSummary = mkEl("div", "font-size:12px;margin-top:3px;color:#475569");
-        const clsList = mkCls("div", "tdy-tbl-wrap", undefined, "display:none;margin-top:8px;max-height:190px");
-        const clsTbl = mkCls("table", "tdy-tbl");
-        const cHead = mk("thead");
-        const cHTr = mk("tr");
-        cHTr.append(
-          mkEl("th", "width:46px;text-align:center", "Ch\u1ecdn"),
-          mkCls("th", "", "M\u00e3 l\u1edbp h\u1ecdc ph\u1ea7n"),
-          mkCls("th", "", "H\u1ec7 s\u1ed1 hi\u1ec7n t\u1ea1i"),
-          mkCls("th", "", "Tr\u1ea1ng th\u00e1i")
-        );
+        let expanded = list.length <= 4;
+        bToggleCls.textContent = (expanded ? "\u25bc \u1ea8n " : "\u25b6 Xem ") + g.classes.length + " l\u1edbp";
+        const clsList = mkCls("div", "tdy-tbl-wrap");
+        clsList.style.cssText = "margin-top:8px;max-height:190px;display:" + (expanded ? "block" : "none");
+        const cTbl = mkCls("table", "tdy-tbl");
+        const cHead = ce("thead");
+        const cHTr = ce("tr");
+        const thChk = mkCls("th", "", "Ch\u1ecdn");
+        thChk.style.width = "48px";
+        cHTr.append(thChk, mkCls("th", "", "M\u00e3 l\u1edbp h\u1ecdc ph\u1ea7n"), mkCls("th", "", "H\u1ec7 s\u1ed1 hi\u1ec7n t\u1ea1i"), mkCls("th", "", "Tr\u1ea1ng th\u00e1i"));
         cHead.append(cHTr);
-        const cBody = mk("tbody");
+        const cBody = ce("tbody");
         g.classes.forEach((cls) => {
-          const tr = mk("tr");
-          const tdChk = mkEl("td", "text-align:center");
-          const chk = mk("input");
+          const tr = ce("tr");
+          const tdC = ce("td");
+          tdC.style.textAlign = "center";
+          const chk = ce("input");
           chk.type = "checkbox";
           chk.checked = !cls.err;
+          chk.style.accentColor = "#0b5d56";
           chk.onchange = syncAllStates;
-          tdChk.append(chk);
-          const tdCode = mkCls("td", "tdy-mono", cls.code, "font-weight:700;color:#0b5d56");
-          const tdCfg = mkCls("td", "tdy-mono", undefined, "color:#475569;font-size:11.5px");
-          const tdSt = mk("td");
+          tdC.append(chk);
+          const tdCode = mkCls("td", "tdy-mono", cls.code);
+          tdCode.style.cssText = "font-weight:700;color:#0b5d56";
+          const tdCfg = mkCls("td", "tdy-mono");
+          tdCfg.style.cssText = "color:#475569;font-size:11.5px";
+          const tdSt = ce("td");
           const badge = mkCls("span", "tdy-badge tdy-b-neu");
           tdSt.append(badge);
           cls.chk = chk;
           cls.badge = badge;
           cls.cfgSpan = tdCfg;
-          tr.append(tdChk, tdCode, tdCfg, tdSt);
+          tr.append(tdC, tdCode, tdCfg, tdSt);
           cBody.append(tr);
         });
-        clsTbl.append(cHead, cBody);
-        clsList.append(clsTbl);
+        cTbl.append(cHead, cBody);
+        clsList.append(cTbl);
 
-        let expanded = false;
-        bToggleCls.onclick = () => {
-          expanded = !expanded;
+        const setExpanded = (v) => {
+          expanded = v;
           clsList.style.display = expanded ? "block" : "none";
           bToggleCls.textContent = (expanded ? "\u25bc \u1ea8n " : "\u25b6 Xem ") + g.classes.length + " l\u1edbp";
         };
+        bToggleCls.onclick = () => setExpanded(!expanded);
 
-        const inpRow = mkCls("div", "tdy-row", undefined, "gap:6px;margin-top:8px");
-        const inp = mkCls("input", "tdy-inp tdy-mono", undefined, "flex:1;min-width:190px");
-        inp.placeholder = "Nh\u1eadp h\u1ec7 s\u1ed1 " + HS_ALLOWED_TEXT + " (VD: 1,2 ho\u1eb7c 1,1,2) \u2014 tr\u1ed1ng = b\u1ecf qua";
+        const inp = mkCls("input", "tdy-inp tdy-mono");
+        inp.style.cssText = "width:175px";
+        inp.placeholder = "VD: 1,1,2";
         inp.oninput = syncAllStates;
 
+        const chipRow = mkCls("div", "tdy-row");
+        chipRow.style.cssText = "gap:5px;margin-top:8px";
+        chipRow.append(mkEl("span", "font-size:11.5px;color:#475569", "H\u1ec7 s\u1ed1:"));
         const chips = [];
-        const chipGroup = mkCls("div", "tdy-row", undefined, "gap:4px");
-        ["1,2", "1,1,2", "1,1,1,2"].forEach((preset) => {
+        ["1,2", "1,1,2", "1,1,1,2", "1,2,2"].forEach((preset) => {
           const ch = mkBtn("tdy-btn-xs tdy-mono", preset, () => {
             inp.value = preset;
             syncAllStates();
-          }, "color:#0b5d56");
-          chips.push({ val: preset, btn: ch });
-          chipGroup.append(ch);
+          });
+          ch.style.color = "#0b5d56";
+          chips.push({ btn: ch, val: preset });
+          chipRow.append(ch);
         });
+        chipRow.append(inp);
         if (Object.prototype.hasOwnProperty.call(historyMap, g.subjectCode)) {
           const hVal = historyMap[g.subjectCode];
-          const hParsed = parseHsStrict(hVal);
-          if (hParsed.ok && !hParsed.skip) {
-            const hNorm = fmtHsCsv(hParsed.nums);
+          if (parseHsStrict(hVal).ok && !parseHsStrict(hVal).skip) {
             const chLast = mkBtn("tdy-btn-xs", "L\u1ea7n tr\u01b0\u1edbc: " + hVal, () => {
               inp.value = hVal;
               syncAllStates();
-            }, "border-color:#99f6e4;background:#f0fdfa;color:#0b5d56;font-weight:700");
-            chips.push({ val: hNorm, btn: chLast });
-            chipGroup.append(chLast);
+            });
+            chLast.style.cssText = "border-color:#99f6e4;background:#f0fdfa;color:#0b5d56;font-weight:700";
+            chipRow.append(chLast);
           }
         }
-        inpRow.append(inp, chipGroup);
 
         const hint = mkEl("div", "font-size:12px;margin-top:5px");
 
         // Dedicated Reset 0 button (works regardless of only_unset mode, still protects scored/unknown unless overwrite_all)
-        const resetConfirmBox = mkCls("div", "tdy-note tdy-note-err", undefined, "display:none;margin:8px 0 0");
+        const resetConfirmBox = mkCls("div", "tdy-note tdy-note-err");
+        resetConfirmBox.style.cssText = "display:none;margin:8px 0 0";
         const rcTxt = mkEl("div", "margin-bottom:6px;font-weight:700");
-        const bRcDo = mkBtn("tdy-btn-sm tdy-btn-danger", "X\u00e1c nh\u1eadn x\u00f3a h\u1ec7 s\u1ed1", null, "margin-right:6px");
+        const bRcDo = mkBtn("tdy-btn-sm tdy-btn-danger", "X\u00e1c nh\u1eadn x\u00f3a h\u1ec7 s\u1ed1");
+        bRcDo.style.marginRight = "6px";
         const bRcNo = mkBtn("tdy-btn-sm", "H\u1ee7y", () => {
           resetConfirmBox.style.display = "none";
         });
@@ -1179,9 +1103,9 @@
         };
         resetConfirmBox.append(rcTxt, bRcDo, bRcNo);
 
-        card.append(topRow, subSummary, clsList, inpRow, hint, resetConfirmBox);
+        card.append(topRow, subSummary, chipRow, hint, resetConfirmBox, clsList);
         formWrap.append(card);
-        inputs.push({ group: g, card, inp, chips, hint, subSummary });
+        inputs.push({ group: g, inp, hint, subSummary, card, chips });
       });
 
       // Department Export & Import (supports |, \t, ;, =)
@@ -1327,19 +1251,24 @@
       };
 
       // Sticky Footer
-      const confirmLbl = mkCls("label", "tdy-chk-lbl", undefined, "font-weight:700;margin:0 0 8px");
-      const confirmChk = mk("input");
+      const confirmLbl = mkCls("label", "tdy-chk-lbl");
+      confirmLbl.style.cssText = "font-weight:700;margin:0 0 8px";
+      const confirmChk = ce("input");
       confirmChk.type = "checkbox";
-      confirmLbl.append(confirmChk, mkTxt("X\u00e1c nh\u1eadn thay \u0111\u1ed5i h\u1ec7 s\u1ed1 \u0111i\u1ec3m QTHT"));
+      confirmLbl.append(confirmChk, tn("X\u00e1c nh\u1eadn thay \u0111\u1ed5i h\u1ec7 s\u1ed1 \u0111i\u1ec3m QTHT"));
 
       const footBar = mkCls("div", "tdy-between");
-      const footBtns = mkCls("div", "tdy-row", undefined, "gap:6px");
+      const footBtns = mkCls("div", "tdy-row");
+      footBtns.style.gap = "6px";
       const bRun = mkBtn("tdy-btn-primary", "\u00c1p d\u1ee5ng h\u1ec7 s\u1ed1");
-      const bStopRun = mkBtn("tdy-btn-warn", "D\u1eebng", null, "display:none");
-      const bRescan = mkBtn("tdy-btn-success", "Qu\u00e9t l\u1ea1i x\u00e1c minh", null, "display:none");
-      const bCopyLog = mkBtn("", "Copy log", null, "display:none");
+      const bStopRun = mkBtn("tdy-btn-warn", "D\u1eebng");
+      bStopRun.style.display = "none";
+      const bRescan = mkBtn("tdy-btn-success", "Qu\u00e9t l\u1ea1i x\u00e1c minh");
+      bRescan.style.display = "none";
+      const bCopyLog = mkBtn("", "Copy log");
+      bCopyLog.style.display = "none";
       const bClose = mkBtn("", "\u0110\u00f3ng", () => m.close(false));
-      footBtns.append(bRun, bStopRun, bRescan, bCopyLog, bClose);
+      footBtns.append(bClose, bCopyLog, bRescan, bStopRun, bRun);
       footBar.append(footerCount, footBtns);
       m.footer.append(confirmLbl, footBar);
 
@@ -1508,7 +1437,7 @@
         }
       };
 
-      m.body.append(banner, rescanBar, syncBar, modeBox, formWrap, logBox);
+      m.body.append(banner, rescanBar, modeBox, syncBar, formWrap, logBox);
       syncAllStates();
       return;
     }
@@ -1557,85 +1486,64 @@
         if (r.msv) msvMap.set(r.msv, r);
       });
 
-      let pm, pTa, pErr, dzTitle, bNext;
-      const openInputModal = (initialPaste = "") => {
-        pm = mkModal(
-          "\u0110ang m\u1edf: " +
-            colLabel(curCol) +
-            " \u00b7 C\u1ed9t b\u1eadt: " +
-            colList.map(colLabel).join(", ") +
-            " \u00b7 " +
-            rows.length +
-            " SV" +
-            (startRowIdx > 0 ? " \u00b7 T\u1eeb SV " + (startRowIdx + 1) : ""),
-          780
-        );
-        pm.showFooter();
-        const dropZone = mkCls("div", "tdy-dz", undefined, "margin-bottom:0");
-        const dzBadge = mkCls("span", "tdy-badge tdy-b-new", "Khuy\u00ean d\u00f9ng \u00b7 Nhanh & ch\u00ednh x\u00e1c 1:1", "margin-bottom:6px");
-        dzTitle = mkEl("div", "font-weight:700;font-size:13.5px;color:#0b5d56", "Ch\u1ecdn ho\u1eb7c k\u00e9o th\u1ea3 t\u1ec7p Excel (.xlsx) t\u1eeb UMS");
-        const dzSub = mkEl("div", "font-size:12px;color:#475569;margin-top:4px", "T\u1ef1 nh\u1eadn di\u1ec7n MSSV, c\u1ed9t KT1\u2013KT5 v\u00e0 ki\u1ec3m tra m\u00e3 l\u1edbp h\u1ecdc ph\u1ea7n");
-        const fileInp = mkEl("input", "display:none");
-        fileInp.type = "file";
-        fileInp.accept = ".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
-        const dzBtn = mkBtn("tdy-btn-primary tdy-btn-sm", "Ch\u1ecdn t\u1ec7p .xlsx t\u1eeb m\u00e1y", (ev) => {
-          ev.stopPropagation();
-          fileInp.click();
-        }, "margin-top:10px");
-        dropZone.append(mkUploadSvg(), dzBadge, dzTitle, dzSub, dzBtn, fileInp);
-        dropZone.onclick = () => fileInp.click();
-        dropZone.ondragover = (ev) => { ev.preventDefault(); dropZone.classList.add("is-over"); };
-        dropZone.ondragleave = () => { dropZone.classList.remove("is-over"); };
-        fileInp.onchange = () => {
-          if (fileInp.files && fileInp.files[0]) handleXlsxFile(fileInp.files[0]);
-          fileInp.value = "";
-        };
-        dropZone.ondrop = (ev) => {
-          ev.preventDefault();
-          dropZone.classList.remove("is-over");
-          const f = ev.dataTransfer && ev.dataTransfer.files && ev.dataTransfer.files[0];
-          if (f) handleXlsxFile(f);
-        };
-
-        const pasteCard = mkCls("div", "tdy-panel", undefined, "margin-bottom:0");
-        const pHead = mkCls("div", "tdy-between", undefined, "border-bottom:1px solid #e2e8f0;padding-bottom:6px;margin-bottom:10px");
-        pHead.append(
-          mkEl("div", "font-weight:700;font-size:13.5px", "Ho\u1eb7c d\u00e1n t\u1eeb Excel"),
-          mkCls("span", "tdy-badge tdy-b-neu tdy-mono", PASTE_KEY)
-        );
-        pTa = mkCls("textarea", "tdy-ta", undefined, "height:132px");
-        pTa.placeholder = "D\u00e1n d\u1eef li\u1ec7u t\u1eeb Excel (" + PASTE_KEY + "), n\u00ean k\u00e8m d\u00f2ng ti\u00eau \u0111\u1ec1 MSSV v\u00e0 KT1\u2013KT5...";
-        if (initialPaste) pTa.value = initialPaste;
-        const pHints = mkEl("div", "font-size:11.5px;color:#475569;margin-top:6px;line-height:1.5");
-        pHints.append(
-          mkEl("div", "", "\u2713 Ch\u1eb7n c\u1ee9ng n\u1ebfu kh\u1edbp MSSV < 80%"),
-          mkEl("div", "", "\u2713 T\u1ef1 l\u00e0m s\u1ea1ch sai s\u1ed1 th\u1eadp ph\u00e2n Excel")
-        );
-        pErr = mkCls("div", "tdy-note tdy-note-err", undefined, "display:none;margin:8px 0 0");
-        pasteCard.append(pHead, pTa, pHints, pErr);
-        const inputGrid = mkCls("div", "tdy-grid-2");
-        inputGrid.append(dropZone, pasteCard);
-        pm.body.append(mkStepper(1), inputGrid);
-
-        const pFoot = mkCls("div", "tdy-between");
-        const pNote = mkEl("div", "font-size:12px;color:#475569", "X\u1eed l\u00fd 100% c\u1ee5c b\u1ed9 \u00b7 Kh\u00f4ng g\u1eedi d\u1eef li\u1ec7u ra ngo\u00e0i");
-        const pBtns = mkCls("div", "tdy-row");
-        const bCancelPaste = mkBtn("", "\u0110\u00f3ng", () => pm.close(false));
-        bNext = mkBtn("tdy-btn-primary", "Ph\u00e2n t\u00edch & Xem tr\u01b0\u1edbc \u2192", async () => {
-          const rawPaste = pTa.value || "";
-          const parsed = parseMatrix(rawPaste);
-          if (parsed.err) {
-            pErr.style.display = "block";
-            pErr.textContent = parsed.err;
-            return;
-          }
-          await processMatrix(parsed.matrix, parsed.maxCols, { fromXlsx: false, rawPaste });
-        });
-        pBtns.append(bCancelPaste, bNext);
-        pFoot.append(pNote, pBtns);
-        pm.footer.append(pFoot);
-        pTa.focus();
+      const pm = mkModal(
+        "\u0110ang m\u1edf: " +
+          colLabel(curCol) +
+          " \u00b7 C\u1ed9t b\u1eadt: " +
+          colList.map(colLabel).join(", ") +
+          " \u00b7 " +
+          rows.length +
+          " SV" +
+          (startRowIdx > 0 ? " \u00b7 T\u1eeb SV " + (startRowIdx + 1) : ""),
+        820
+      );
+      pm.showFooter();
+      const dropZone = mkCls("div", "tdy-dz");
+      const dzBadge = mkCls("span", "tdy-dz-badge", "Khuy\u00ean d\u00f9ng \u00b7 Nhanh & ch\u00ednh x\u00e1c 1:1");
+      const dzTitle = mkEl("div", "font:700 13.5px/1.3 inherit;color:#0f172a", "K\u00e9o th\u1ea3 t\u1ec7p Excel (.xlsx) t\u1eeb UMS");
+      const dzSub = mkEl("div", "font-size:12px;color:#475569;margin:4px 0 12px", "H\u1ed7 tr\u1ee3 tr\u1ef1c ti\u1ebfp DSSV_*.xlsx \u00b7 t\u1ef1 nh\u1eadn di\u1ec7n MSSV & KT1\u2013KT5");
+      const dzBtn = mkBtn("tdy-btn-sm tdy-btn-primary", "Ch\u1ecdn t\u1ec7p .xlsx t\u1eeb m\u00e1y");
+      const fileInp = mkEl("input", "display:none");
+      fileInp.type = "file";
+      fileInp.accept = ".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+      dropZone.append(mkUploadSvg(), dzBadge, dzTitle, dzSub, dzBtn, fileInp);
+      dropZone.onclick = (ev) => {
+        if (ev.target !== fileInp) fileInp.click();
       };
+      dropZone.ondragover = (ev) => { ev.preventDefault(); dropZone.classList.add("is-over"); };
+      dropZone.ondragleave = () => { dropZone.classList.remove("is-over"); };
+
+      const pasteCard = mkCls("div", "tdy-panel");
+      pasteCard.style.marginBottom = "0";
+      const pHead = mkCls("div", "tdy-between");
+      pHead.style.cssText = "border-bottom:1px solid #e2e8f0;padding-bottom:6px;margin-bottom:8px";
+      const pTitle = mkEl("div", "font:700 13.5px/1.3 inherit;color:#0f172a", "Ho\u1eb7c d\u00e1n t\u1eeb Excel / Google Sheets");
+      pHead.append(pTitle, mkCls("span", "tdy-kbd", PASTE_KEY));
+      const pTa = mkCls("textarea", "tdy-ta");
+      pTa.style.height = "132px";
+      pTa.placeholder = "D\u00e1n d\u1eef li\u1ec7u t\u1eeb Excel (" + PASTE_KEY + "), n\u00ean k\u00e8m d\u00f2ng ti\u00eau \u0111\u1ec1 MSSV v\u00e0 KT1\u2013KT5...";
+      const pHints = mkCls("div", "tdy-hints");
+      pHints.append(
+        mkEl("div", "", "\u2713 Ch\u1eb7n c\u1ee9ng n\u1ebfu kh\u1edbp MSSV < 80%"),
+        mkEl("div", "", "\u2713 T\u1ef1 l\u00e0m s\u1ea1ch sai s\u1ed1 th\u1eadp ph\u00e2n Excel")
+      );
+      const pErr = mkCls("div", "tdy-note tdy-note-err");
+      pErr.style.cssText = "display:none;margin:8px 0 0";
+      pasteCard.append(pHead, pTa, pHints, pErr);
+      const inputGrid = mkCls("div", "tdy-grid-2");
+      dropZone.style.marginBottom = "0";
+      inputGrid.append(dropZone, pasteCard);
+      pm.body.append(mkStepper(1), inputGrid);
+
+      const pFoot = mkCls("div", "tdy-between");
+      const pPriv = mkEl("div", "font-size:11.5px;color:#64748b", "X\u1eed l\u00fd 100% c\u1ee5c b\u1ed9 \u00b7 Kh\u00f4ng g\u1eedi d\u1eef li\u1ec7u ra ngo\u00e0i");
+      const pBtns = mkCls("div", "tdy-row");
+      const bCancelPaste = mkBtn("", "\u0110\u00f3ng", () => pm.close(false));
+      const bNext = mkBtn("tdy-btn-primary", "Ph\u00e2n t\u00edch & Xem tr\u01b0\u1edbc \u2192");
+      pBtns.append(bCancelPaste, bNext);
+      pFoot.append(pPriv, pBtns);
+      pm.footer.append(pFoot);
+      pTa.focus();
 
       const normScore = (raw) => {
         const s = String(raw ?? "").trim();
@@ -1817,7 +1725,7 @@
             }
           } catch (err) {
             bNext.disabled = false;
-            bNext.textContent = "Ph\u00e2n t\u00edch & Xem tr\u01b0\u1edbc \u2192";
+            bNext.textContent = "Xem tr\u01b0\u1edbc \u2192";
             pErr.style.display = "block";
             pErr.textContent = err.message;
             return;
@@ -1839,7 +1747,6 @@
           fileName: meta.fileName || "",
           fileClassMismatch: meta.fileClassMismatch || "",
           skippedDisabledKts,
-          rawPaste: meta.rawPaste || "",
         });
       };
 
@@ -1868,12 +1775,33 @@
         }
       };
 
+      fileInp.onchange = () => {
+        if (fileInp.files && fileInp.files[0]) handleXlsxFile(fileInp.files[0]);
+        fileInp.value = "";
+      };
+      dropZone.ondrop = (ev) => {
+        ev.preventDefault();
+        dropZone.classList.remove("is-over");
+        const f = ev.dataTransfer && ev.dataTransfer.files && ev.dataTransfer.files[0];
+        if (f) handleXlsxFile(f);
+      };
+
+      bNext.onclick = async () => {
+        const parsed = parseMatrix(pTa.value || "");
+        if (parsed.err) {
+          pErr.style.display = "block";
+          pErr.textContent = parsed.err;
+          return;
+        }
+        await processMatrix(parsed.matrix, parsed.maxCols, { fromXlsx: false });
+      };
+
       const openPreviewModal = (st) => {
         const vm = mkModal(
           st.hasMsv
             ? "Kh\u1edbp MSSV: " + st.bestHits + "/" + st.matrix.length + " d\u00f2ng (c\u1ed9t " + (st.msvColIdx + 1) + ")"
             : "Theo th\u1ee9 t\u1ef1 t\u1eeb SV th\u1ee9 " + (startRowIdx + 1),
-          940
+          1040
         );
         vm.showFooter();
         vm.body.append(mkStepper(2));
@@ -1896,7 +1824,19 @@
           );
         }
         const mapBar = mkCls("div", "tdy-panel");
-        mapBar.append(mkCls("div", "tdy-sec-title", "Gh\u00e9p c\u1ed9t \u0111i\u1ec3m"));
+        mapBar.style.padding = "9px 12px";
+        const mapHdrRow = mkCls("div", "tdy-between");
+        mapHdrRow.style.cssText = "border-bottom:1px solid #e2e8f0;padding-bottom:5px;margin-bottom:7px";
+        const mapTitle = mkEl("div", "font:700 13px/1.3 inherit;color:#0f172a", "Gh\u00e9p c\u1ed9t \u0111i\u1ec3m");
+        const onlyEmptyLbl = mkCls("label", "tdy-chk-lbl");
+        onlyEmptyLbl.style.margin = "0";
+        onlyEmptyLbl.title = "Kh\u00f4ng ghi \u0111\u00e8 \u0111i\u1ec3m \u0111\u00e3 c\u00f3 tr\u00ean UMS";
+        const onlyEmptyChk = ce("input");
+        onlyEmptyChk.type = "checkbox";
+        onlyEmptyChk.onchange = () => rebuildPreview();
+        onlyEmptyLbl.append(onlyEmptyChk, tn("Ch\u1ec9 \u0111i\u1ec1n \u00f4 tr\u1ed1ng"));
+        mapHdrRow.append(mapTitle, onlyEmptyLbl);
+        mapBar.append(mapHdrRow);
         const mapGrid = mkCls("div", "tdy-row");
         mapGrid.style.gap = "6px";
         for (let c = 0; c < st.maxCols; c++) {
@@ -1935,68 +1875,63 @@
         }
         mapBar.append(mapGrid);
 
-        const optRow = mkCls("div", "tdy-row", undefined, "gap:4px 16px;margin-top:8px");
-        const onlyEmptyLbl = mkCls("label", "tdy-chk-lbl");
-        onlyEmptyLbl.title = "Kh\u00f4ng ghi \u0111\u00e8 \u0111i\u1ec3m \u0111\u00e3 c\u00f3 tr\u00ean UMS";
-        const onlyEmptyChk = mk("input");
-        onlyEmptyChk.type = "checkbox";
-        onlyEmptyChk.onchange = () => rebuildPreview();
-        onlyEmptyLbl.append(onlyEmptyChk, mkTxt("Ch\u1ec9 \u0111i\u1ec1n \u00f4 tr\u1ed1ng"));
-        optRow.append(onlyEmptyLbl);
-        mapBar.append(optRow);
+
 
         let noMsvChk = null;
         if (!st.hasMsv) {
-          const warnNoMsv = mkCls("label", "tdy-note tdy-note-warn tdy-chk-lbl", undefined, "margin:8px 0 0;font-weight:700");
-          noMsvChk = mk("input");
+          const warnNoMsv = mkCls("label", "tdy-note tdy-note-warn tdy-chk-lbl");
+          warnNoMsv.style.cssText = "margin:8px 0 0;font-weight:700";
+          noMsvChk = ce("input");
           noMsvChk.type = "checkbox";
           noMsvChk.onchange = () => rebuildPreview();
-          warnNoMsv.append(noMsvChk, mkTxt("D\u1eef li\u1ec7u KH\u00d4NG c\u00f3 M\u00e3 SV \u2014 t\u00f4i \u0111\u00e3 ki\u1ec3m tra kh\u1edbp \u0111\u00fang th\u1ee9 t\u1ef1 t\u1eeb SV th\u1ee9 " + (startRowIdx + 1) + " trong b\u1ea3ng xem tr\u01b0\u1edbc."));
+          warnNoMsv.append(noMsvChk, tn("D\u1eef li\u1ec7u KH\u00d4NG c\u00f3 M\u00e3 SV \u2014 t\u00f4i \u0111\u00e3 ki\u1ec3m tra kh\u1edbp \u0111\u00fang th\u1ee9 t\u1ef1 t\u1eeb SV th\u1ee9 " + (startRowIdx + 1) + " trong b\u1ea3ng xem tr\u01b0\u1edbc."));
           mapBar.append(warnNoMsv);
         }
 
-        const statsRow = mkCls("div", "tdy-between", undefined, "margin-bottom:8px");
-        const statsBar = mkCls("div", "tdy-stats");
-        const filterPills = mkCls("div", "tdy-pills");
-        let rowFilter = "all";
-        let renderedRows = [];
-        const applyRowFilter = () => {
-          tabAll.classList.toggle("is-active", rowFilter === "all");
-          tabChg.classList.toggle("is-active", rowFilter === "changed");
-          tabErr.classList.toggle("is-active", rowFilter === "err");
-          renderedRows.forEach((r) => {
-            r.tr.style.display =
-              rowFilter === "all" || (rowFilter === "changed" && r.hasChg) || (rowFilter === "err" && r.hasErr) ? "" : "none";
-          });
-        };
-        const mkTab = (key) => {
-          const b = mkCls("button", "tdy-pill" + (key === "all" ? " is-active" : ""));
+        let c3Filter = "all";
+        const c3FilterBar = mkCls("div", "tdy-between");
+        c3FilterBar.style.marginBottom = "8px";
+        const c3Pills = mkCls("div", "tdy-pills");
+        const mkC3Pill = (key, lbl) => {
+          const b = mkCls("button", "tdy-pill" + (key === "all" ? " is-active" : ""), lbl);
           b.type = "button";
+          b.dataset.f = key;
           b.onclick = () => {
-            rowFilter = key;
-            applyRowFilter();
+            c3Filter = key;
+            [...c3Pills.children].forEach((el) => el.classList.toggle("is-active", el.dataset.f === key));
+            applyC3Filter();
           };
           return b;
         };
-        const tabAll = mkTab("all");
-        const tabChg = mkTab("changed");
-        const tabErr = mkTab("err");
-        filterPills.append(tabAll, tabChg, tabErr);
-        statsRow.append(statsBar, filterPills);
-
-        const errBox = mkCls("div", "tdy-note tdy-note-err", undefined, "display:none;white-space:pre-wrap");
+        const p3All = mkC3Pill("all", "T\u1ea5t c\u1ea3");
+        const p3Chg = mkC3Pill("chg", "Thay \u0111\u1ed5i");
+        const p3Ow = mkC3Pill("ow", "Ghi \u0111\u00e8");
+        const p3Err = mkC3Pill("err", "L\u1ed7i");
+        c3Pills.append(p3All, p3Chg, p3Ow, p3Err);
+        const statsBar = mkCls("div", "tdy-stats");
+        statsBar.style.marginBottom = "0";
+        c3FilterBar.append(c3Pills, statsBar);
+        const errBox = mkCls("div", "tdy-note tdy-note-err");
+        errBox.style.cssText = "display:none;white-space:pre-wrap";
         const tblWrap = mkCls("div", "tdy-tbl-wrap");
         const logBox = mkCls("pre", "tdy-log");
+        const applyC3Filter = () => {
+          tblWrap.querySelectorAll("tbody tr").forEach((tr) => {
+            const ok = c3Filter === "all" || (c3Filter === "chg" ? tr.dataset.chg === "1" : c3Filter === "ow" ? tr.dataset.ow === "1" : tr.dataset.err === "1");
+            tr.style.display = ok ? "" : "none";
+          });
+        };
 
         const footWrap = mkCls("div", "tdy-between");
         const footNote = mkEl("div", "font-size:12.5px;color:#334155");
         const footBtns = mkCls("div", "tdy-row");
         const bBack = mkBtn("", "\u2190 Quay l\u1ea1i", () => {
           vm.close(true);
-          openInputModal(st.rawPaste || "");
+          document.body.append(pm.ov);
         });
         const bCancel = mkBtn("", "\u0110\u00f3ng", () => vm.close(false));
-        const bStop = mkBtn("tdy-btn-warn", "D\u1eebng", null, "display:none");
+        const bStop = mkBtn("tdy-btn-warn", "D\u1eebng");
+        bStop.style.display = "none";
         const bSave = mkBtn("tdy-btn-primary", "L\u01b0u \u0111i\u1ec3m");
         footBtns.append(bBack, bCancel, bStop, bSave);
         footWrap.append(footNote, footBtns);
@@ -2120,24 +2055,29 @@
           }
 
           const tbl = mkCls("table", "tdy-tbl");
-          const thead = mk("thead");
-          const hTr = mk("tr");
-          hTr.append(mkEl("th", "width:38px", "#"));
+          const thead = ce("thead");
+          const hTr = ce("tr");
+          const thIdx = mkCls("th", "", "#");
+          thIdx.style.width = "38px";
+          hTr.append(thIdx);
           if (st.hasMsv) hTr.append(mkCls("th", "", "MSSV (File)"));
           hTr.append(mkCls("th", "", "MSSV (UMS)"), mkCls("th", "", "H\u1ecd t\u00ean"));
           activeCols.forEach((ac) => hTr.append(mkCls("th", "", colLabel(ac.colCode))));
           thead.append(hTr);
 
-          const tbody = mk("tbody");
+          const tbody = ce("tbody");
           const frag = document.createDocumentFragment();
-          renderedRows = [];
-          let rowChgCnt = 0,
-            rowErrCnt = 0;
           previewRows.forEach((pr, i) => {
-            const tr = mk("tr");
-            tr.append(mkCls("td", "tdy-c-neu", String(i + 1)));
-            if (st.hasMsv) tr.append(mkCls("td", "tdy-mono", pr.fileMsv || "\u2014", "color:#0b5d56"));
-            const tdMsv = mkCls("td", "tdy-mono", undefined, "font-weight:700");
+            const tr = ce("tr");
+            const tdIdx = mkCls("td", "tdy-c-neu", String(i + 1));
+            tr.append(tdIdx);
+            if (st.hasMsv) {
+              const tdF = mkCls("td", "tdy-mono", pr.fileMsv || "\u2014");
+              tdF.style.color = "#0b5d56";
+              tr.append(tdF);
+            }
+            const tdMsv = mkCls("td", "tdy-mono");
+            tdMsv.style.fontWeight = "700";
             if (pr.targetRow) tdMsv.textContent = pr.targetRow.msv;
             else tdMsv.append(mkCls("span", "tdy-c-err", st.hasMsv ? "Ch\u01b0a c\u00f3 trong l\u1edbp" : "Kh\u00f4ng kh\u1edbp: " + pr.unmatchedKey));
             tr.append(tdMsv, mkCls("td", "", pr.targetRow ? pr.targetRow.name : "\u2014"));
@@ -2157,19 +2097,25 @@
               tr.append(td);
             });
             const hasChg = pr.cells.some((c) => c.status === "new" || c.status === "overwrite");
-            const hasErr = !pr.targetRow || pr.cells.some((c) => c.status === "err");
-            if (hasChg) rowChgCnt++;
-            if (hasErr) rowErrCnt++;
-            renderedRows.push({ tr, hasChg, hasErr });
+            const hasOw = pr.cells.some((c) => c.status === "overwrite");
+            const hasErr = !pr.targetRow || pr.cells.some((c) => c.status === "err" || c.status === "unmatched" || c.multiDec);
+            tr.dataset.chg = hasChg ? "1" : "0";
+            tr.dataset.ow = hasOw ? "1" : "0";
+            tr.dataset.err = hasErr ? "1" : "0";
             frag.append(tr);
           });
           tbody.append(frag);
           tbl.append(thead, tbody);
           tblWrap.replaceChildren(tbl);
-          tabAll.textContent = "T\u1ea5t c\u1ea3 (" + previewRows.length + ")";
-          tabChg.textContent = "Ch\u1ec9 \u00f4 thay \u0111\u1ed5i (" + rowChgCnt + ")";
-          tabErr.textContent = "L\u1ed7i (" + rowErrCnt + ")";
-          applyRowFilter();
+          const chgRowCnt = previewRows.filter((pr) => pr.cells.some((c) => c.status === "new" || c.status === "overwrite")).length;
+          const owRowCnt = previewRows.filter((pr) => pr.cells.some((c) => c.status === "overwrite")).length;
+          const errRowCnt = previewRows.filter((pr) => !pr.targetRow || pr.cells.some((c) => c.status === "err" || c.status === "unmatched" || c.multiDec)).length;
+          p3All.textContent = "T\u1ea5t c\u1ea3 (" + previewRows.length + ")";
+          p3Chg.textContent = "Thay \u0111\u1ed5i (" + chgRowCnt + ")";
+          p3Ow.textContent = "Ghi \u0111\u00e8 (" + owRowCnt + ")";
+          p3Err.textContent = "L\u1ed7i (" + errRowCnt + ")";
+          p3Err.classList.toggle("is-err", errRowCnt > 0);
+          applyC3Filter();
 
           const changedCols = activeCols.filter((ac) => (colAssignments.get(ac.colCode)?.size || 0) > 0);
           const isSingleCurCol = changedCols.length === 1 && changedCols[0].colCode === curCol;
@@ -2180,6 +2126,9 @@
               ? "S\u1ebd \u0111i\u1ec1n v\u00e0 l\u01b0u c\u1ed9t " + colLabel(curCol) + "."
               : "S\u1ebd l\u01b0u " + changedCols.length + " c\u1ed9t: " + changedCols.map((a) => colLabel(a.colCode)).join(", ") + ".";
 
+          bSave.textContent = changedCols.length
+            ? "L\u01b0u " + changedCols.length + " c\u1ed9t (" + (cntNew + cntOverwrite) + " \u00f4) l\u00ean UMS"
+            : "L\u01b0u \u0111i\u1ec3m";
           currentPlan = { activeCols: changedCols, colAssignments, isSingleCurCol, onlyEmpty };
         };
 
@@ -2325,10 +2274,9 @@
           }
         };
 
-        vm.body.append(mapBar, statsRow, errBox, tblWrap, logBox);
+        vm.body.append(mapBar, c3FilterBar, errBox, tblWrap, logBox);
         rebuildPreview();
       };
-      openInputModal("");
       return;
     }
 
@@ -2352,24 +2300,16 @@
         hasCfg
           ? "H\u1ec7 s\u1ed1 hi\u1ec7n t\u1ea1i: " + fmtHsCompact(info.cur)
           : "L\u1edbp n\u00e0y ch\u01b0a c\u00e0i h\u1ec7 s\u1ed1.",
-        720
+        800
       );
       m.showFooter();
 
       if (info.colStats.length) {
-        const ktStatMap = new Map();
-        info.colStats.forEach((c) => {
-          const mm = normText(c.label).match(/(?:kt|kiem\s*tra)\s*([1-5])\b/);
-          if (mm && !ktStatMap.has(Number(mm[1]))) ktStatMap.set(Number(mm[1]), c);
-        });
-        const totalSv = info.colStats[0] ? info.colStats[0].total : info.totalSv || 0;
-        const openKts = [1, 2, 3, 4, 5].filter((k) => (info.cur[k - 1] || 0) > 0);
-        const openStats = openKts.map((k) => ktStatMap.get(k)).filter(Boolean);
-        const avgSrc = openStats.length ? openStats : info.colStats;
-        const avgPct = avgSrc.length
-          ? Math.round(avgSrc.reduce((sum, c) => sum + (c.total ? (c.filled / c.total) * 100 : 0), 0) / avgSrc.length)
-          : 0;
         const kpiGrid = mkCls("div", "tdy-kpi-grid");
+        const totalSv = info.colStats[0] ? info.colStats[0].total : info.totalSv || 0;
+        const avgPct = Math.round(
+          info.colStats.reduce((sum, c) => sum + (c.total ? (c.filled / c.total) * 100 : 0), 0) / info.colStats.length
+        );
         const mkKpi = (lbl, val, accent) => {
           const card = mkCls("div", "tdy-kpi");
           card.append(mkCls("div", "tdy-kpi-lbl", lbl));
@@ -2380,53 +2320,57 @@
         };
         kpiGrid.append(
           mkKpi("S\u0129 s\u1ed1 l\u1edbp", totalSv + " SV", false),
-          mkKpi("C\u1ed9t KT \u0111ang m\u1edf", (openKts.length || info.colStats.length) + " / 5 c\u1ed9t", false),
+          mkKpi("C\u1ed9t KT \u0111ang m\u1edf", info.colStats.length + " / 5 c\u1ed9t", false),
           mkKpi("Ti\u1ebfn \u0111\u1ed9 trung b\u00ecnh", avgPct + "%", true)
         );
 
         const statBox = mkCls("div", "tdy-tbl-wrap");
         const stTbl = mkCls("table", "tdy-tbl");
-        const stHead = mk("thead");
-        const stHTr = mk("tr");
-        const mkTh = (txt, align) => mkEl("th", align ? "text-align:" + align : "", txt);
-        stHTr.append(
-          mkTh("C\u1ed9t \u0111i\u1ec3m"),
-          mkTh("H\u1ec7 s\u1ed1", "center"),
-          mkTh("\u0110\u00e3 nh\u1eadp (>0)", "right"),
-          mkTh("Ch\u01b0a nh\u1eadp (0.0)", "right"),
-          mkTh("Ti\u1ebfn \u0111\u1ed9", "right")
-        );
+        const stHead = ce("thead");
+        const stHTr = ce("tr");
+        ["C\u1ed9t \u0111i\u1ec3m", "H\u1ec7 s\u1ed1", "\u0110\u00e3 nh\u1eadp (>0)", "Ch\u01b0a nh\u1eadp (0.0)", "Ti\u1ebfn \u0111\u1ed9"].forEach((h, i) => {
+          const th = mkCls("th", "", h);
+          if (i >= 1) th.style.textAlign = i === 4 ? "right" : "center";
+          stHTr.append(th);
+        });
         stHead.append(stHTr);
-        const stBody = mk("tbody");
-        for (let i = 0; i < 5; i++) {
-          const k = i + 1;
-          const weight = info.cur[i] || 0;
-          const tr = mk("tr");
-          if (weight === 0) {
-            const tdOff = mkEl("td", "color:#64748b;font-style:italic", "Ch\u01b0a m\u1edf h\u1ec7 s\u1ed1");
-            tdOff.colSpan = 3;
-            tr.append(
-              mkEl("td", "font-weight:600;color:#64748b", "\u0110i\u1ec3m KT" + k),
-              mkCls("td", "tdy-mono", "\u2014", "text-align:center;color:#94a3b8"),
-              tdOff
-            );
-          } else {
-            const stat = ktStatMap.get(k) || { label: "\u0110i\u1ec3m KT" + k, filled: 0, total: totalSv };
-            const total = stat.total || totalSv;
-            const unfill = Math.max(0, total - stat.filled);
-            const pct = total ? Math.round((stat.filled / total) * 100) : 0;
+        const stBody = ce("tbody");
+        const statByKt = new Map();
+        info.colStats.forEach((c) => {
+          const mm = String(c.label || "").match(/KT\s*(\d)/i);
+          if (mm) statByKt.set(Number(mm[1]), c);
+        });
+        for (let kt = 1; kt <= 5; kt++) {
+          const hs = (info.cur && info.cur[kt - 1]) || 0;
+          const c = statByKt.get(kt);
+          const tr = ce("tr");
+          const tdLbl = mkCls("td", "tdy-mono", "KT" + kt);
+          tdLbl.style.fontWeight = "700";
+          tr.append(tdLbl);
+          if (hs > 0 && c) {
+            const pct = c.total ? Math.round((c.filled / c.total) * 100) : 0;
             const color = pct === 100 ? "#15803d" : pct > 0 ? "#0b5d56" : "#64748b";
-            const tdVal = mkCls("td", "tdy-mono", undefined, "text-align:right;font-weight:700;color:" + color + ";white-space:nowrap");
+            const tdHs = mkCls("td", "tdy-mono", "\u00d7" + hs);
+            tdHs.style.cssText = "text-align:center;font-weight:700";
+            const tdF = mkCls("td", "tdy-mono", c.filled + " / " + c.total + " SV");
+            tdF.style.cssText = "text-align:center;font-weight:700;color:" + color;
+            const tdU = mkCls("td", "tdy-mono", Math.max(0, c.total - c.filled) + " SV");
+            tdU.style.cssText = "text-align:center;color:#475569";
+            const tdVal = mkCls("td", "tdy-mono");
+            tdVal.style.cssText = "text-align:right;font-weight:700;color:" + color;
             const track = mkCls("span", "tdy-prog-track");
-            track.append(mkCls("span", "tdy-prog-fill", undefined, "width:" + pct + "%;background:" + color));
-            tdVal.append(track, mkTxt(pct + "%"));
-            tr.append(
-              mkEl("td", "font-weight:700", stat.label || "\u0110i\u1ec3m KT" + k),
-              mkCls("td", "tdy-mono", "\u00d7" + weight, "text-align:center;font-weight:700"),
-              mkCls("td", "tdy-mono", stat.filled + " SV", "text-align:right;font-weight:700;color:" + color),
-              mkCls("td", "tdy-mono", unfill + " SV", "text-align:right;color:#475569"),
-              tdVal
-            );
+            const fill = mkCls("span", "tdy-prog-fill");
+            fill.style.width = pct + "%";
+            fill.style.background = color;
+            track.append(fill);
+            tdVal.append(track, tn(pct + "%"));
+            tr.append(tdHs, tdF, tdU, tdVal);
+          } else {
+            const tdDash = mkCls("td", "tdy-mono tdy-c-neu", "\u2014");
+            tdDash.style.textAlign = "center";
+            const tdOff = mkCls("td", "tdy-muted-it", "Ch\u01b0a m\u1edf h\u1ec7 s\u1ed1");
+            tdOff.colSpan = 3;
+            tr.append(tdDash, tdOff);
           }
           stBody.append(tr);
         }
@@ -2443,13 +2387,9 @@
         );
       }
 
-      const btns = mkCls("div", "tdy-row", undefined, "justify-content:flex-end");
-      if (hasCfg && safeInputHref) {
-        btns.append(mkBtn("tdy-btn-primary", "M\u1edf trang Nh\u1eadp \u0111i\u1ec3m", () => {
-          m.close(true);
-          location.href = safeInputHref;
-        }));
-      }
+      const btns = mkCls("div", "tdy-row");
+      btns.style.justifyContent = "flex-end";
+      btns.append(mkBtn("", "\u0110\u00f3ng", () => m.close(false)));
       const cfgBtn = document.querySelector('[onclick*="teaching_NhapCauHinhDiem"]');
       if (typeof teaching_NhapCauHinhDiem === "function" || cfgBtn) {
         btns.append(mkBtn("", "C\u00e0i \u0111\u1eb7t h\u1ec7 s\u1ed1 QTHT", () => {
@@ -2458,7 +2398,12 @@
           else if (cfgBtn) cfgBtn.click();
         }));
       }
-      btns.append(mkBtn("", "\u0110\u00f3ng", () => m.close(false)));
+      if (hasCfg && safeInputHref) {
+        btns.append(mkBtn("tdy-btn-primary", "M\u1edf trang Nh\u1eadp \u0111i\u1ec3m \u2192", () => {
+          m.close(true);
+          location.href = safeInputHref;
+        }));
+      }
       m.footer.append(btns);
       return;
     }
@@ -2474,11 +2419,12 @@
     const tip = mkCls(
       "div",
       "tdy-panel",
-      "1. K\u1ebf ho\u1ea1ch gi\u1ea3ng d\u1ea1y (/Teaching/CourseList) \u2192 C\u00e0i \u0111\u1eb7t & \u0111\u1ed3ng b\u1ed9 h\u1ec7 s\u1ed1 QTHT.\n2. Nh\u1eadp \u0111i\u1ec3m QTHT (/Teaching/MiddleCourseMarkInput/...) \u2192 N\u1ea1p .xlsx ho\u1eb7c d\u00e1n \u0111i\u1ec3m nhi\u1ec1u c\u1ed9t.",
-      "white-space:pre-wrap;line-height:1.6;margin:0"
+      "1. K\u1ebf ho\u1ea1ch gi\u1ea3ng d\u1ea1y (/Teaching/CourseList) \u2192 C\u00e0i \u0111\u1eb7t & \u0111\u1ed3ng b\u1ed9 h\u1ec7 s\u1ed1 QTHT.\n2. Nh\u1eadp \u0111i\u1ec3m QTHT (/Teaching/MiddleCourseMarkInput/...) \u2192 N\u1ea1p .xlsx ho\u1eb7c d\u00e1n \u0111i\u1ec3m nhi\u1ec1u c\u1ed9t."
     );
+    tip.style.cssText = "white-space:pre-wrap;line-height:1.6;margin:0";
     m.body.append(tip);
-    const btns = mkCls("div", "tdy-row", undefined, "justify-content:flex-end");
+    const btns = mkCls("div", "tdy-row");
+    btns.style.justifyContent = "flex-end";
     if (location.origin === ALLOWED_ORIGIN) {
       btns.append(mkBtn("tdy-btn-primary", "M\u1edf K\u1ebf ho\u1ea1ch gi\u1ea3ng d\u1ea1y", () => {
         m.close(true);

@@ -1,15 +1,22 @@
-// Local-only in-memory mock of UMS endpoints & demo dataset for UI/UX Preview Studio.
+// Local-only in-memory mock of UMS endpoints & demo dataset (15 students) for UI/UX Preview Studio.
 // Never packaged into dist/ extension or bookmarklet builds.
 
 const DEMO_STUDENTS = [
-  { msv: "24Y1001", name: "Nguyễn Minh Anh" },
-  { msv: "24Y1002", name: "Trần Quốc Bảo" },
-  { msv: "24Y1003", name: "Lê Thị Hồng Châu" },
-  { msv: "24Y1004", name: "Phạm Đức Duy" },
-  { msv: "24Y1005", name: "Hoàng Thảo Nguyên" },
-  { msv: "24Y1006", name: "Vũ Gia Huy" },
-  { msv: "24Y1007", name: "Đặng Khánh Linh" },
-  { msv: "24Y1008", name: "Bùi Thanh Tùng" },
+  { msv: "24Y1001", name: "Nguyễn Minh Anh", dob: "14/03/2006", lopSh: "CĐ ĐD K18A" },
+  { msv: "24Y1002", name: "Trần Quốc Bảo", dob: "22/07/2006", lopSh: "CĐ ĐD K18A" },
+  { msv: "24Y1003", name: "Lê Thị Hồng Châu", dob: "05/11/2006", lopSh: "CĐ ĐD K18A" },
+  { msv: "24Y1004", name: "Phạm Đức Duy", dob: "19/01/2006", lopSh: "CĐ ĐD K18A" },
+  { msv: "24Y1005", name: "Hoàng Thảo Nguyên", dob: "30/05/2006", lopSh: "CĐ ĐD K18A" },
+  { msv: "24Y1006", name: "Vũ Gia Huy", dob: "11/09/2006", lopSh: "CĐ ĐD K18A" },
+  { msv: "24Y1007", name: "Đặng Khánh Linh", dob: "08/02/2006", lopSh: "CĐ ĐD K18A" },
+  { msv: "24Y1008", name: "Bùi Thanh Tùng", dob: "27/08/2006", lopSh: "CĐ ĐD K18A" },
+  { msv: "24Y1009", name: "Đỗ Ngọc Trâm", dob: "16/04/2006", lopSh: "CĐ ĐD K18A" },
+  { msv: "24Y1010", name: "Ngô Hoàng Nam", dob: "03/12/2006", lopSh: "CĐ ĐD K18A" },
+  { msv: "24Y1011", name: "Phan Thị Mỹ Duyên", dob: "25/06/2006", lopSh: "CĐ ĐD K18A" },
+  { msv: "24Y1012", name: "Lý Tuấn Kiệt", dob: "09/10/2006", lopSh: "CĐ ĐD K18A" },
+  { msv: "24Y1013", name: "Tôn Nữ Bảo Ngọc", dob: "18/05/2006", lopSh: "CĐ ĐD K18A" },
+  { msv: "24Y1014", name: "Huỳnh Công Minh", dob: "02/09/2006", lopSh: "CĐ ĐD K18A" },
+  { msv: "24Y1015", name: "Võ Thị Phương Thảo", dob: "21/11/2006", lopSh: "CĐ ĐD K18A" },
 ];
 
 const INITIAL_CLASSES = [
@@ -18,6 +25,8 @@ const INITIAL_CLASSES = [
     subjectCode: "YCS101",
     subjectName: "Giải phẫu học đại cương",
     groupName: "Nhóm 01",
+    lopSh: "CĐ ĐD K18A",
+    credits: 3,
     weights: [0, 0, 0, 0, 0],
     scores: { "1": {}, "2": {}, "3": {} },
     lockedMsvs: [],
@@ -27,6 +36,8 @@ const INITIAL_CLASSES = [
     subjectCode: "YCS101",
     subjectName: "Giải phẫu học đại cương",
     groupName: "Nhóm 02",
+    lopSh: "CĐ ĐD K18B",
+    credits: 3,
     weights: [0, 0, 0, 0, 0],
     scores: { "1": {}, "2": {}, "3": {} },
     lockedMsvs: [],
@@ -36,6 +47,8 @@ const INITIAL_CLASSES = [
     subjectCode: "SIN204",
     subjectName: "Sinh lý học cơ sở",
     groupName: "Nhóm 01",
+    lopSh: "CĐ ĐD K18A",
+    credits: 3,
     weights: [1, 2, 1, 0, 0],
     scores: {
       "1": {
@@ -47,6 +60,13 @@ const INITIAL_CLASSES = [
         "24Y1006": "0.0",
         "24Y1007": "8.5",
         "24Y1008": "7.0",
+        "24Y1009": "8.0",
+        "24Y1010": "0.0",
+        "24Y1011": "7.5",
+        "24Y1012": "0.0",
+        "24Y1013": "9.0",
+        "24Y1014": "0.0",
+        "24Y1015": "8.5",
       },
       "2": {
         "24Y1001": "8.5",
@@ -57,8 +77,19 @@ const INITIAL_CLASSES = [
         "24Y1006": "0.0",
         "24Y1007": "7.5",
         "24Y1008": "0.0",
+        "24Y1009": "8.0",
+        "24Y1010": "0.0",
+        "24Y1011": "0.0",
+        "24Y1012": "7.0",
+        "24Y1013": "0.0",
+        "24Y1014": "0.0",
+        "24Y1015": "8.0",
       },
-      "3": {},
+      "3": {
+        "24Y1001": "8.0",
+        "24Y1004": "9.0",
+        "24Y1013": "8.5",
+      },
     },
     lockedMsvs: [],
   },
@@ -67,6 +98,8 @@ const INITIAL_CLASSES = [
     subjectCode: "SIN204",
     subjectName: "Sinh lý học cơ sở",
     groupName: "Nhóm 02",
+    lopSh: "CĐ ĐD K18B",
+    credits: 3,
     weights: [1, 1, 0, 0, 0],
     scores: { "1": {}, "2": {}, "3": {} },
     lockedMsvs: [],
@@ -76,6 +109,8 @@ const INITIAL_CLASSES = [
     subjectCode: "DLS302",
     subjectName: "Dược lý lâm sàng",
     groupName: "Nhóm 01",
+    lopSh: "CĐ DS K18A",
+    credits: 2,
     weights: [1, 2, 0, 0, 0],
     scores: { "1": {}, "2": {}, "3": {} },
     lockedMsvs: [],
@@ -85,6 +120,8 @@ const INITIAL_CLASSES = [
     subjectCode: "DLS302",
     subjectName: "Dược lý lâm sàng",
     groupName: "Nhóm 02",
+    lopSh: "CĐ DS K18B",
+    credits: 2,
     weights: [0, 0, 0, 0, 0],
     scores: { "1": {}, "2": {}, "3": {} },
     lockedMsvs: [],
@@ -126,7 +163,7 @@ export function createMockUmsStore() {
       const k3 = cls.scores["3"]?.[sv.msv] || "0.0";
       return `<tr><td>${idx + 1}</td><td>${escapeXml(sv.msv)}</td><td>${escapeXml(sv.name)}</td><td>${escapeXml(k1)}</td><td>${escapeXml(k2)}</td><td>${escapeXml(k3)}</td></tr>`;
     }).join("");
-    return `<!doctype html><html><body>${inputs}<table class="table"><thead><tr><th>STT</th><th>Mã SV</th><th>Họ và tên</th><th>Điểm KT1</th><th>Điểm KT2</th><th>Điểm KT3</th></tr></thead><tbody>${rows}</tbody></table></body></html>`;
+    return `<!doctype html><html><body>${inputs}<table class="table table-bordered"><thead><tr><th>STT</th><th>Mã SV</th><th>Họ và tên</th><th>Điểm KT1</th><th>Điểm KT2</th><th>Điểm KT3</th></tr></thead><tbody>${rows}</tbody></table></body></html>`;
   }
 
   function buildMiddleCourseMarkInputHtml(cls, col) {
@@ -135,7 +172,7 @@ export function createMockUmsStore() {
       const val = colScores[sv.msv] ?? "0.0";
       return `<tr><td>${idx + 1}</td><td>${escapeXml(sv.msv)}<input type="hidden" name="sinhvien[]" value="${escapeXml(sv.msv)}" /></td><td>${escapeXml(sv.name)}</td><td><input type="text" class="input-diem" name="diem[]" value="${escapeXml(val)}" /></td></tr>`;
     }).join("");
-    return `<!doctype html><html><body><form id="formDiemQTHT"><input type="hidden" name="__RequestVerificationToken" value="preview-demo-token" /><input type="hidden" name="lophocphan" value="${escapeXml(cls.code)}" /><input type="hidden" name="cotdiem" value="${escapeXml(col)}" /><table class="table"><tbody>${rows}</tbody></table></form></body></html>`;
+    return `<!doctype html><html><body><form id="formDiemQTHT"><input type="hidden" name="__RequestVerificationToken" value="preview-demo-token" /><input type="hidden" name="lophocphan" value="${escapeXml(cls.code)}" /><input type="hidden" name="cotdiem" value="${escapeXml(col)}" /><table class="table table-bordered"><tbody>${rows}</tbody></table></form></body></html>`;
   }
 
   function installFetchInterceptor() {
@@ -257,7 +294,7 @@ export function createMockUmsStore() {
   };
 }
 
-// Build a minimal real valid uncompressed .xlsx File in-browser for drag-and-drop testing
+// Build a minimal real valid uncompressed .xlsx File in-browser (15 demo students) for drag-and-drop testing
 export function createDemoXlsxFile(fileName = "DSSV_2026-2027.1.SIN204.001.xlsx") {
   const rowsXml = [
     ["STT", "Mã sinh viên", "Họ và tên", "Điểm KT1", "Điểm KT2", "Điểm KT3", "Điểm KT4"],
@@ -269,6 +306,13 @@ export function createDemoXlsxFile(fileName = "DSSV_2026-2027.1.SIN204.001.xlsx"
     ["6", "24Y1006", "Vũ Gia Huy", "8.5", "8.0", "8.0", "8.0"],
     ["7", "24Y1007", "Đặng Khánh Linh", "", "8.5", "9.0", "8.5"],
     ["8", "24Y1008", "Bùi Thanh Tùng", "7.5", "7.0", "7.5", "7.5"],
+    ["9", "24Y1009", "Đỗ Ngọc Trâm", "8.0", "8.5", "8.0", "8.0"],
+    ["10", "24Y1010", "Ngô Hoàng Nam", "7.0", "7.5", "8.0", "7.5"],
+    ["11", "24Y1011", "Phan Thị Mỹ Duyên", "8.5", "8.0", "8.5", "8.0"],
+    ["12", "24Y1012", "Lý Tuấn Kiệt", "6.5", "7.0", "7.5", "7.0"],
+    ["13", "24Y1013", "Tôn Nữ Bảo Ngọc", "9.0", "9.0", "8.5", "9.0"],
+    ["14", "24Y1014", "Huỳnh Công Minh", "7.5", "8.0", "7.5", "8.0"],
+    ["15", "24Y1015", "Võ Thị Phương Thảo", "8.5", "8.0", "9.0", "8.5"],
   ]
     .map((cols, rIdx) => {
       const cells = cols
@@ -311,7 +355,7 @@ export function createDemoXlsxFile(fileName = "DSSV_2026-2027.1.SIN204.001.xlsx"
     ldv.setUint32(0, 0x04034b50, true);
     ldv.setUint16(4, 20, true);
     ldv.setUint16(6, 0x0800, true);
-    ldv.setUint16(8, 0, true); // stored (uncompressed)
+    ldv.setUint16(8, 0, true);
     ldv.setUint32(14, crc, true);
     ldv.setUint32(18, e.data.length, true);
     ldv.setUint32(22, e.data.length, true);
