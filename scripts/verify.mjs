@@ -1,6 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
+import crypto from "node:crypto";
+import zlib from "node:zlib";
 import assert from "node:assert/strict";
 
 const ROOT = process.cwd();
@@ -43,27 +45,93 @@ const packedFiles = [];
     else packedFiles.push(rel);
   }
 })(extDir);
+const expectedPackedFiles = [
+  "background.js",
+  "content.js",
+  "icons/icon128.png",
+  "icons/icon16.png",
+  "icons/icon32.png",
+  "icons/icon48.png",
+  "manifest.json"
+];
 assert.deepEqual(
   packedFiles,
-  [
-    "background.js",
-    "content.js",
-    "icons/icon128.png",
-    "icons/icon16.png",
-    "icons/icon32.png",
-    "icons/icon48.png",
-    "manifest.json"
-  ],
+  expectedPackedFiles,
   `Unexpected files in dist/extension: ${packedFiles.join(", ")}`
 );
 
-const zipPath = path.join(distDir, `TdyTools-UMS-Grade-Helper-${pkgVer.file_tag}.zip`);
+// Inspect actual ZIP binary: EOCD, central directory, local headers, DOS timestamps, CRC32, and inflated bytes
+const zipName = `TdyTools-UMS-Grade-Helper-${pkgVer.file_tag}.zip`;
+const zipPath = path.join(distDir, zipName);
 assert(fs.existsSync(zipPath) && fs.statSync(zipPath).size > 5000, "Extension ZIP missing or too small");
-console.log("PASS: Manifest V3, CWS version/limits, icons, release isolation, syntax, and ZIP verified");
+const zipBuf = fs.readFileSync(zipPath);
+const crcTable = new Uint32Array(256);
+for (let i = 0; i < 256; i++) {
+  let c = i;
+  for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+  crcTable[i] = c >>> 0;
+}
+function calcCrc32(buf) {
+  let c = 0xffffffff;
+  for (let i = 0; i < buf.length; i++) c = crcTable[(c ^ buf[i]) & 0xff] ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+}
+const eocdPos = zipBuf.length - 22;
+assert.equal(zipBuf.readUInt32LE(eocdPos), 0x06054b50, "ZIP EOCD signature invalid");
+const cdCount = zipBuf.readUInt16LE(eocdPos + 10);
+const cdSize = zipBuf.readUInt32LE(eocdPos + 12);
+const cdOffset = zipBuf.readUInt32LE(eocdPos + 16);
+assert.equal(cdCount, expectedPackedFiles.length, "ZIP entry count mismatch");
+assert.equal(cdOffset + cdSize, eocdPos, "ZIP central directory bounds inconsistent");
 
-console.log("=== 2. BOOKMARKLET STATIC & SYNTAX AUDIT ===");
-const bmPath = path.join(distDir, `NhapDiem_${pkgVer.file_tag}_Bookmarklet.js`);
-const bm = fs.readFileSync(bmPath, "utf8");
+const zipEntries = [];
+let cdPos = cdOffset;
+for (let i = 0; i < cdCount; i++) {
+  assert.equal(zipBuf.readUInt32LE(cdPos), 0x02014b50, `Central directory signature invalid at entry ${i}`);
+  const method = zipBuf.readUInt16LE(cdPos + 10);
+  const cdTime = zipBuf.readUInt16LE(cdPos + 12);
+  const cdDate = zipBuf.readUInt16LE(cdPos + 14);
+  const cdCrc = zipBuf.readUInt32LE(cdPos + 16);
+  const cdCompSize = zipBuf.readUInt32LE(cdPos + 20);
+  const cdUncompSize = zipBuf.readUInt32LE(cdPos + 24);
+  const nameLen = zipBuf.readUInt16LE(cdPos + 28);
+  const extraLen = zipBuf.readUInt16LE(cdPos + 30);
+  const commLen = zipBuf.readUInt16LE(cdPos + 32);
+  const lfhOffset = zipBuf.readUInt32LE(cdPos + 42);
+  const entryName = zipBuf.subarray(cdPos + 46, cdPos + 46 + nameLen).toString("utf8");
+  cdPos += 46 + nameLen + extraLen + commLen;
+
+  assert(!entryName.startsWith("/") && !entryName.includes(".."), `Unsafe ZIP entry path: ${entryName}`);
+  assert.equal(cdTime, 0x0000, `Non-deterministic DOS time on ZIP entry ${entryName}`);
+  assert.equal(cdDate, 0x0021, `Non-deterministic DOS date on ZIP entry ${entryName}`);
+
+  assert.equal(zipBuf.readUInt32LE(lfhOffset), 0x04034b50, `Local header signature invalid for ${entryName}`);
+  assert.equal(zipBuf.readUInt16LE(lfhOffset + 8), method, `Local/CD method mismatch for ${entryName}`);
+  assert.equal(zipBuf.readUInt16LE(lfhOffset + 10), cdTime, `Local/CD time mismatch for ${entryName}`);
+  assert.equal(zipBuf.readUInt16LE(lfhOffset + 12), cdDate, `Local/CD date mismatch for ${entryName}`);
+  assert.equal(zipBuf.readUInt32LE(lfhOffset + 14), cdCrc, `Local/CD CRC32 mismatch for ${entryName}`);
+  assert.equal(zipBuf.readUInt32LE(lfhOffset + 18), cdCompSize, `Local/CD compressed size mismatch for ${entryName}`);
+  assert.equal(zipBuf.readUInt32LE(lfhOffset + 22), cdUncompSize, `Local/CD uncompressed size mismatch for ${entryName}`);
+  const lfhNameLen = zipBuf.readUInt16LE(lfhOffset + 26);
+  const lfhExtraLen = zipBuf.readUInt16LE(lfhOffset + 28);
+  const dataStart = lfhOffset + 30 + lfhNameLen + lfhExtraLen;
+  const compSlice = zipBuf.subarray(dataStart, dataStart + cdCompSize);
+  const inflated = method === 8 ? zlib.inflateRawSync(compSlice) : compSlice;
+  assert.equal(inflated.length, cdUncompSize, `Inflated size mismatch for ${entryName}`);
+  assert.equal(calcCrc32(inflated), cdCrc, `CRC32 verification failed for ${entryName}`);
+  const expectedBytes = fs.readFileSync(path.join(extDir, entryName));
+  assert.equal(Buffer.compare(inflated, expectedBytes), 0, `Extracted ZIP bytes differ from dist/extension/${entryName}`);
+  zipEntries.push(entryName);
+}
+assert.deepEqual(zipEntries, expectedPackedFiles, `ZIP entry order/list mismatch: ${zipEntries.join(", ")}`);
+const zipSha = crypto.createHash("sha256").update(zipBuf).digest("hex");
+console.log(`PASS: Manifest V3, CWS version/limits, icons, release isolation, syntax, and ZIP extraction verified (${zipBuf.length} bytes, sha256=${zipSha})`);
+
+console.log("=== 2. BOOKMARKLET STATIC, SYNTAX & ARTIFACT PARITY AUDIT ===");
+const bmName = `NhapDiem_${pkgVer.file_tag}_Bookmarklet.js`;
+const bmPath = path.join(distDir, bmName);
+const bmBuf = fs.readFileSync(bmPath);
+const bm = bmBuf.toString("utf8");
 assert(bm.startsWith("javascript:"), "Must start with javascript:");
 assert(!bm.includes("__TDY_"), "Unresolved __TDY_ placeholder in bookmarklet");
 assert(!/[\r\n]/.test(bm), "Must be single line");
@@ -71,7 +139,27 @@ assert(!/%[0-9A-Fa-f]{2}/.test(bm), "Must have 0 %XX sequences");
 assert(!/[^\x20-\x7E]/.test(bm), "Must be pure printable ASCII");
 assert(bm.length < 65536, `Bookmarklet length ${bm.length} exceeds 64KB safety limit`);
 new vm.Script(bm.slice("javascript:".length));
-console.log(`PASS: Bookmarklet OK (${bm.length} chars, 1 line, 0 %XX, 0 non-ASCII)`);
+
+// Single Source of Truth: docs/ published Bookmarklet & docs/latest.json must match dist/ & version.json
+const docsDir = path.join(ROOT, "docs");
+const docsBmPath = path.join(docsDir, bmName);
+assert(fs.existsSync(docsBmPath), `Missing published Bookmarklet in docs/: docs/${bmName} (run npm run sync:docs)`);
+const docsBmBuf = fs.readFileSync(docsBmPath);
+const distBmSha = crypto.createHash("sha256").update(bmBuf).digest("hex");
+const docsBmSha = crypto.createHash("sha256").update(docsBmBuf).digest("hex");
+assert.equal(Buffer.compare(bmBuf, docsBmBuf), 0, `Artifact drift detected: docs/${bmName} (${docsBmSha}) !== dist/${bmName} (${distBmSha})`);
+assert.equal(docsBmSha, distBmSha, `SHA-256 mismatch between docs/ and dist/ Bookmarklet`);
+
+const staleDocsBms = fs.readdirSync(docsDir).filter((n) => /^NhapDiem_v.+_Bookmarklet\.js$/.test(n) && n !== bmName);
+assert.deepEqual(staleDocsBms, [], `Stale Bookmarklet files found in docs/: ${staleDocsBms.join(", ")}`);
+
+const latestJson = JSON.parse(fs.readFileSync(path.join(docsDir, "latest.json"), "utf8"));
+assert.equal(latestJson.version, pkgVer.version, "docs/latest.json version mismatch with version.json");
+assert.equal(latestJson.version_name, pkgVer.version_name, "docs/latest.json version_name mismatch with version.json");
+assert.equal(latestJson.file_tag, pkgVer.file_tag, "docs/latest.json file_tag mismatch with version.json");
+assert.equal(latestJson.artifacts?.extension_zip, zipName, "docs/latest.json extension_zip mismatch");
+assert.equal(latestJson.artifacts?.bookmarklet_js, bmName, "docs/latest.json bookmarklet_js mismatch");
+console.log(`PASS: Bookmarklet OK (${bm.length} chars, 1 line, 0 %XX, 0 non-ASCII, sha256=${distBmSha}) & docs/ byte-for-byte parity verified`);
 
 console.log("=== 3. CORE LOGIC & SECURITY REGRESSION AUDIT ===");
 assert(!coreSrc.includes("__TDY_"), "Unresolved __TDY_ placeholder in content.js");
@@ -118,6 +206,7 @@ assert(!coreSrc.includes("skipZeroChk"), "skipZeroChk must be removed so only bl
 assert(coreSrc.includes("const noChanges = cntNew + cntOverwrite === 0;"), "Missing noChanges save-button lock");
 assert(coreSrc.includes("const changedCols = activeCols.filter"), "Missing changedCols POST filter");
 assert(coreSrc.includes("const excelRowNum = rIdx + 1 + (st.skippedHeader ? 1 : 0);"), "Missing exact Excel row numbering");
+assert(!/font\s*:\s*[^;"']+\binherit\b/.test(coreSrc), "Invalid CSS font shorthand with inherit keyword found in content.js");
 console.log("PASS: Core logic, CWS security, and regression checks passed");
 
 console.log("=== 4. PUBLIC REPO PRIVACY AUDIT ===");

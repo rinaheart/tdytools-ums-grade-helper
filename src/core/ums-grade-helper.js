@@ -1238,7 +1238,7 @@
         const card = mkCls("div", "tdy-panel");
         card.style.marginBottom = "0";
         const topRow = mkCls("div", "tdy-between");
-        const titleEl = mkEl("div", "font:700 13px/1.3 inherit;color:#0f172a", (idx + 1) + ". " + g.subjectName + " (" + g.subjectCode + ")");
+        const titleEl = mkEl("div", "font-weight:700;font-size:13px;line-height:1.3;font-family:inherit;color:#0f172a", (idx + 1) + ". " + g.subjectName + " (" + g.subjectCode + ")");
         const topBtns = mkCls("div", "tdy-row");
         topBtns.style.gap = "5px";
         const bToggleCls = mkBtn("tdy-btn-xs", "\u25b6 Xem " + g.classes.length + " l\u1edbp");
@@ -2122,7 +2122,7 @@
         mapBar.style.padding = "9px 12px";
         const mapHdrRow = mkCls("div", "tdy-between");
         mapHdrRow.style.cssText = "border-bottom:1px solid #e2e8f0;padding-bottom:5px;margin-bottom:7px";
-        const mapTitle = mkEl("div", "font:700 13px/1.3 inherit;color:#0f172a", "Gh\u00e9p c\u1ed9t \u0111i\u1ec3m");
+        const mapTitle = mkEl("div", "font-weight:700;font-size:13px;line-height:1.3;font-family:inherit;color:#0f172a", "Gh\u00e9p c\u1ed9t \u0111i\u1ec3m");
         const onlyEmptyLbl = mkCls("label", "tdy-chk-lbl");
         onlyEmptyLbl.style.margin = "0";
         onlyEmptyLbl.title = "Kh\u00f4ng ghi \u0111\u00e8 \u0111i\u1ec3m \u0111\u00e3 c\u00f3 tr\u00ean UMS";

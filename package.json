@@ -10,13 +10,14 @@
     "build": "node scripts/build.mjs",
     "verify": "node scripts/verify.mjs",
     "test:preview": "node --test preview/preview-logic.test.mjs",
-    "release": "node scripts/build.mjs --sync-latest && npm run verify",
+    "sync:docs": "node scripts/build.mjs --sync-docs --sync-latest",
+    "release": "node scripts/build.mjs --sync-docs --sync-latest && npm run verify",
     "test": "node --test"
   },
   "devDependencies": {
-    "terser": "^5.31.0"
+    "terser": "5.51.4"
   },
   "dependencies": {
-    "express": "^5.3.0"
+    "express": "5.3.0"
   }
 }

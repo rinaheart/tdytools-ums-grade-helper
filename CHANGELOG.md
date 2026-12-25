@@ -1,5 +1,11 @@
 # Changelog
 
+## v2026.12.25.1616 (2026-12-25)
+- **Tái lập bản build & khóa toolchain (AUD-25)**: Bổ sung `.node-version` (`22.24.0`), khóa chính xác `terser@5.51.4` và `express@5.3.0` trong `package.json` cùng `package-lock.json`; chuyển `.github/workflows/ci.yml` và `.github/workflows/release.yml` sang `node-version-file: ".node-version"` và `npm ci` (kèm kiểm tra bất biến `package-lock.json`).
+- **Tính toàn vẹn & Single Source of Truth cho artifact**: Chuẩn hóa `createZip()` dùng sắp xếp code-point độc lập locale và mốc DOS hợp lệ cố định `1980-01-01 00:00:00` (`0x0021`); bổ sung cờ tường minh `--sync-docs` (`npm run sync:docs`) để đồng bộ Bookmarklet từ `dist/` sang `docs/` mà không làm thay đổi `docs/` khi chạy `npm run build` mặc định.
+- **Tăng cường kiểm định tĩnh & CI**: `scripts/verify.mjs` tự giải nén và kiểm tra CRC32/header/timestamp của tệp `.zip`, đối chiếu byte-for-byte và SHA-256 giữa `dist/` và `docs/`, kiểm tra không còn Bookmarklet cũ trong `docs/` và khớp `docs/latest.json`; `.github/workflows/ci.yml` chạy Build #1/#2 xác minh SHA-256 tái lập 100% trên cùng toolchain.
+- **Sửa 2 khai báo CSS `font:` shorthand tồn dư**: Thay `font:700 13px/1.3 inherit` không hợp lệ ở tiêu đề nhóm môn học (`CourseList`) và tiêu đề `"Ghép cột điểm"` (`MiddleCourseMarkInput`) bằng thuộc tính chuẩn `font-weight:700;font-size:13px;line-height:1.3;font-family:inherit;color:#0f172a`, bổ sung test hồi quy `tests/p25-remediation.test.mjs` và báo cáo `docs/audit/AUD-25-REPORT.md`. *(Lưu ý: `P0-04 Global AJAX Hooks` & `Live Request` giữ nguyên `NOT VERIFIED`; Write Gate và Bookmarklet LTS giữ `NO-GO`.)*
+
 ## v2026.12.25.1512 (2026-12-25)
 - **Khắc phục toàn vẹn dữ liệu (Pha 0 / AUD-19)**: Chặn trùng MSSV trong tệp nguồn trước khi tạo kế hoạch ghi, ghép cặp `sinhvien[]` và `diem[]` theo từng hàng `<tr>` (`extractUmsFormRows`), và theo dõi trạng thái lưu từng cột (`succeeded` / `failed` / `unknown`, không retry mù cột `unknown`).
 - **Khắc phục đồng thời, timeout và trùng MSSV DOM (Pha 0.5 / AUD-20)**: Bổ sung `createSaveGuard` khóa chống lưu chồng và khóa điều khiển UI khi đang lưu; nâng cấp `fetchWithTimeout` bao phủ cả response headers lẫn `res.text()` và thay thế toàn bộ `fetch()` thô trong `scanSingleClass`; bảo vệ trùng MSSV DOM (`buildUmsDomModel`) kể cả nhánh lưu một cột.

@@ -16,37 +16,68 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v6
 
-      - name: Setup Node.js
+      - name: Setup pinned Node.js runtime
         uses: actions/setup-node@v6
         with:
-          node-version: "26"
+          node-version-file: ".node-version"
 
-      - name: Install dependencies
-        run: npm install
+      - name: Install dependencies cleanly (npm ci) and verify lockfile immutability
+        run: |
+          LOCK_BEFORE=$(sha256sum package-lock.json | awk '{print $1}')
+          npm ci
+          LOCK_AFTER=$(sha256sum package-lock.json | awk '{print $1}')
+          if [ "$LOCK_BEFORE" != "$LOCK_AFTER" ]; then
+            echo "ERROR: package-lock.json mutated during npm ci ($LOCK_BEFORE -> $LOCK_AFTER)"
+            exit 1
+          fi
+          echo "PASS: package-lock.json unchanged after npm ci ($LOCK_AFTER)"
 
-      - name: Run automated test suite
+      - name: Run automated unit/regression test suite
         run: npm test
 
-      - name: Build Extension ZIP & Bookmarklet
-        run: npm run build
-
-      - name: Run static, security & privacy verification
-        run: npm run verify
-
-      - name: Collect build metrics
+      - name: Deterministic Build #1 & Verify (includes docs/ vs dist/ byte-for-byte parity)
         run: |
+          LATEST_BEFORE=$(sha256sum docs/latest.json | awk '{print $1}')
+          npm run build
+          LATEST_AFTER=$(sha256sum docs/latest.json | awk '{print $1}')
+          if [ "$LATEST_BEFORE" != "$LATEST_AFTER" ]; then
+            echo "ERROR: default npm run build mutated docs/latest.json"
+            exit 1
+          fi
+          npm run verify
           node -e '
             const fs = require("node:fs");
             const crypto = require("node:crypto");
             const ver = JSON.parse(fs.readFileSync("version.json", "utf8"));
             const bmPath = `dist/NhapDiem_${ver.file_tag}_Bookmarklet.js`;
             const zipPath = `dist/TdyTools-UMS-Grade-Helper-${ver.file_tag}.zip`;
-            const bm = fs.readFileSync(bmPath, "utf8");
-            const bmSha = crypto.createHash("sha256").update(bm, "utf8").digest("hex");
-            const zipSize = fs.statSync(zipPath).size;
-            console.log(`Version: ${ver.file_tag}`);
-            console.log(`Bookmarklet: ${bm.length} chars (headroom ${65536 - bm.length}), sha256=${bmSha}`);
-            console.log(`Extension ZIP: ${zipSize} bytes`);
+            const bmBuf = fs.readFileSync(bmPath);
+            const zipBuf = fs.readFileSync(zipPath);
+            const bmSha = crypto.createHash("sha256").update(bmBuf).digest("hex");
+            const zipSha = crypto.createHash("sha256").update(zipBuf).digest("hex");
+            fs.writeFileSync("/tmp/ci_build1.json", JSON.stringify({ file_tag: ver.file_tag, bmLen: bmBuf.length, bmSha, zipLen: zipBuf.length, zipSha }));
+            console.log(`Build #1 | Version: ${ver.file_tag}`);
+            console.log(`Build #1 | Bookmarklet: ${bmBuf.length} chars (headroom ${65536 - bmBuf.length}), sha256=${bmSha}`);
+            console.log(`Build #1 | Extension ZIP: ${zipBuf.length} bytes, sha256=${zipSha}`);
+          '
+
+      - name: Deterministic Build #2 & SHA-256 Reproducibility Gate
+        run: |
+          npm run build
+          node -e '
+            const fs = require("node:fs");
+            const crypto = require("node:crypto");
+            const assert = require("node:assert/strict");
+            const b1 = JSON.parse(fs.readFileSync("/tmp/ci_build1.json", "utf8"));
+            const bmPath = `dist/NhapDiem_${b1.file_tag}_Bookmarklet.js`;
+            const zipPath = `dist/TdyTools-UMS-Grade-Helper-${b1.file_tag}.zip`;
+            const bmBuf = fs.readFileSync(bmPath);
+            const zipBuf = fs.readFileSync(zipPath);
+            const bmSha2 = crypto.createHash("sha256").update(bmBuf).digest("hex");
+            const zipSha2 = crypto.createHash("sha256").update(zipBuf).digest("hex");
+            assert.equal(bmSha2, b1.bmSha, `Non-deterministic Bookmarklet build: ${b1.bmSha} !== ${bmSha2}`);
+            assert.equal(zipSha2, b1.zipSha, `Non-deterministic Extension ZIP build: ${b1.zipSha} !== ${zipSha2}`);
+            console.log(`Build #2 | PASS: Bookmarklet & ZIP SHA-256 100% identical across repeated builds`);
           '
 
       - name: Upload CI build artifacts

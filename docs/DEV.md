@@ -29,10 +29,12 @@ tdytools-ums-grade-helper/
 ## Chạy Preview Studio & Kiểm thử cục bộ
 
 ```bash
-npm install
+npm ci                # Cài đúng phiên bản đã khóa trong package-lock.json (Node theo .node-version)
+npm test              # Chạy toàn bộ bộ unit/regression test (Node test runner)
 npm run preview       # Mở Preview Studio tại http://localhost:3000 (mô phỏng UMS Hitec 3 môn / 6 lớp / 15 SV)
-npm run test:preview  # Chạy unit test cho preview-logic.mjs
-npm run release       # Build Extension + Bookmarklet và chạy toàn bộ kiểm định scripts/verify.mjs
+npm run build         # Build Extension + Bookmarklet vào dist/ (KHÔNG sửa docs/)
+npm run sync:docs     # Đồng bộ tường minh Bookmarklet từ dist/ sang docs/ và cập nhật docs/latest.json
+npm run release       # Đồng bộ docs/ + latest.json và chạy toàn bộ kiểm định scripts/verify.mjs
 ```
 
 > Thư mục `preview/` và `server.js` chỉ dùng nội bộ khi phát triển, **không bao giờ** được đóng gói vào Extension `.zip` hay Bookmarklet (được kiểm tra tự động trong `scripts/verify.mjs`).
@@ -47,12 +49,11 @@ npm run release       # Build Extension + Bookmarklet và chạy toàn bộ ki�
 
 1. Chỉnh sửa mã trong `src/core/ums-grade-helper.js` (và `preview/` nếu có).
 2. Cập nhật `version.json` (định dạng GMT+7: `yyyy.MM.dd.HHmm`) và ghi chú vào `CHANGELOG.md`.
-3. Chạy `npm run test:preview && npm run release` — đảm bảo 100% kiểm thử đạt và Bookmarklet `< 65,536` ký tự.
-4. Đồng bộ tệp `dist/NhapDiem_<file_tag>_Bookmarklet.js` sang `docs/` (xóa bản bookmarklet cũ trong `docs/`).
-5. Commit và đẩy tag phát hành:
+3. Chạy `npm test && npm run release` — tự động đồng bộ `dist/NhapDiem_<file_tag>_Bookmarklet.js` sang `docs/`, cập nhật `docs/latest.json`, xóa bản Bookmarklet cũ trong `docs/`, và xác minh khớp byte-for-byte + Bookmarklet `< 65,536` ký tự.
+4. Kiểm tra `git diff` rồi commit và đẩy tag phát hành (khi đạt Release Gate):
    ```bash
    git add .
-   git commit -m "release: v2026.12.25.1512"
-   git tag v2026.12.25.1512
+   git commit -m "release: v2026.12.25.1616"
+   git tag v2026.12.25.1616
    git push origin main --tags
    ```

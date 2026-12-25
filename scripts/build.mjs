@@ -7,7 +7,7 @@ const ROOT = process.cwd();
 const pkgVer = JSON.parse(fs.readFileSync(path.join(ROOT, "version.json"), "utf8"));
 const coreTemplate = fs.readFileSync(path.join(ROOT, "src/core/ums-grade-helper.js"), "utf8");
 
-const distDir = path.join(ROOT, "dist");
+const distDir = process.env.TDY_DIST_DIR ? path.resolve(ROOT, process.env.TDY_DIST_DIR) : path.join(ROOT, "dist");
 const extDir = path.join(distDir, "extension");
 fs.rmSync(distDir, { recursive: true, force: true });
 fs.mkdirSync(path.join(extDir, "icons"), { recursive: true });
@@ -25,9 +25,13 @@ function crc32(buf) {
   return (c ^ 0xffffffff) >>> 0;
 }
 function createZip(sourceDir, outZipPath) {
+  // Fixed valid DOS timestamp: 1980-01-01 00:00:00 (mtime=0x0000, mdate=(0<<9)|(1<<5)|1=0x0021)
+  const FIXED_DOS_TIME = 0x0000;
+  const FIXED_DOS_DATE = 0x0021;
   const entries = [];
   function walk(dir, relBase = "") {
-    for (const name of fs.readdirSync(dir).sort()) {
+    const names = fs.readdirSync(dir).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+    for (const name of names) {
       const full = path.join(dir, name);
       const rel = relBase ? relBase + "/" + name : name;
       if (fs.statSync(full).isDirectory()) walk(full, rel);
@@ -50,8 +54,8 @@ function createZip(sourceDir, outZipPath) {
     lh.writeUInt16LE(20, 4);
     lh.writeUInt16LE(0x0800, 6);
     lh.writeUInt16LE(8, 8);
-    lh.writeUInt16LE(0, 10);
-    lh.writeUInt16LE(0, 12);
+    lh.writeUInt16LE(FIXED_DOS_TIME, 10);
+    lh.writeUInt16LE(FIXED_DOS_DATE, 12);
     lh.writeUInt32LE(crc, 14);
     lh.writeUInt32LE(comp.length, 18);
     lh.writeUInt32LE(data.length, 22);
@@ -65,8 +69,8 @@ function createZip(sourceDir, outZipPath) {
     ch.writeUInt16LE(20, 6);
     ch.writeUInt16LE(0x0800, 8);
     ch.writeUInt16LE(8, 10);
-    ch.writeUInt16LE(0, 12);
-    ch.writeUInt16LE(0, 14);
+    ch.writeUInt16LE(FIXED_DOS_TIME, 12);
+    ch.writeUInt16LE(FIXED_DOS_DATE, 14);
     ch.writeUInt32LE(crc, 16);
     ch.writeUInt32LE(comp.length, 20);
     ch.writeUInt32LE(data.length, 24);
@@ -168,7 +172,22 @@ const bmPath = path.join(distDir, bmName);
 fs.writeFileSync(bmPath, "javascript:" + minified, "utf8");
 console.log(`[BUILD] Bookmarklet: dist/${bmName} (${("javascript:" + minified).length} chars)`);
 
-// 3. Sync docs/latest.json ONLY when explicitly requested via --sync-latest
+// 3. Sync docs/ published Bookmarklet ONLY when explicitly requested via --sync-docs
+if (process.argv.includes("--sync-docs")) {
+  const docsDir = path.join(ROOT, "docs");
+  for (const name of fs.readdirSync(docsDir)) {
+    if (/^NhapDiem_v.+_Bookmarklet\.js$/.test(name) && name !== bmName) {
+      fs.unlinkSync(path.join(docsDir, name));
+      console.log(`[BUILD] Removed stale docs/${name}`);
+    }
+  }
+  fs.copyFileSync(bmPath, path.join(docsDir, bmName));
+  console.log(`[BUILD] Synced docs/${bmName} from dist/${bmName}`);
+} else {
+  console.log("[BUILD] Skipped docs/ Bookmarklet sync (pass --sync-docs for explicit artifact sync)");
+}
+
+// 4. Sync docs/latest.json ONLY when explicitly requested via --sync-latest
 if (process.argv.includes("--sync-latest")) {
   const latestJson = {
     product: pkgVer.product_name,
