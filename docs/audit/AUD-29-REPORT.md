@@ -110,7 +110,7 @@
 - **Trạng thái CI:**
   - **AUD-28 CI Run #5 (`51869528060`):** **SUCCESS** trên commit `1cec9026a01cfc7e2f51ec5793c223724d07e0a7` (đã cập nhật đầy đủ vào `docs/audit/AUD-28-REPORT.md` cùng đính chính `MAX_XML_BYTES = 20 MiB` và mục Addendum).
   - **Kiểm tra cục bộ AUD-29:** `npm ci --no-audit --no-fund` PASS (lockfile bất biến), `npm audit --omit=dev` **0 vulnerabilities**, `npm test` **48/48 PASS**, `npm run verify` **4/4 PASS**.
-  - **CI Run #6 cho AUD-29:** **PENDING PUSH** (chưa commit/push theo ràng buộc phiên).
+  - **CI Run #6 cho AUD-29:** **SUCCESS** (`51875523784` trên commit `73da1a4a4471f68585a05d7390b7c142ef0436fc` — xem Mục 7 Addendum).
 
 ---
 
@@ -140,3 +140,17 @@
 | `MiddleCourseMarkInput Write` (Production UMS Live) | **NO-GO** | Chưa xác minh P0-04 Live Request / CSRF |
 | `Bookmarklet LTS` | **NO-GO** | Headroom còn `490` chars dưới trần `65,536` |
 | `Extension v2.0 Write Adapter` | **NO-GO** | Ngoài phạm vi AUD-29 |
+
+---
+
+## 7. Post-AUD-29 Addendum (Đồng bộ kết quả CI Run #6 — AUD-30.5)
+
+- **Thời điểm ghi nhận:** 2026-12-26 (trong phiên kiểm định AUD-30).
+- **Nguồn xác minh:** GitHub Actions CI Run #6 trên nhánh `main` (số liệu cung cấp làm baseline AUD-30).
+- **Commit:** `73da1a4a4471f68585a05d7390b7c142ef0436fc`
+- **GitHub Actions Run #6:** `51875523784` — **SUCCESS**
+- **Tests:** `48/48` PASS, `0` fail, `0` skip
+- **`npm audit --omit=dev`:** `0 vulnerabilities`
+- **Bookmarklet SHA-256 (bản AUD-29 tại commit trên):** `0b7ec926a822c070ce5c88315889f91dff702ed4ae24e415e3b8c406a68ef076`
+- **Extension ZIP SHA-256:** `4a181cdc02772b4399ced4b72d1639867512416138f1896915dfe4b855f50bdf`
+- **Lưu ý lịch sử:** Các số liệu Bookmarklet của AUD-29 ở Mục 1 và Mục 5 được giữ nguyên làm hồ sơ lịch sử tại commit `73da1a4a...`. Sau đó, AUD-30 thay tokenizer regex heuristic bằng Acorn AST trong `scripts/bookmarklet-compress.mjs` (chi tiết tại `docs/audit/AUD-30-REPORT.md`).
