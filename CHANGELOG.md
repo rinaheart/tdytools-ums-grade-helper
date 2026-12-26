@@ -1,5 +1,13 @@
 # Changelog
 
+## v2026.12.26.0736 (2026-12-26)
+- **Tuân thủ đầy đủ RFC 1951 Dynamic Huffman `HDIST = 1..32` (`parseXlsxBuffer`, AUD-29)**:
+  - Sửa giới hạn `HDIST` trong `verifyDeflateBoundary()` từ `1..30` sang trọn miền **`1..32`** đúng RFC 1951 §3.2.5 & §3.2.7; giữ nguyên cơ chế từ chối nghiêm ngặt khi reserved distance symbol `30` hoặc `31` thực sự xuất hiện trong dữ liệu nén (`ds > 29` -> `XLSX: ZIP deflate lỗi: <entry>`), không nhầm lẫn với việc khai báo độ dài mã (0 hoặc > 0 chưa dùng) trong header Dynamic Huffman.
+  - Do cả `node:zlib` lẫn `DecompressionStream("deflate-raw")` trên Node `v22.24.0` và Chromium `155` đều dùng `zlib` không bật `PKZIP_BUG_WORKAROUND` (từ chối `HDIST = 31/32` với `"too many length or distance symbols"`), bổ sung nhánh fallback RFC 1951 streaming vòng đệm 32 KiB có kiểm soát hạn mức mid-stream (`MAX_XML_BYTES = 20 MiB`, `MAX_XLSX_TOTAL_XML_BYTES = 24 MiB`), CRC32 gia tăng và kiểm tra biên tiêu thụ `consumed === raw.length` chỉ kích hoạt khi phát hiện `HDIST > 30`.
+- **Nâng cấp bộ nén chuỗi không mất dữ liệu cho Bookmarklet, Kiểm thử đối kháng & Tài liệu AUD-29**:
+  - Mở rộng từ điển nén chuỗi lossless trong `scripts/build.mjs` lên 2 tiền tố an toàn (`~X` & `^X`, 174 khe, tự kiểm chứng round-trip 1:1 lúc build) đồng thời khắc phục tokenizer bỏ qua regex literal (`/["']/`); giữ Bookmarklet `< 65,536` ký tự mà không cắt giảm bất kỳ tính năng hay lớp kiểm tra bảo mật nào.
+  - Bổ sung bộ test đối kháng `tests/p29-rfc1951-compliance.test.mjs` (đối chiếu chéo `node:zlib.inflateRawSync`), cập nhật CI Run #5 (`51869528060`) & đính chính `MAX_XML_BYTES = 20 MiB` trong `docs/audit/AUD-28-REPORT.md`, và lập báo cáo `docs/audit/AUD-29-REPORT.md`. *(Lưu ý: `P0-04 Global AJAX Hooks` & `Live Request` giữ `NOT VERIFIED`; Write Gate, Bookmarklet LTS và Extension v2.0 Write Adapter giữ `NO-GO`.)*
+
 ## v2026.12.26.0702 (2026-12-26)
 - **Xác minh chính xác biên luồng DEFLATE RFC 1951 (`verifyDeflateBoundary`, AUD-28)**:
   - Bổ sung bộ kiểm tra biên bit-level chuẩn RFC 1951 cho toàn bộ 3 loại khối (`BTYPE=00` Stored, `BTYPE=01` Fixed Huffman, `BTYPE=10` Dynamic Huffman; chặn `BTYPE=11`, bảng Huffman sai, `LEN ^ NLEN !== 0xffff`, khoảng cách sliding window không hợp lệ) trực tiếp trong `parseXlsxBuffer()` (0 dependency bổ sung, không cấp phát bản sao bộ đệm đầu ra).

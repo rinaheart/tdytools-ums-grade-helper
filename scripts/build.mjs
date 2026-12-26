@@ -172,10 +172,11 @@ function compressBookmarkletUnicodeStrings(src) {
   const toAsciiEsc = (s) =>
     s.replace(/[^\x00-\x7f]/g, (ch) => "\\u" + ch.charCodeAt(0).toString(16).padStart(4, "0"));
 
-  // Tokenize safely to find double-quoted expression string literals (skipping comments/other strings)
+  // Tokenize safely to find double-quoted expression string literals (skipping comments, regexes, and other strings)
   const candidates = [];
   let i = scanStart;
   const len = src.length;
+  let lastSig = "{";
   while (i < len) {
     const ch = src[i];
     if (ch === "/" && src[i + 1] === "/") {
@@ -188,6 +189,21 @@ function compressBookmarkletUnicodeStrings(src) {
       i = end < 0 ? len : end + 2;
       continue;
     }
+    if (ch === "/" && /[(=,:[!&|?{};\n+]/.test(lastSig)) {
+      // Skip JS regex literal (respecting [...] character classes and escapes)
+      i++;
+      let inClass = false;
+      while (i < len && src[i] !== "\n") {
+        if (src[i] === "\\") { i += 2; continue; }
+        if (src[i] === "[") inClass = true;
+        else if (src[i] === "]") inClass = false;
+        else if (src[i] === "/" && !inClass) { i++; break; }
+        i++;
+      }
+      while (i < len && /[a-z]/i.test(src[i])) i++;
+      lastSig = "r";
+      continue;
+    }
     if (ch === "'" || ch === "`") {
       const q = ch;
       i++;
@@ -196,19 +212,21 @@ function compressBookmarkletUnicodeStrings(src) {
         else i++;
       }
       i++;
+      lastSig = "s";
       continue;
     }
     if (ch === '"') {
       const start = i;
       i++;
-      while (i < len && src[i] !== '"') {
+      while (i < len && src[i] !== '"' && src[i] !== "\n") {
         if (src[i] === "\\") i += 2;
         else i++;
       }
       const end = i + 1;
       i = end;
+      lastSig = "s";
       const lit = src.slice(start, end);
-      if (lit.length < 8 || lit.includes("~") || lit.includes("^")) continue;
+      if (lit.length < 8 || lit.includes("\n") || lit.includes("\r") || lit.includes("~") || lit.includes("^")) continue;
       // Check surrounding tokens to guarantee expression position (not object key / case label)
       let p = start - 1;
       while (p >= 0 && /\s/.test(src[p])) p--;
@@ -221,26 +239,28 @@ function compressBookmarkletUnicodeStrings(src) {
       candidates.push({ start, end, body: toAsciiEsc(lit.slice(1, -1)) });
       continue;
     }
+    if (!/\s/.test(ch)) lastSig = ch;
     i++;
   }
 
   if (!candidates.length) return src;
-  const ATOM_RX = /\\u[0-9a-fA-F]{4}|~.|\\.|./g;
-  // 85 safe printable ASCII codes (excludes space, ", ', %, \, ^, ~, `)
+  const ATOM_RX = /\\u[0-9a-fA-F]{4}|[~^].|\\.|./g;
+  // 87 safe printable ASCII codes (excludes space, ", ', %, \, ^, ~, `)
   const CODES = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ!#$&()*+,-./:;<=>?@[]_{}|";
+  const CLEN = CODES.length;
   let tokenStreams = candidates.map((c) => c.body.match(ATOM_RX) || []);
   const dictWords = [];
 
-  for (let step = 0; step < CODES.length; step++) {
+  for (let step = 0; step < CLEN * 2; step++) {
     const counts = new Map();
     const subTokLens = new Map();
     for (const toks of tokenStreams) {
       for (let a = 0; a < toks.length; a++) {
-        if (toks[a].startsWith("~")) continue;
+        if (toks[a][0] === "~" || toks[a][0] === "^") continue;
         let sub = "";
         for (let b = a; b < Math.min(toks.length, a + 24); b++) {
           const t = toks[b];
-          if (t.startsWith("~") || t === "^") break;
+          if (t[0] === "~" || t[0] === "^") break;
           sub += t;
           if (sub.length < 4 || sub.length > 44) continue;
           counts.set(sub, (counts.get(sub) || 0) + 1);
@@ -258,15 +278,15 @@ function compressBookmarkletUnicodeStrings(src) {
         best = sub;
       }
     }
-    if (!best || bestNet <= 10) break;
-    const code = "~" + CODES[step];
+    if (!best || bestNet <= 4) break;
+    const code = (step < CLEN ? "~" : "^") + CODES[step % CLEN];
     const kLen = subTokLens.get(best);
     dictWords.push(best);
     // Replace strictly on atomic token boundaries so JS escape sequences are never split
     tokenStreams = tokenStreams.map((toks) => {
       const next = [];
       for (let a = 0; a < toks.length; ) {
-        if (a + kLen <= toks.length && !toks[a].startsWith("~")) {
+        if (a + kLen <= toks.length && toks[a][0] !== "~" && toks[a][0] !== "^") {
           let matchStr = "";
           for (let j = 0; j < kLen; j++) matchStr += toks[a + j];
           if (matchStr === best) {
@@ -283,9 +303,10 @@ function compressBookmarkletUnicodeStrings(src) {
   if (!dictWords.length) return src;
 
   const expandCheck = (s) =>
-    s.replace(/~(?!~)(.)/g, (_, ch) => {
-      const idx = CODES.indexOf(ch);
-      if (idx < 0 || idx >= dictWords.length) throw new Error("Invalid compression code: " + ch);
+    s.replace(/([~^])(.)/g, (_, p, ch) => {
+      const ci = CODES.indexOf(ch);
+      const idx = (p === "~" ? 0 : CLEN) + ci;
+      if (ci < 0 || idx >= dictWords.length) throw new Error("Invalid compression code: " + p + ch);
       return dictWords[idx];
     });
 
@@ -302,8 +323,8 @@ function compressBookmarkletUnicodeStrings(src) {
   out += src.slice(cursor);
 
   const helper =
-    `const __TDY_D="${dictWords.join("^")}".split("^");` +
-    `const __TDY_S=s=>s.replace(/~(?!~)(.)/g,(_,c)=>__TDY_D["${CODES}".indexOf(c)]);`;
+    `const __TDY_D="${dictWords.join("~")}".split("~");` +
+    `const __TDY_S=s=>s.replace(/([~^])(.)/g,(_,p,c)=>__TDY_D[(p>"^"?0:${CLEN})+"${CODES}".indexOf(c)]);`;
   const insPos = out.indexOf(anchor) + anchor.length;
   return out.slice(0, insPos) + helper + out.slice(insPos);
 }

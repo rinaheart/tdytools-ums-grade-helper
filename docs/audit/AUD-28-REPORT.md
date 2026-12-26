@@ -49,7 +49,7 @@ Trước khi chỉnh sửa `src/core/ums-grade-helper.js`, hành vi gốc của 
 Trong `parseXlsxBuffer()` (`src/core/ums-grade-helper.js`), hàm `verifyDeflateBoundary(raw, expectedOut, entryName)` kết hợp bộ giải mã canonical Huffman `mkHuff(lens, type, entryName)` (theo chuẩn RFC 1951 / mô hình `puff.c` của Mark Adler) được tích hợp trực tiếp vào `readZipXml()`:
 
 1. **Bảo toàn tuyệt đối thứ tự bảo vệ Zip-Bomb (AUD-26 `XLSX-07`)**:
-   - `DecompressionStream("deflate-raw")` vẫn chạy trước với streaming reader + mid-stream `rd.cancel()` / `w.abort()` khi vượt `MAX_XML_BYTES` (`10 MB`) hoặc `MAX_XLSX_TOTAL_XML_BYTES` (`24 MB`), đồng thời tính CRC32 incremental từng chunk.
+   - `DecompressionStream("deflate-raw")` vẫn chạy trước với streaming reader + mid-stream `rd.cancel()` / `w.abort()` khi vượt `MAX_XML_BYTES` (`20 MiB`, `20 * 1024 * 1024`) hoặc `MAX_XLSX_TOTAL_XML_BYTES` (`24 MiB`), đồng thời tính CRC32 incremental từng chunk.
    - Do đó zip bomb vẫn bị cắt ngang ngay giữa luồng trước khi đọc hết hoặc cấp phát bộ nhớ lớn.
 2. **Xác minh chính xác toàn bộ RFC 1951 stream (Zero Output-Buffer Copy)**:
    - Duyệt trực tiếp trên `raw` (`Uint8Array` đã nằm trong vùng `cs` của entry) ở mức bit (LSB-first), **không** tạo bản sao output XML thứ hai — chỉ theo dõi biến số nguyên `outLen` (tổng byte đầu ra lý thuyết) và kiểm soát sliding-window `dist <= outLen && dist <= 32768`.
@@ -75,7 +75,7 @@ Trong `parseXlsxBuffer()` (`src/core/ums-grade-helper.js`), hàm `verifyDeflateB
 
 ### 3.3. Giới hạn kỹ thuật còn tồn tại
 
-1. **Chi phí CPU giải mã 2 lượt cho XML được đọc**: Với XML entry có sử dụng DEFLATE, stream đi qua `DecompressionStream` (native C++/SIMD) và qua lượt quét bit-level `verifyDeflateBoundary` bằng JS (không copy output buffer). Thực nghiệm trên fixture multi-chunk `> 280 KB` (3.000 dòng) mất `< 200 ms` tổng thể và an toàn trong giới hạn `MAX_XML_BYTES = 10 MB`, nhưng có thể chậm hơn với sheet 8–10 MB trên thiết bị yếu.
+1. **Chi phí CPU giải mã 2 lượt cho XML được đọc**: Với XML entry có sử dụng DEFLATE, stream đi qua `DecompressionStream` (native C++/SIMD) và qua lượt quét bit-level `verifyDeflateBoundary` bằng JS (không copy output buffer). Thực nghiệm trên fixture multi-chunk `> 280 KB` (3.000 dòng) mất `< 200 ms` tổng thể và an toàn trong giới hạn `MAX_XML_BYTES = 20 MiB`, nhưng có thể chậm hơn với sheet 15–20 MiB trên thiết bị yếu.
 2. **Không xác minh các bit padding (`0..7` bit) trong byte cuối của DEFLATE**: Theo RFC 1951 §3.2.3, các bit chưa dùng còn lại trong byte chứa EOB (hoặc trước Stored block) bị bỏ qua ở mức byte; `verifyDeflateBoundary` kiểm tra chặt ở ranh giới **byte** (`consumed === raw.length`), chưa kiểm tra các bit padding phi-zero trong cùng byte cuối.
 3. **Không hỗ trợ ZIP64 hoặc mã hóa mật khẩu (Encrypted ZIP)**: Tiếp tục từ chối rõ ràng như AUD-26/AUD-27.
 
@@ -126,8 +126,8 @@ Trong `parseXlsxBuffer()` (`src/core/ums-grade-helper.js`), hàm `verifyDeflateB
 ## 5. Trạng Thái GitHub Actions CI & Cập Nhật Workflow
 
 - **AUD-27 GitHub Actions CI Run #4 (`51865951075`):** **SUCCESS** trên commit `d62baa7d67df552d62a1ac99b41f81b1a74fa34c` (đã cập nhật chính thức vào `docs/audit/AUD-27-REPORT.md` kèm phần phân biệt Browser Preview Studio cục bộ vs CI Node runner).
-- **Cập nhật CI cho AUD-28 (`.github/workflows/ci.yml`):** Đã thêm bước `npm audit --omit=dev` ngay sau `npm ci` để các lần CI chạy sau (từ Run #5 trở đi khi được push) tự động xác minh production dependencies.
-- **Trạng thái CI của AUD-28:** **PENDING PUSH** (theo ràng buộc không commit/push trong phiên này).
+- **Cập nhật CI cho AUD-28 (`.github/workflows/ci.yml`):** Đã thêm bước `npm audit --omit=dev` ngay sau `npm ci` để tự động xác minh production dependencies trên CI.
+- **Trạng thái CI của AUD-28:** **SUCCESS** — đã xác minh thực tế trên commit `1cec9026a01cfc7e2f51ec5793c223724d07e0a7`, GitHub Actions **CI Run #5 (`51869528060`) — SUCCESS**, bao gồm bước `npm audit --omit=dev` PASS (`0 vulnerabilities`).
 
 ---
 
@@ -163,7 +163,7 @@ Trong `parseXlsxBuffer()` (`src/core/ums-grade-helper.js`), hàm `verifyDeflateB
 - **P0-04 Global AJAX Hooks** & **P0-04 Live Request / CSRF:** Vẫn chưa được xác minh trên UMS production (`NOT VERIFIED`) do ràng buộc an toàn không tương tác ghi lên hệ thống thật.
 - **Bookmarklet LTS:** Quỹ dung lượng URL `< 65,536` ký tự chỉ còn `371` ký tự headroom — không phù hợp cho mở rộng tính năng dài hạn.
 - **Extension v2.0 Write Adapter:** Nằm ngoài phạm vi AUD-28.
-- **CI Run #5 cho AUD-28:** Chờ người dùng review và thực hiện commit/push thủ công (không commit/push tự động).
+- **CI Run #5 cho AUD-28:** Đã hoàn tất **SUCCESS** (`51865951075` trên commit `1cec9026a01cfc7e2f51ec5793c223724d07e0a7`, `npm audit --omit=dev` PASS).
 
 ### Release Gate Matrix
 
@@ -178,3 +178,15 @@ Trong `parseXlsxBuffer()` (`src/core/ums-grade-helper.js`), hàm `verifyDeflateB
 | `MiddleCourseMarkInput Write` (Production UMS Live) | **NO-GO** | Chưa xác minh P0-04 Live Request / CSRF |
 | `Bookmarklet LTS` | **NO-GO** | Headroom còn `371` chars dưới trần `65,536` |
 | `Extension v2.0 Write Adapter` | **NO-GO** | Ngoài phạm vi AUD-28 |
+
+---
+
+## 9. Post-AUD-28 Addendum (Đối Chiếu Thực Tế CI Run #5 & Phát Hiện Tương Thích AUD-29)
+
+1. **Xác nhận CI Run #5 thực tế:** AUD-28 (`v2026.12.26.0702`, commit `1cec9026a01cfc7e2f51ec5793c223724d07e0a7`) đã hoàn tất GitHub Actions **CI Run #5 (`51865951075`) — SUCCESS**, trong đó bước `npm audit --omit=dev` mới bổ sung chạy thành công (`0 vulnerabilities`).
+2. **Hiệu chỉnh sai lệch tài liệu hạn mức:** Mã nguồn `src/core/ums-grade-helper.js` giữ nguyên `MAX_XML_BYTES = 20 * 1024 * 1024` (`20 MiB`) từ AUD-26; các dòng mục 3.1 và 3.3 trong báo cáo này từng ghi nhầm `10 MB` đã được đính chính về `20 MiB` khớp mã nguồn (không thay đổi hằng số trong source).
+3. **Phân biệt phạm vi P1 AUD-28 và phát hiện tương thích HDIST 31/32 (AUD-29):**
+   - AUD-28 đã **đóng dứt điểm lỗ hổng bảo mật P1** về trailing bytes sau final block và luồng DEFLATE cắt cụt (`-1B` thiếu EOB).
+   - Trong quá trình rà soát tuân thủ chuẩn RFC 1951 sau AUD-28, phát hiện bộ kiểm tra `verifyDeflateBoundary()` đang dùng điều kiện `hdist > 30` (theo giới hạn chặt của `zlib` không bật `PKZIP_BUG_WORKAROUND`), khiến các luồng Dynamic Huffman hợp lệ theo RFC 1951 §3.2.7 có khai báo `HDIST = 31` hoặc `HDIST = 32` (với reserved symbols `30`/`31` không được sử dụng trong dữ liệu nén) bị từ chối oan (compliance / interoperability gap).
+   - Vấn đề tương thích này **không** làm suy yếu lớp phòng vệ trailing bytes/truncation của AUD-28, và được khắc phục toàn diện cùng bộ test đối kháng trong **AUD-29 (`docs/audit/AUD-29-REPORT.md`)**.
+

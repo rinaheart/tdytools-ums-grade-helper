@@ -59,7 +59,7 @@ npm run release       # Đồng bộ docs/ + latest.json và chạy toàn bộ k
 4. Kiểm tra `git diff` rồi commit và đẩy tag phát hành (khi đạt Release Gate):
    ```bash
    git add .
-   git commit -m "release: v2026.12.26.0702"
-   git tag v2026.12.26.0702
+   git commit -m "release: v2026.12.26.0736"
+   git tag v2026.12.26.0736
    git push origin main --tags
    ```

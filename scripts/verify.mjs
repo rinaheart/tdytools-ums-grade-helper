@@ -204,8 +204,10 @@ assert(
     coreSrc.includes('new TextDecoder("utf-8", { fatal: true })') &&
     coreSrc.includes("0x7075") &&
     coreSrc.includes("verifyDeflateBoundary") &&
-    coreSrc.includes("trailing bytes"),
-  "Missing AUD-27/AUD-28 ZIP integrity checks (incremental CRC32, Data Descriptor, fatal UTF-8 filename, 0x7075 extra, RFC 1951 DEFLATE boundary)"
+    coreSrc.includes("trailing bytes") &&
+    coreSrc.includes("hdist > 32") &&
+    coreSrc.includes("ds > 29"),
+  "Missing AUD-27/AUD-28/AUD-29 ZIP integrity checks (incremental CRC32, Data Descriptor, fatal UTF-8 filename, 0x7075 extra, RFC 1951 DEFLATE boundary & HDIST 1-32)"
 );
 assert(!coreSrc.includes("num.toFixed(2)"), "Premature toFixed(2) rounding must not exist in XLSX parser");
 assert(coreSrc.includes('t === "inlineStr"'), "Missing inlineStr support");

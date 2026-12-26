@@ -844,8 +844,24 @@
     };
     let fixLit = null;
     let fixDist = null;
-    const verifyDeflateBoundary = (raw, expectedOut, entryName) => {
-      let bp = 0, bb = 0, bc = 0, outLen = 0, bfinal = 0;
+    const verifyDeflateBoundary = (raw, expectedOut, entryName, fallback) => {
+      let bp = 0, bb = 0, bc = 0, outLen = 0, bfinal = 0, extDist = false;
+      const maxTot = fallback ? MAX_XLSX_TOTAL_XML_BYTES - totalXmlBytes : MAX_XML_BYTES;
+      const win = fallback ? new Uint8Array(32768) : null;
+      const fDec = fallback ? new TextDecoder("utf-8") : null;
+      const fParts = fallback ? [] : null;
+      let wp = 0, fCrc = 0xffffffff;
+      const flushWin = (n) => {
+        if (!n) return;
+        const sl = win.subarray(0, n);
+        fCrc = crcStep(fCrc, sl);
+        fParts.push(fDec.decode(sl, { stream: true }));
+        wp = 0;
+      };
+      const putByte = (b) => {
+        win[wp++] = b;
+        if (wp === 32768) flushWin(32768);
+      };
       const trunc = () => fail("ZIP deflate c\u1eaft c\u1ee5t: " + entryName);
       const bad = () => fail("ZIP deflate l\u1ed7i: " + entryName);
       const take = (n) => {
@@ -885,9 +901,10 @@
           bp += 4;
           if ((len ^ nlen) !== 0xffff) bad();
           if (bp + len > raw.length) trunc();
-          bp += len;
           outLen += len;
-          if (outLen > MAX_XML_BYTES) fail(Q_ERR);
+          if (outLen > MAX_XML_BYTES || outLen > maxTot) fail(Q_ERR);
+          if (fallback) for (let i = 0; i < len; i++) putByte(raw[bp + i]);
+          bp += len;
           continue;
         }
         let lTbl, dTbl;
@@ -908,7 +925,8 @@
           const hlit = take(5) + 257;
           const hdist = take(5) + 1;
           const hclen = take(4) + 4;
-          if (hlit > 286 || hdist > 30) bad();
+          if (hlit > 286 || hdist > 32) bad();
+          if (hdist > 30) extDist = true;
           const clLens = new Uint8Array(19);
           for (let i = 0; i < hclen; i++) clLens[CL_ORD[i]] = take(3);
           const clTbl = mkHuff(clLens, 0, entryName);
@@ -941,6 +959,8 @@
           const s = decSym(lTbl);
           if (s < 256) {
             outLen++;
+            if (outLen > MAX_XML_BYTES || outLen > maxTot) fail(Q_ERR);
+            if (fallback) putByte(s);
           } else if (s === 256) {
             break;
           } else {
@@ -954,13 +974,19 @@
             const dist = DIST_BASE[ds] + (de ? take(de) : 0);
             if (dist > outLen || dist > 32768) bad();
             outLen += ml;
+            if (outLen > MAX_XML_BYTES || outLen > maxTot) fail(Q_ERR);
+            if (fallback) for (let i = 0; i < ml; i++) putByte(win[(wp - dist) & 32767]);
           }
-          if (outLen > MAX_XML_BYTES) fail(Q_ERR);
         }
       }
       const consumed = bp - (bc >> 3);
       if (consumed < raw.length) fail("ZIP deflate d\u01b0 d\u1eef li\u1ec7u (trailing bytes): " + entryName);
       if (outLen !== expectedOut) bad();
+      if (!fallback) return null;
+      if (!extDist) bad();
+      flushWin(wp);
+      fParts.push(fDec.decode());
+      return { xml: fParts.join(""), crc: (fCrc ^ 0xffffffff) >>> 0, bytes: outLen };
     };
 
     let totalXmlBytes = 0;
@@ -977,6 +1003,7 @@
         totalXmlBytes += raw.length;
         return decXml.decode(raw);
       }
+      const startTotal = totalXmlBytes;
       const ds = new DecompressionStream("deflate-raw");
       const w = ds.writable.getWriter();
       const rd = ds.readable.getReader();
@@ -1006,10 +1033,17 @@
         }
         parts.push(sDec.decode());
         await writeDone;
+        if (writeErr) throw writeErr;
       } catch (e) {
         await abortStreams();
+        totalXmlBytes = startTotal;
         if (e && e.message === "XLSX: " + Q_ERR) throw e;
-        verifyDeflateBoundary(raw, us, entryName);
+        const fb = verifyDeflateBoundary(raw, us, entryName, true);
+        if (fb) {
+          if (fb.crc !== crc) fail("ZIP CRC32 sai: " + entryName);
+          totalXmlBytes += fb.bytes;
+          return fb.xml;
+        }
         fail("ZIP deflate l\u1ed7i: " + entryName);
       }
       try {
@@ -1018,7 +1052,7 @@
         parts.length = 0;
         throw e;
       }
-      if (writeErr || entryBytes !== us) {
+      if (entryBytes !== us) {
         parts.length = 0;
         fail("ZIP deflate l\u1ed7i: " + entryName);
       }
