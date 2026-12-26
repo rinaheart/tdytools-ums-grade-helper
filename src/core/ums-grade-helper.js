@@ -368,7 +368,7 @@
 
   const PASTE_KEY = /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent || "") ? "\u2318+V" : "Ctrl+V";
   const O = "#" + OVERLAY_ID;
-  const THEME_CSS = (`@{--b:#0b5d56;--bd:#cbd5e1;--tx:#0f172a;--mu:#475569;--f:"Be Vietnam Pro",-apple-system,BlinkMacSystemFont,"Segoe UI",Tahoma,Arial,sans-serif;--m:"JetBrains Mono",Consolas,Menlo,monospace;position:fixed;inset:0;$grgba(15,23,42,.45);z-index:999999;$f;justify-content:center;$p14px;$o13px/1.45 $6;$k$3;box-sizing:border-box}@ *,@ *::before,@ *::after{box-sizing:border-box}@ button,@ input,@ select,@ textarea{font-family:inherit}@ ~box,@ ~panel,@ ~tbl-wrap,@ ~stepper,@ ~kpi{$d$2;$r8px;$g#fff}@ ~box{$g#f8fafc;border-top:3px solid $1;width:100%;max-height:92vh;display:flex;flex-direction:column;box-shadow:0 12px 32px rgba(15,23,42,.22);overflow:hidden}@ ~head{$p12px 16px;border-bottom:1px solid #e2e8f0;display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:10px 12px;$g#fff;flex-shrink:0}@ ~head-l{min-width:0;flex:1}@ ~head-r{$f;gap:8px;flex-shrink:0}@ ~title-row{$f;flex-wrap:wrap;gap:8px}@ ~brand-svg{width:26px;height:26px;flex-shrink:0;display:block}@ ~title{$o700 15.5px/1.3 $6;margin:0;letter-spacing:-.01em}@ ~year{display:inline-block;$p2px 8px;$r4px;$g#fff7ed;$d#fdba74;$k#aa4400;$o700 11.5px/1.35 $6;white-space:nowrap}@ ~sub{$s12px;$k$4;$t4px;line-height:1.4}@ ~x{$dtransparent;$gtransparent;$k$4;width:32px;height:32px;$r6px;$u;$o600 20px/1 Arial,sans-serif;flex-shrink:0;$p0;display:inline-flex;align-items:center;justify-content:center}@ ~x:hover:not(:disabled){$g#f1f5f9;$k$3;$c$2}@ ~x:disabled,@ ~btn:disabled{opacity:.45;cursor:not-allowed}@ ~body{$p14px 16px;overflow-y:auto;flex:1;min-height:0;$g#f8fafc}@ ~foot{$p11px 16px;border-top:1px solid #e2e8f0;$g#fff;display:none;flex-shrink:0}@ ~sec-title{$o700 13.5px/1.3 $6;border-bottom:1px solid #e2e8f0;padding-bottom:6px;margin:0 0 10px}@ ~panel{$p12px 14px;$b10px}@ ~note{$p9px 12px;$r6px;$b10px;$s12.5px;line-height:1.45;$d$2;$g#fff}@ ~note-ok{$g#ecfdf5;$c#a7f3d0;$k#15803d}@ ~note-warn,@ ~b-ow{$g#fffbeb;$c#fde68a;$k#b45309}@ ~note-err,@ ~b-err{$g#fef2f2;$c#fecaca;$k#b91c1c}@ ~note-info,@ ~b-new,@ ~b-info{$g#f0fdfa;$c#99f6e4;$k$1}@ ~btn,@ ~inp,@ ~ta,@ ~sel{$d$2;$r6px;$g#fff}@ ~btn{display:inline-flex;align-items:center;justify-content:center;gap:5px;$p6px 13px;$k#334155;$u;$o600 12.5px/1.35 $6;white-space:nowrap}@ ~btn:hover:not(:disabled){filter:brightness(.95)}@ ~btn-sm{$p4px 10px;$s12px}@ ~btn-xs{$p2px 8px;$s11.5px}@ ~btn-primary,@ ~btn-success,@ ~btn-warn,@ ~btn-danger{$k#fff}@ ~btn-primary{$g$1;$c$1}@ ~btn-success{$g#15803d;$c#15803d}@ ~btn-warn{$g#d97706;$c#d97706}@ ~btn-danger{$g#dc2626;$c#dc2626}@ ~inp,@ ~ta,@ ~sel{$k$3;$o13px/1.4 $6;$p5px 9px}@ ~inp:focus,@ ~ta:focus,@ ~sel:focus{outline:0;$c$1;box-shadow:0 0 0 2px rgba(11,93,86,.18)}@ ~inp::placeholder,@ ~ta::placeholder{$k#94a3b8}@ ~ta{width:100%;$o12.5px/1.45 $5;resize:vertical}@ ~sel{$p3px 7px;$s12.5px}@ ~mono{font-family:$5;font-variant-numeric:tabular-nums}@ ~dz{border:1.5px dashed $1;$g#f0fdfa;$r8px;$p18px 14px;text-align:center;$u;display:flex;flex-direction:column;align-items:center;justify-content:center}@ ~dz:hover,@ ~dz.is-over{$g#ccfbf1}@ ~tbl-wrap{overflow:auto;max-height:min(50vh,440px)}@ ~tbl{width:100%;border-collapse:collapse;$s12.5px;line-height:1.45;font-variant-numeric:tabular-nums}@ ~tbl th,@ ~tbl td{$d$2;$r0;$p6px 9px;text-align:left;vertical-align:middle}@ ~tbl thead th{$g#e2e8f0;$w;position:sticky;top:0;z-index:2;border-bottom:1px solid #94a3b8}@ ~tbl tbody tr:nth-child(even){$g#f8fafc}@ ~tbl tbody tr:hover{$g#f0fdfa}@ ~stats{display:flex;flex-wrap:wrap;gap:6px;$b8px;font-variant-numeric:tabular-nums}@ ~badge{display:inline-block;$p2px 8px;$r4px;$s11.5px;$w;$dtransparent;white-space:nowrap}@ ~b-zc{$k#aa4400;$g#fff7ed;$c#fdba74}@ ~b-neu{$k$4;$g#f1f5f9;$c$2}@ ~c-new{$k$1;$g#f0fdfa;$w}@ ~c-ow{$k#b45309;$g#fffbeb;$w}@ ~c-err{$k#b91c1c;$g#fef2f2;$w}@ ~c-neu{$k#64748b}@ ~log{display:none;$t10px;$p10px 12px;$g#0f172a;$k#e2e8f0;$d#1e293b;$r6px;$o12px/1.5 $5;max-height:200px;overflow-y:auto;white-space:pre-wrap}@ ~row{$f;flex-wrap:wrap;gap:8px}@ ~between{$f;flex-wrap:wrap;justify-content:space-between;gap:8px}@ ~chk-lbl{$f;gap:6px;$s12.5px;margin:4px 0;$u}@ ~chk-lbl input{margin:0;accent-$k$1}@ ~stepper{$f;gap:8px;$p8px 12px;$b10px;$s12px;$k#64748b;flex-wrap:wrap}@ ~step{display:inline-flex;align-items:center;gap:6px;font-weight:600}@ ~step-num{width:20px;height:20px;$r999px;display:inline-flex;align-items:center;justify-content:center;$s11px;$w;$g#e2e8f0;$k$4}@ ~step.is-active{$k$1}@ ~step.is-active ~step-num{$g$1;$k#fff}@ ~step.is-done{$k#15803d}@ ~step.is-done ~step-num{$g#15803d;$k#fff}@ ~step-sep{flex:1;min-width:16px;height:1px;$g$2}@ ~grid-2{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:stretch}@ ~kpi-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;$b10px}@ ~kpi{$p10px 12px}@ ~kpi-lbl{$s11.5px;$k#64748b;font-weight:600}@ ~kpi-val{$o700 18px/1.25 $5;$t3px}@ ~prog-track{width:84px;height:6px;$g#e2e8f0;$r999px;overflow:hidden;display:inline-block;vertical-align:middle;margin-right:8px}@ ~prog-fill{display:block;height:100%;$g$1;$r999px}@ ~pills{display:inline-flex;flex-wrap:wrap;gap:4px;$g#f1f5f9;$p3px;$r6px;$d$2}@ ~pill{border:0;$gtransparent;$k$4;$p4px 10px;$r4px;$o600 12px/1.3 $6;$u;white-space:nowrap}@ ~pill.is-active,@ ~chip-on{$g$1!important;$c$1!important;$k#fff!important}@ ~pill.is-err{$k#b91c1c;$g#fef2f2}@ ~pill.is-err.is-active{$g#dc2626!important;$k#fff!important}@ ~dz-badge{display:inline-block;$p2px 8px;$r999px;$g#fff;$d#99f6e4;$k$1;$o700 11px/1.4 $6;$b8px}@ ~kbd{display:inline-block;$p1px 6px;$r4px;$g#f1f5f9;$d$2;$k$4;$o600 11px/1.4 $5}@ ~hints{$t8px;$s11.5px;$k$4;display:flex;flex-direction:column;gap:2px}@ ~muted-it{$k#64748b;font-style:italic}`).replace(/@/g, O).replace(/~/g, ".tdy-").replace(/\^media/g, "@media").replace(/\$f/g, "display:flex;align-items:center").replace(/\$r/g, "border-radius:").replace(/\$g/g, "background:").replace(/\$c/g, "border-color:").replace(/\$d/g, "border:1px solid ").replace(/\$s/g, "font-size:").replace(/\$w/g, "font-weight:700").replace(/\$t/g, "margin-top:").replace(/\$b/g, "margin-bottom:").replace(/\$1/g, "var(--b)").replace(/\$2/g, "var(--bd)").replace(/\$3/g, "var(--tx)").replace(/\$4/g, "var(--mu)").replace(/\$5/g, "var(--m)").replace(/\$6/g, "var(--f)").replace(/\$p/g, "padding:").replace(/\$k/g, "color:").replace(/\$o/g, "font:").replace(/\$u/g, "cursor:pointer");
+  const THEME_CSS = (`@{--b:#0b5d56;--bd:#cbd5e1;--tx:#0f172a;--mu:#475569;--f:system-ui,-apple-system,"Segoe UI",Arial,sans-serif;--m:"JetBrains Mono",Consolas,Menlo,monospace;position:fixed;inset:0;$grgba(15,23,42,.45);z-index:999999;$f;justify-content:center;$p14px;$o13px/1.45 $6;$k$3;box-sizing:border-box}@ *,@ *::before,@ *::after{box-sizing:border-box}@ button,@ input,@ select,@ textarea{font-family:inherit}@ ~box,@ ~panel,@ ~tbl-wrap,@ ~stepper,@ ~kpi{$d$2;$r8px;$g#fff}@ ~box{$g#f8fafc;border-top:3px solid $1;width:100%;max-height:92vh;display:flex;flex-direction:column;box-shadow:0 12px 32px rgba(15,23,42,.22);overflow:hidden}@ ~head{$p12px 16px;border-bottom:1px solid #e2e8f0;display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:10px 12px;$g#fff;flex-shrink:0}@ ~head-l{min-width:0;flex:1}@ ~head-r{$f;gap:8px;flex-shrink:0}@ ~title-row{$f;flex-wrap:wrap;gap:8px}@ ~brand-svg{width:26px;height:26px;flex-shrink:0;display:block}@ ~title{$o700 15.5px/1.3 $6;margin:0;letter-spacing:-.01em}@ ~year{display:inline-block;$p2px 8px;$r4px;$g#fff7ed;$d#fdba74;$k#aa4400;$o700 11.5px/1.35 $6;white-space:nowrap}@ ~sub{$s12px;$k$4;$t4px;line-height:1.4}@ ~x{$dtransparent;$gtransparent;$k$4;width:32px;height:32px;$r6px;$u;$o600 20px/1 Arial,sans-serif;flex-shrink:0;$p0;display:inline-flex;align-items:center;justify-content:center}@ ~x:hover:not(:disabled){$g#f1f5f9;$k$3;$c$2}@ ~x:disabled,@ ~btn:disabled{opacity:.45;cursor:not-allowed}@ ~body{$p14px 16px;overflow-y:auto;flex:1;min-height:0;$g#f8fafc}@ ~foot{$p11px 16px;border-top:1px solid #e2e8f0;$g#fff;display:none;flex-shrink:0}@ ~sec-title{$o700 13.5px/1.3 $6;border-bottom:1px solid #e2e8f0;padding-bottom:6px;margin:0 0 10px}@ ~panel{$p12px 14px;$b10px}@ ~note{$p9px 12px;$r6px;$b10px;$s12.5px;line-height:1.45;$d$2;$g#fff}@ ~note-ok,@ ~b-ok{$g#ecfdf5;$c#a7f3d0;$k#15803d}@ ~note-warn,@ ~b-ow,@ ~b-warn{$g#fffbeb;$c#fde68a;$k#b45309}@ ~note-err,@ ~b-err{$g#fef2f2;$c#fecaca;$k#b91c1c}@ ~note-info,@ ~b-new,@ ~b-info{$g#f0fdfa;$c#99f6e4;$k$1}@ ~btn,@ ~inp,@ ~ta,@ ~sel{$d$2;$r6px;$g#fff}@ ~btn{display:inline-flex;align-items:center;justify-content:center;gap:5px;$p6px 13px;$k#334155;$u;$o600 12.5px/1.35 $6;white-space:nowrap}@ ~btn:hover:not(:disabled){filter:brightness(.95)}@ ~btn-sm{$p4px 10px;$s12px}@ ~btn-xs{$p2px 8px;$s11.5px}@ ~btn-primary,@ ~btn-success,@ ~btn-warn,@ ~btn-danger{$k#fff}@ ~btn-primary{$g$1;$c$1}@ ~btn-success{$g#15803d;$c#15803d}@ ~btn-warn{$g#d97706;$c#d97706}@ ~btn-danger{$g#dc2626;$c#dc2626}@ ~inp,@ ~ta,@ ~sel{$k$3;$o13px/1.4 $6;$p5px 9px}@ ~inp:focus,@ ~ta:focus,@ ~sel:focus{outline:0;$c$1;box-shadow:0 0 0 2px rgba(11,93,86,.18)}@ ~inp::placeholder,@ ~ta::placeholder{$k#94a3b8}@ ~ta{width:100%;$o12.5px/1.45 $5;resize:vertical}@ ~sel{$p3px 7px;$s12.5px}@ ~mono{font-family:$5;font-variant-numeric:tabular-nums}@ ~dz{border:1.5px dashed $1;$g#f0fdfa;$r8px;$p18px 14px;text-align:center;$u;display:flex;flex-direction:column;align-items:center;justify-content:center}@ ~dz:hover,@ ~dz.is-over{$g#ccfbf1}@ ~tbl-wrap{overflow:auto;max-height:min(50vh,440px)}@ ~tbl{width:100%;border-collapse:collapse;$s12.5px;line-height:1.45;font-variant-numeric:tabular-nums}@ ~tbl th,@ ~tbl td{$d$2;$r0;$p6px 9px;text-align:left;vertical-align:middle}@ ~tbl thead th{$g#e2e8f0;$w;position:sticky;top:0;z-index:2;border-bottom:1px solid #94a3b8}@ ~tbl tbody tr:nth-child(even){$g#f8fafc}@ ~tbl tbody tr:hover{$g#f0fdfa}@ ~stats{display:flex;flex-wrap:wrap;gap:6px;$b8px;font-variant-numeric:tabular-nums}@ ~badge{display:inline-block;$p2px 8px;$r4px;$s11.5px;$w;$dtransparent;white-space:nowrap}@ ~b-zc{$k#aa4400;$g#fff7ed;$c#fdba74}@ ~b-neu{$k$4;$g#f1f5f9;$c$2}@ ~c-new{$k$1;$g#f0fdfa;$w}@ ~c-ow{$k#b45309;$g#fffbeb;$w}@ ~c-err{$k#b91c1c;$g#fef2f2;$w}@ ~c-neu{$k#64748b}@ ~log{display:none;$t10px;$p10px 12px;$g#0f172a;$k#e2e8f0;$d#1e293b;$r6px;$o12px/1.5 $5;max-height:200px;overflow-y:auto;white-space:pre-wrap}@ ~row{$f;flex-wrap:wrap;gap:8px}@ ~between{$f;flex-wrap:wrap;justify-content:space-between;gap:8px}@ ~chk-lbl{$f;gap:6px;$s12.5px;margin:4px 0;$u}@ ~chk-lbl input{margin:0;accent-$k$1}@ ~stepper{$f;gap:8px;$p8px 12px;$b10px;$s12px;$k#64748b;flex-wrap:wrap}@ ~step{display:inline-flex;align-items:center;gap:6px;font-weight:600}@ ~step-num{width:20px;height:20px;$r999px;display:inline-flex;align-items:center;justify-content:center;$s11px;$w;$g#e2e8f0;$k$4}@ ~step.is-active{$k$1}@ ~step.is-active ~step-num{$g$1;$k#fff}@ ~step.is-done{$k#15803d}@ ~step.is-done ~step-num{$g#15803d;$k#fff}@ ~step-sep{flex:1;min-width:16px;height:1px;$g$2}@ ~grid-2{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:stretch}@ ~pills{display:inline-flex;flex-wrap:wrap;gap:4px;$g#f1f5f9;$p3px;$r6px;$d$2}@ ~pill{border:0;$gtransparent;$k$4;$p4px 10px;$r4px;$o600 12px/1.3 $6;$u;white-space:nowrap}@ ~pill.is-active,@ ~chip-on{$g$1!important;$c$1!important;$k#fff!important}@ ~pill.is-err{$k#b91c1c;$g#fef2f2}@ ~pill.is-err.is-active{$g#dc2626!important;$k#fff!important}@ ~dz-badge{display:inline-block;$p2px 8px;$r999px;$g#fff;$d#99f6e4;$k$1;$o700 11px/1.4 $6;$b8px}@ ~kbd{display:inline-block;$p1px 6px;$r4px;$g#f1f5f9;$d$2;$k$4;$o600 11px/1.4 $5}@ ~hints{$t8px;$s11.5px;$k$4;display:flex;flex-direction:column;gap:2px}` + (__TDY_ENABLE_MARK_VIEW__ ? `@ ~kpi-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;$b10px}@ ~kpi{$p10px 12px}@ ~kpi-lbl{$s11.5px;$k#64748b;font-weight:600}@ ~kpi-val{$o700 18px/1.25 $5;$t3px}@ ~prog-track{width:84px;height:6px;$g#e2e8f0;$r999px;overflow:hidden;display:inline-block;vertical-align:middle;margin-right:8px}@ ~prog-fill{display:block;height:100%;$g$1;$r999px}@ ~muted-it{$k#64748b;font-style:italic}` : "")).replace(/@/g, O).replace(/~/g, ".tdy-").replace(/\^media/g, "@media").replace(/\$f/g, "display:flex;align-items:center").replace(/\$r/g, "border-radius:").replace(/\$g/g, "background:").replace(/\$c/g, "border-color:").replace(/\$d/g, "border:1px solid ").replace(/\$s/g, "font-size:").replace(/\$w/g, "font-weight:700").replace(/\$t/g, "margin-top:").replace(/\$b/g, "margin-bottom:").replace(/\$1/g, "var(--b)").replace(/\$2/g, "var(--bd)").replace(/\$3/g, "var(--tx)").replace(/\$4/g, "var(--mu)").replace(/\$5/g, "var(--m)").replace(/\$6/g, "var(--f)").replace(/\$p/g, "padding:").replace(/\$k/g, "color:").replace(/\$o/g, "font:").replace(/\$u/g, "cursor:pointer");
 
   const ce = (t) => document.createElement(t);
   const tn = (s) => document.createTextNode(s);
@@ -418,6 +418,65 @@
       ["M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4", "M17 8l-5-5-5 5", "M12 3v12"].forEach((d) => mk("path", { d }, g));
     });
 
+  const mkSemesterSwitcher = () => {
+    const origForm = document.getElementById("formThietLapHocKy");
+    const origYear = origForm && origForm.querySelector("#namhoc, select[name='namhoc']");
+    const origSem = origForm && origForm.querySelector("#hocky, select[name='hocky']");
+    if (!origForm || !origYear || !origSem) return null;
+
+    const wrap = mkCls("div", "tdy-panel");
+    wrap.style.cssText = "display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 12px;margin-bottom:10px;background:#fffbeb;border-color:#fde68a";
+    const lbl = mkEl("span", "font-size:12px;font-weight:700;color:#92400e", "\u0110\u1ed5i h\u1ecdc k\u1ef3:");
+
+    const mSem = SEM_LABEL.match(/H\u1ecdc k\u1ef3\s*:\s*([^,]+)/i);
+    const mYear = SEM_LABEL.match(/\b(\d{4}-\d{4})\b/);
+    const rawSem = mSem ? mSem[1].trim().toLowerCase() : "";
+    const curSemVal = rawSem === "1" || rawSem === "2" || rawSem === "3" ? rawSem : /h\u00e8/.test(rawSem) ? "3" : origSem.value;
+    const curYearVal = mYear ? mYear[1] : origYear.value;
+
+    const cloneSel = (orig, preferredVal) => {
+      const s = mkCls("select", "tdy-sel");
+      s.style.cssText = "padding:4px 8px;font-size:12px;min-width:110px";
+      const hasPref = [...orig.options].some((o) => o.value === preferredVal);
+      const targetVal = hasPref ? preferredVal : orig.value;
+      [...orig.options].forEach((o) => {
+        const opt = ce("option");
+        opt.value = o.value;
+        opt.textContent = o.textContent.trim();
+        if (o.value === targetVal) opt.selected = true;
+        s.append(opt);
+      });
+      return s;
+    };
+    const selYear = cloneSel(origYear, curYearVal);
+    const selSem = cloneSel(origSem, curSemVal);
+    const initY = selYear.value;
+    const initS = selSem.value;
+
+    const bApply = mkBtn("tdy-btn-sm tdy-btn-primary", "\u00c1p d\u1ee5ng");
+    const syncApply = () => {
+      const changed = selYear.value !== initY || selSem.value !== initS;
+      bApply.disabled = !changed;
+      bApply.textContent = changed ? "\u00c1p d\u1ee5ng h\u1ecdc k\u1ef3" : "\u0110ang ch\u1ecdn";
+    };
+    selYear.onchange = syncApply;
+    selSem.onchange = syncApply;
+    syncApply();
+
+    bApply.onclick = () => {
+      bApply.disabled = true;
+      bApply.textContent = "\u0110ang chuy\u1ec3n...";
+      origYear.value = selYear.value;
+      origSem.value = selSem.value;
+      const subBtn = origForm.querySelector('button[type="submit"], input[type="submit"]');
+      if (origForm.requestSubmit) origForm.requestSubmit(subBtn || undefined);
+      else origForm.submit();
+    };
+
+    wrap.append(lbl, selSem, selYear, bApply);
+    return wrap;
+  };
+
   const mkStepper = (activeStep) => {
     const wrap = mkCls("div", "tdy-stepper");
     const labels = ["N\u1ea1p d\u1eef li\u1ec7u", "Xem tr\u01b0\u1edbc & \u0110\u1ed1i chi\u1ebfu", "L\u01b0u l\u00ean UMS"];
@@ -461,7 +520,13 @@
 
     const headRight = mkCls("div", "tdy-head-r");
     if (SEM_LABEL) {
-      headRight.append(mkCls("span", "tdy-year", SEM_LABEL));
+      const semTag = mkCls("span", "tdy-year", SEM_LABEL + (opts.onSemClick ? " \u25be" : ""));
+      if (opts.onSemClick) {
+        semTag.style.cursor = "pointer";
+        semTag.title = "B\u1ea5m \u0111\u1ec3 \u0111\u1ed5i h\u1ecdc k\u1ef3 / n\u0103m h\u1ecdc";
+        semTag.onclick = opts.onSemClick;
+      }
+      headRight.append(semTag);
     }
     const closeBtn = mkCls("button", "tdy-x", "\u00d7");
     closeBtn.type = "button";
@@ -812,8 +877,12 @@
       if (spans[i][0] < spans[i - 1][1]) fail("ZIP entry ch\u1ed3ng l\u1ea5n.");
     }
 
-    const decXml = new TextDecoder("utf-8");
+    const U_ERR = "XML UTF-8 l\u1ed7i: ";
     const Q_ERR = "XML v\u01b0\u1ee3t gi\u1edbi h\u1ea1n an to\u00e0n.";
+    const X_ERR = "XML l\u1ed7i: ";
+    const decU = (dec, buf, nm, opt, onErr) => {
+      try { return opt ? dec.decode(buf, opt) : dec.decode(buf); } catch { if (onErr) onErr(); fail(U_ERR + nm); }
+    };
     const CL_ORD = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15];
     const LEN_BASE = [3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258];
     const DIST_BASE = [1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577];
@@ -848,14 +917,14 @@
       let bp = 0, bb = 0, bc = 0, outLen = 0, bfinal = 0, extDist = false;
       const maxTot = fallback ? MAX_XLSX_TOTAL_XML_BYTES - totalXmlBytes : MAX_XML_BYTES;
       const win = fallback ? new Uint8Array(32768) : null;
-      const fDec = fallback ? new TextDecoder("utf-8") : null;
+      const fDec = fallback ? new TextDecoder("utf-8", { fatal: true }) : null;
       const fParts = fallback ? [] : null;
       let wp = 0, fCrc = 0xffffffff;
       const flushWin = (n) => {
         if (!n) return;
         const sl = win.subarray(0, n);
         fCrc = crcStep(fCrc, sl);
-        fParts.push(fDec.decode(sl, { stream: true }));
+        fParts.push(decU(fDec, sl, entryName, { stream: true }, () => { fParts.length = 0; }));
         wp = 0;
       };
       const putByte = (b) => {
@@ -985,7 +1054,7 @@
       if (!fallback) return null;
       if (!extDist) bad();
       flushWin(wp);
-      fParts.push(fDec.decode());
+      fParts.push(decU(fDec, undefined, entryName, 0, () => { fParts.length = 0; }));
       return { xml: fParts.join(""), crc: (fCrc ^ 0xffffffff) >>> 0, bytes: outLen };
     };
 
@@ -1000,8 +1069,9 @@
       if (mth === 0) {
         if (raw.length !== us || raw.length > MAX_XML_BYTES || totalXmlBytes + raw.length > MAX_XLSX_TOTAL_XML_BYTES) fail(Q_ERR);
         if (crcOf(raw) !== crc) fail("ZIP CRC32 sai: " + entryName);
+        const s = decU(decFatal, raw, entryName);
         totalXmlBytes += raw.length;
-        return decXml.decode(raw);
+        return s;
       }
       const startTotal = totalXmlBytes;
       const ds = new DecompressionStream("deflate-raw");
@@ -1009,7 +1079,7 @@
       const rd = ds.readable.getReader();
       let writeErr = null;
       const writeDone = w.write(raw).then(() => w.close()).catch((e) => { writeErr = e; });
-      const sDec = new TextDecoder("utf-8");
+      const sDec = new TextDecoder("utf-8", { fatal: true });
       const parts = [];
       let entryBytes = 0;
       let crcAcc = 0xffffffff;
@@ -1029,15 +1099,15 @@
             fail(Q_ERR);
           }
           crcAcc = crcStep(crcAcc, value);
-          parts.push(sDec.decode(value, { stream: true }));
+          try { parts.push(sDec.decode(value, { stream: true })); } catch { await abortStreams(); fail(U_ERR + entryName); }
         }
-        parts.push(sDec.decode());
+        try { parts.push(sDec.decode()); } catch { await abortStreams(); fail(U_ERR + entryName); }
         await writeDone;
         if (writeErr) throw writeErr;
       } catch (e) {
         await abortStreams();
         totalXmlBytes = startTotal;
-        if (e && e.message === "XLSX: " + Q_ERR) throw e;
+        if (e && (e.message === "XLSX: " + Q_ERR || e.message.startsWith("XLSX: " + U_ERR))) throw e;
         const fb = verifyDeflateBoundary(raw, us, entryName, true);
         if (fb) {
           if (fb.crc !== crc) fail("ZIP CRC32 sai: " + entryName);
@@ -1064,10 +1134,58 @@
     };
 
     const parser = new DOMParser();
-    const parseXmlStrict = (xml, label) => {
+    const OO = "http://schemas.openxmlformats.org/";
+    const PO = "http://purl.oclc.org/ooxml/";
+    const SNS = [OO + "spreadsheetml/2006/main", PO + "spreadsheetml/main"];
+    const RPKG = [OO + "package/2006/relationships"];
+    const byNs = (n, ns, t) => [...n.getElementsByTagNameNS(ns, t)];
+    const checkXmlSafe = (xml, label) => {
+      const xl = xml.length;
+      let nodes = 0, depth = 0, p = 0;
+      while (p < xl) {
+        const lt = xml.indexOf("<", p);
+        if (lt < 0) break;
+        const c1 = xml[lt + 1];
+        if (c1 === "!") {
+          if (xml.startsWith("<!--", lt) || xml.startsWith("<![CDATA[", lt)) {
+            const isC = xml[lt + 2] === "-";
+            const ce = xml.indexOf(isC ? "-->" : "]]>", lt + (isC ? 4 : 9));
+            if (ce < 0) fail(X_ERR + label);
+            p = ce + 3;
+            continue;
+          }
+          if (/^<!\s*(?:DOCTYPE|ENTITY|ATTLIST|NOTATION)\b/i.test(xml.slice(lt, lt + 24))) fail("XML DTD: " + label);
+          p = lt + 2;
+          continue;
+        }
+        if (c1 === "?") {
+          const pe = xml.indexOf("?>", lt + 2);
+          if (pe < 0) fail(X_ERR + label);
+          p = pe + 2;
+          continue;
+        }
+        let j = lt + 1, q = "", attrs = 0;
+        while (j < xl) {
+          const ch = xml[j++];
+          if (q) { if (ch === q) q = ""; }
+          else if (ch === '"' || ch === "'") { q = ch; if (++attrs > 128) fail(Q_ERR); }
+          else if (ch === ">") break;
+        }
+        if (q || xml[j - 1] !== ">") fail(X_ERR + label);
+        if (c1 === "/") {
+          if (--depth < 0) fail(X_ERR + label);
+        } else if (++nodes > 500000 || (xml[j - 2] !== "/" && ++depth > 64)) fail(Q_ERR);
+        p = j;
+      }
+      if (depth) fail(X_ERR + label);
+    };
+    const parseXmlStrict = (xml, label, expRoot, expNs) => {
+      checkXmlSafe(xml, label);
       const d = parser.parseFromString(xml, "application/xml");
-      if (d.getElementsByTagName("parsererror").length || byTag(d, "parsererror").length) fail("XML l\u1ed7i: " + label);
-      return d;
+      if (d.getElementsByTagName("parsererror").length || byTag(d, "parsererror").length) fail(X_ERR + label);
+      const root = d.documentElement || (d.children && d.children[0]) || null;
+      if (!root || root.localName !== expRoot || (root.namespaceURI !== null && !expNs.includes(root.namespaceURI))) fail("XML ns/root: " + label);
+      return { doc: d, ns: root.namespaceURI };
     };
 
     // XLSX-03: Resolve target worksheet via xl/workbook.xml + xl/_rels/workbook.xml.rels
@@ -1078,11 +1196,12 @@
     if (!wbXml) fail("Thi\u1ebfu " + WB);
     const relsXml = await readZipXml(RELS);
     if (!relsXml) fail("Thi\u1ebfu " + RELS);
-    const sheets = byTag(parseXmlStrict(wbXml, WB), "sheet");
+    const wbP = parseXmlStrict(wbXml, WB, "workbook", SNS);
+    const sheets = byNs(wbP.doc, wbP.ns, "sheet");
     if (!sheets.length) fail("Kh\u00f4ng c\u00f3 worksheet.");
     const targetSheet = sheets.find((s) => !/^(very)?hidden$/i.test(getA(s, "state"))) || sheets[0];
-    const RNS1 = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
-    const RNS2 = "http://purl.oclc.org/ooxml/officeDocument/relationships";
+    const RNS1 = OO + "officeDocument/2006/relationships";
+    const RNS2 = PO + "officeDocument/relationships";
     let rid = "";
     if (targetSheet.attributes) {
       for (const a of targetSheet.attributes) {
@@ -1097,12 +1216,15 @@
     }
     if (!rid) fail("Sheet thi\u1ebfu r:id.");
 
-    const relEl = byTag(parseXmlStrict(relsXml, RELS), "Relationship").find((r) => getA(r, "Id") === rid);
+    const relP = parseXmlStrict(relsXml, RELS, "Relationships", RPKG);
+    const relMatches = byNs(relP.doc, relP.ns, "Relationship").filter((r) => getA(r, "Id") === rid);
+    if (relMatches.length > 1) fail("Relationship tr\u00f9ng: " + rid);
+    const relEl = relMatches[0];
     if (!relEl) fail("Thi\u1ebfu relationship: " + rid);
-    if (getA(relEl, "TargetMode").toLowerCase() === "external") fail("Kh\u00f4ng h\u1ed7 tr\u1ee3 External target.");
+    if (getA(relEl, "TargetMode").toLowerCase() === "external") fail("External target.");
     const rawTarget = getA(relEl, "Target");
     if (!rawTarget || /^[a-z][a-z0-9+.-]*:/i.test(rawTarget) || rawTarget.includes("\\") || rawTarget.includes("\0")) {
-      fail("Target worksheet kh\u00f4ng h\u1ee3p l\u1ec7.");
+      fail("Target kh\u00f4ng h\u1ee3p l\u1ec7.");
     }
     const normSegs = [];
     for (const seg of (rawTarget.startsWith("/") ? rawTarget.slice(1) : "xl/" + rawTarget).split("/")) {
@@ -1115,58 +1237,95 @@
       fail("Thi\u1ebfu worksheet \u0111\u00edch: " + (shKey || rawTarget));
     }
 
-    const shDoc = parseXmlStrict(await readZipXml(shKey), shKey);
+    // Read both XML payloads before DOM parsing so aggregate 24 MiB quota fails fast
+    const shXml = await readZipXml(shKey);
+    const hasSs = zipIndex.has(SS);
+    const ssXml = hasSs ? await readZipXml(SS) : null;
+    const shP = parseXmlStrict(shXml, shKey, "worksheet", SNS);
+    const shNs = shP.ns;
+    if (byNs(shP.doc, shNs, "sheetData").length !== 1) fail(X_ERR + shKey);
     const shared = [];
-    if (zipIndex.has(SS)) {
-      const ssDoc = parseXmlStrict(await readZipXml(SS), SS);
-      for (const si of byTag(ssDoc, "si")) {
-        shared.push(byTag(si, "t").map((t) => t.textContent || "").join(""));
-      }
+    if (hasSs) {
+      const ssP = parseXmlStrict(ssXml, SS, "sst", SNS);
+      const siEls = byNs(ssP.doc, ssP.ns, "si");
+      if (siEls.length > MAX_XLSX_CELLS) fail(Q_ERR);
+      for (const si of siEls) shared.push(byNs(si, ssP.ns, "t").map((t) => t.textContent || "").join(""));
     }
 
     // XLSX-01 & XLSX-02: Enforce row & total cell quotas before building matrix
-    const xmlRows = byTag(shDoc, "row");
+    const xmlRows = byNs(shP.doc, shNs, "row");
     if (xmlRows.length > MAX_XLSX_ROWS) fail("V\u01b0\u1ee3t " + MAX_XLSX_ROWS + " d\u00f2ng (" + xmlRows.length + ").");
-    const totalCells = byTag(shDoc, "c").length;
+    const totalCells = byNs(shP.doc, shNs, "c").length;
     if (totalCells > MAX_XLSX_CELLS) fail("V\u01b0\u1ee3t " + MAX_XLSX_CELLS + " \u00f4 (" + totalCells + ").");
 
-    const colIdx = (ref) => {
-      const m = String(ref || "").match(/^([A-Z]{1,3})\d+$/i);
-      if (!m) return -1;
+    const parseRef = (ref) => {
+      const m = String(ref || "").match(/^([A-Z]{1,3})([1-9]\d*)$/i);
+      if (!m) return null;
       let n = 0;
       for (const ch of m[1].toUpperCase()) n = n * 26 + (ch.charCodeAt(0) - 64);
-      return n > 0 && n <= MAX_XLSX_COLS ? n - 1 : -1;
+      const row = Number(m[2]);
+      return n > 0 && n <= MAX_XLSX_COLS && Number.isSafeInteger(row) ? [n - 1, row] : null;
     };
     const EXCEL_ERR_RX = /^#(NULL!|DIV\/0!|VALUE!|REF!|NAME\?|NUM!|N\/A|GETTING_DATA|SPILL!|CALC!|FIELD!|BLOCKED!|CONNECT!|EXTERNAL!|UNKNOWN!)$/;
     const matrix = [];
+    const seenRows = new Set();
     let maxCols = 0;
     let seenCells = 0;
     for (let rIdx = 0; rIdx < xmlRows.length; rIdx++) {
       const xr = xmlRows[rIdx];
+      const rawRn = getA(xr, "r");
+      let rn = 0;
+      if (rawRn) {
+        if (!/^[1-9]\d*$/.test(rawRn) || !Number.isSafeInteger(rn = Number(rawRn)) || seenRows.has(rn)) fail("D\u00f2ng XML: " + rawRn);
+        seenRows.add(rn);
+      }
       const rowArr = [];
-      for (const c of byTag(xr, "c")) {
+      const seenCols = new Set();
+      for (const c of byNs(xr, shNs, "c")) {
         if (++seenCells > MAX_XLSX_CELLS) fail("V\u01b0\u1ee3t " + MAX_XLSX_CELLS + " \u00f4.");
-        const cellRef = getA(c, "r") || ("R" + (getA(xr, "r") || (rIdx + 1)));
+        const rawRef = getA(c, "r");
+        const ce = "\u00d4 " + (rawRef || ("R" + (rawRn || (rIdx + 1)))) + " ";
+        const rc = parseRef(rawRef);
+        if (!rc || (rn && rc[1] !== rn) || seenCols.has(rc[0])) fail(ce + "ref");
+        const idx = rc[0];
+        seenCols.add(idx);
         const t = getA(c, "t");
-        const fEl = byTag(c, "f")[0];
-        const vEl = byTag(c, "v")[0];
+        const fEls = byNs(c, shNs, "f");
+        const vEls = byNs(c, shNs, "v");
+        if (fEls.length > 1 || vEls.length > 1) fail(ce + "XML");
+        const fEl = fEls[0];
+        const vEl = vEls[0];
+        const rawV = vEl ? (vEl.textContent || "").trim() : "";
         // XLSX-04: Reject Excel error cells
-        if (t === "e") fail("\u00d4 " + cellRef + " l\u1ed7i Excel (" + ((vEl ? (vEl.textContent || "").trim() : "") || "#ERROR!") + ").");
+        if (t === "e") fail(ce + "l\u1ed7i Excel (" + (rawV || "#ERROR!") + ").");
         // XLSX-05: Reject formula missing cached <v> (distinguish <v/> empty from missing <v>)
-        if (fEl && !vEl) fail("\u00d4 " + cellRef + " c\u00f4ng th\u1ee9c thi\u1ebfu <v> (m\u1edf & l\u01b0u l\u1ea1i b\u1eb1ng Excel).");
-        // XLSX-06: Preserve raw XML numeric/string values without premature toFixed(2)
-        const val = t === "inlineStr"
-          ? byTag(c, "t").map((el) => el.textContent || "").join("")
-          : (t === "s" ? (shared[Number(vEl ? vEl.textContent || "" : "")] ?? "") : (vEl ? vEl.textContent || "" : ""));
+        if (fEl && !vEl) fail(ce + "c\u00f4ng th\u1ee9c thi\u1ebfu <v>.");
+        let val = "";
+        if (t === "inlineStr") {
+          const isEl = !fEl && !vEl && byNs(c, shNs, "is")[0];
+          if (!isEl) fail(ce + "inlineStr");
+          val = byNs(isEl, shNs, "t").map((el) => el.textContent || "").join("");
+        } else if (t === "s") {
+          const si = !fEl && hasSs && vEl && /^\d+$/.test(rawV) ? Number(rawV) : -1;
+          if (!Number.isSafeInteger(si) || si < 0 || si >= shared.length) fail(ce + "sharedString");
+          val = shared[si];
+        } else if (t === "b") {
+          if (vEl && rawV !== "1" && rawV !== "0") fail(ce + "bool");
+          val = vEl ? (rawV === "1" ? "TRUE" : "FALSE") : "";
+        } else if (t === "" || t === "n" || t === "str" || t === "d") {
+          // XLSX-06: Preserve raw XML numeric/string values without premature toFixed(2)
+          val = vEl ? vEl.textContent || "" : "";
+        } else {
+          fail(ce + "type: " + t);
+        }
         const trimmed = String(val).trim();
-        if (EXCEL_ERR_RX.test(trimmed)) fail("\u00d4 " + cellRef + " l\u1ed7i Excel (" + trimmed + ").");
-        const idx = colIdx(getA(c, "r"));
-        if (idx < 0) continue;
+        if (EXCEL_ERR_RX.test(trimmed)) fail(ce + "l\u1ed7i Excel (" + trimmed + ").");
         rowArr[idx] = trimmed;
         if (idx + 1 > maxCols) maxCols = idx + 1;
       }
       if (rowArr.some((x) => x !== undefined && x !== "")) matrix.push(rowArr);
     }
+    if (seenCells !== totalCells) fail(X_ERR + shKey);
     matrix.forEach((r) => {
       for (let i = 0; i < maxCols; i++) if (r[i] === undefined) r[i] = "";
     });
@@ -1175,14 +1334,25 @@
 
   try {
     if (location.origin !== ALLOWED_ORIGIN) {
-      const wm = mkModal("TdyTools - UMS Grade Helper ch\u1ec9 ho\u1ea1t \u0111\u1ed9ng tr\u00ean c\u1ed5ng " + ALLOWED_ORIGIN + ".", 520);
+      const wm = mkModal("Ch\u1ec9 h\u1ed7 tr\u1ee3 tr\u00ean c\u1ed5ng Gi\u1ea3ng vi\u00ean UMS", 580);
+      wm.showFooter();
       wm.body.append(
         mkCls(
           "div",
           "tdy-note tdy-note-warn",
-          "Trang hi\u1ec7n t\u1ea1i (" + location.origin + ") kh\u00f4ng ph\u1ea3i c\u1ed5ng \u0111\u00e0o t\u1ea1o UMS \u0111\u01b0\u1ee3c h\u1ed7 tr\u1ee3. H\u00e3y m\u1edf \u0111\u00fang " + ALLOWED_ORIGIN + " r\u1ed3i b\u1ea5m l\u1ea1i."
+          "Trang hi\u1ec7n t\u1ea1i (" + location.origin + ") kh\u00f4ng ph\u1ea3i c\u1ed5ng UMS (" + ALLOWED_ORIGIN + "). B\u1ea5m n\u00fat b\u00ean d\u01b0\u1edbi \u0111\u1ec3 m\u1edf th\u1eb3ng c\u1ed5ng UMS."
         )
       );
+      const wBtns = mkCls("div", "tdy-row");
+      wBtns.style.justifyContent = "flex-end";
+      wBtns.append(
+        mkBtn("", "\u0110\u00f3ng", () => wm.close(false)),
+        mkBtn("tdy-btn-primary", "M\u1edf c\u1ed5ng UMS \u2192", () => {
+          window.open(ALLOWED_ORIGIN + "/giangvien/Teaching/CourseList", "_blank", "noopener,noreferrer");
+          wm.close(true);
+        })
+      );
+      wm.footer.append(wBtns);
       return;
     }
     // =========================================================================
@@ -1310,9 +1480,20 @@
       });
 
       const historyMap = lsLoad();
+      const semBar = mkSemesterSwitcher();
+      if (semBar) semBar.style.display = "none";
       const m = mkModal(
-        "Nh\u1eadp h\u1ec7 s\u1ed1 " + HS_ALLOWED_TEXT + " (t\u1ed1i \u0111a 5 c\u1ed9t) ho\u1eb7c d\u00f9ng \u0110\u1ed3ng b\u1ed9 B\u1ed9 m\u00f4n.",
-        1020
+        __TDY_ENABLE_DEPT_SYNC__
+          ? "Nh\u1eadp h\u1ec7 s\u1ed1 " + HS_ALLOWED_TEXT + " (t\u1ed1i \u0111a 5 c\u1ed9t) ho\u1eb7c d\u00f9ng \u0110\u1ed3ng b\u1ed9 B\u1ed9 m\u00f4n."
+          : "Xem tr\u1ea1ng th\u00e1i l\u1edbp, c\u00e0i h\u1ec7 s\u1ed1 QTHT ho\u1eb7c b\u1ea5m Nh\u1eadp \u2192 \u0111\u1ec3 v\u00e0o nh\u1eadp \u0111i\u1ec3m.",
+        1020,
+        semBar
+          ? {
+              onSemClick: () => {
+                semBar.style.display = semBar.style.display === "none" ? "flex" : "none";
+              },
+            }
+          : {}
       );
       m.showFooter();
 
@@ -1346,7 +1527,7 @@
             " m\u00f4n) \u0111\u00e3 c\u00e0i h\u1ec7 s\u1ed1 QTHT" +
             (scoreCnt ? " (" + scoreCnt + " \u0111\u00e3 c\u00f3 \u0111i\u1ec3m)" : "") +
             (unkCnt ? " \u00b7 " + unkCnt + " ch\u01b0a r\u00f5 \u0111i\u1ec3m" : "") +
-            ".";
+            " \u00b7 B\u1ea5m Nh\u1eadp \u2192 \u1edf t\u1eebng l\u1edbp \u0111\u1ec3 v\u00e0o nh\u1eadp \u0111i\u1ec3m.";
         } else {
           banner.className = "tdy-note tdy-note-warn";
           banner.textContent =
@@ -1533,11 +1714,34 @@
             else if (cls._wasLocked) cls.chk.checked = true;
             cls._wasLocked = !ev.allowed;
 
-            cls.badge.textContent = ev.badge;
-            cls.badge.className = "tdy-badge " + ev.cls;
+            const hasHs = !cls.err && cls.cur && cls.cur.some((v) => v > 0);
             cls.cfgSpan.textContent = cls.err
-              ? "L\u1ed7i: " + cls.err
-              : "[" + (cls.cur ? cls.cur.join(",") : "?") + "]" + (cls.scoreStatus === "yes" ? " \u2022 c\u00f3 \u0111i\u1ec3m" : "");
+              ? "L\u1ed7i"
+              : hasHs
+                ? cls.cur.filter((v) => v > 0).join(",")
+                : "Ch\u01b0a c\u00e0i";
+            if (targetNums) {
+              cls.badge.textContent = ev.badge;
+              cls.badge.className = "tdy-badge " + ev.cls;
+            } else if (cls.err) {
+              cls.badge.textContent = "L\u1ed7i \u0111\u1ecdc";
+              cls.badge.className = "tdy-badge tdy-b-err";
+            } else if (!hasHs) {
+              cls.badge.textContent = "Ch\u01b0a c\u00e0i HS";
+              cls.badge.className = "tdy-badge tdy-b-warn";
+            } else if (cls.scoreStatus === "yes") {
+              cls.badge.textContent = "\u0110\u00e3 c\u00f3 \u0111i\u1ec3m";
+              cls.badge.className = "tdy-badge tdy-b-ok";
+            } else if (cls.scoreStatus === "unknown") {
+              cls.badge.textContent = "Ch\u01b0a r\u00f5 \u0111i\u1ec3m";
+              cls.badge.className = "tdy-badge tdy-b-warn";
+            } else {
+              cls.badge.textContent = "Ch\u01b0a c\u00f3 \u0111i\u1ec3m";
+              cls.badge.className = "tdy-badge tdy-b-neu";
+            }
+            if (cls.bGo) {
+              cls.bGo.className = "tdy-btn tdy-btn-sm" + (hasHs ? " tdy-btn-primary" : "");
+            }
 
             if (targetNums) {
               if (ev.allowed && cls.chk.checked && !ev.willSkipMatch) {
@@ -1602,7 +1806,8 @@
         const topBtns = mkCls("div", "tdy-row");
         topBtns.style.gap = "5px";
         const bToggleCls = mkBtn("tdy-btn-xs", "\u25b6 Xem " + g.classes.length + " l\u1edbp");
-        const bResetSub = mkBtn("tdy-btn-xs tdy-btn-danger", "\u0110\u1eb7t l\u1ea1i 0");
+        const bResetSub = mkBtn("tdy-btn-xs", "\u0110\u1eb7t l\u1ea1i 0");
+        bResetSub.style.cssText = "border-color:#fca5a5;color:#b91c1c;background:#fff";
         topBtns.append(bToggleCls, bResetSub);
         topRow.append(titleEl, topBtns);
 
@@ -1616,7 +1821,9 @@
         const cHTr = ce("tr");
         const thChk = mkCls("th", "", "Ch\u1ecdn");
         thChk.style.width = "48px";
-        cHTr.append(thChk, mkCls("th", "", "M\u00e3 l\u1edbp h\u1ecdc ph\u1ea7n"), mkCls("th", "", "H\u1ec7 s\u1ed1 hi\u1ec7n t\u1ea1i"), mkCls("th", "", "Tr\u1ea1ng th\u00e1i"));
+        const thAct = mkCls("th", "", "Thao t\u00e1c");
+        thAct.style.textAlign = "right";
+        cHTr.append(thChk, mkCls("th", "", "M\u00e3 l\u1edbp HP"), mkCls("th", "", "H\u1ec7 s\u1ed1"), mkCls("th", "", "Tr\u1ea1ng th\u00e1i"), thAct);
         cHead.append(cHTr);
         const cBody = ce("tbody");
         g.classes.forEach((cls) => {
@@ -1639,7 +1846,19 @@
           cls.chk = chk;
           cls.badge = badge;
           cls.cfgSpan = tdCfg;
-          tr.append(tdC, tdCode, tdCfg, tdSt);
+          const tdGo = ce("td");
+          tdGo.style.textAlign = "right";
+          const bGo = mkBtn("tdy-btn-sm", "Nh\u1eadp \u2192", async () => {
+            bGo.disabled = true;
+            bGo.textContent = "...";
+            const enc = encodeURIComponent(cls.code);
+            try { await fetchWithTimeout("/giangvien/Course/Details/" + enc + "/", { credentials: "include" }); } catch (_) {}
+            location.href = "/giangvien/Teaching/MiddleCourseMarkInput/" + enc + "/";
+          });
+          cls.bGo = bGo;
+          cls.tdC = tdC;
+          tdGo.append(bGo);
+          tr.append(tdC, tdCode, tdCfg, tdSt, tdGo);
           cBody.append(tr);
         });
         cTbl.append(cHead, cBody);
@@ -1766,7 +1985,7 @@
 
         card.append(topRow, subSummary, chipRow, hint, resetConfirmBox, clsList);
         formWrap.append(card);
-        inputs.push({ group: g, inp, hint, subSummary, card, chips, setExpanded, isExpanded: () => expanded });
+        inputs.push({ group: g, inp, hint, subSummary, card, chips, setExpanded, isExpanded: () => expanded, chipRow, bResetSub, thChk, clsList });
       });
 
       if (__TDY_ENABLE_DEPT_SYNC__) {
@@ -2099,6 +2318,28 @@
         }
       };
 
+      const allConfigured = allCls.length > 0 && allCls.every((c) => !c.err && c.cur && c.cur.some((v) => v > 0));
+      let editWeightsMode = !allConfigured;
+      const bEditWeights = mkBtn("tdy-btn-sm", "");
+      const applyEditWeightsMode = () => {
+        modeBox.style.display = editWeightsMode ? "block" : "none";
+        confirmLbl.style.display = editWeightsMode ? "flex" : "none";
+        footerCount.style.display = editWeightsMode ? "inline" : "none";
+        bRun.style.display = editWeightsMode ? "inline-flex" : "none";
+        bEditWeights.textContent = editWeightsMode ? "\u2715 \u1ea8n s\u1eeda h\u1ec7 s\u1ed1" : "\u2699 S\u1eeda / \u0110\u1eb7t l\u1ea1i h\u1ec7 s\u1ed1";
+        inputs.forEach((it) => {
+          it.chipRow.style.display = editWeightsMode ? "flex" : "none";
+          it.bResetSub.style.display = editWeightsMode ? "inline-flex" : "none";
+          it.thChk.style.display = editWeightsMode ? "" : "none";
+          it.clsList.style.maxHeight = editWeightsMode ? "210px" : "380px";
+          it.group.classes.forEach((c) => { if (c.tdC) c.tdC.style.display = editWeightsMode ? "" : "none"; });
+        });
+      };
+      bEditWeights.onclick = () => { editWeightsMode = !editWeightsMode; applyEditWeightsMode(); };
+      footBar.insertBefore(bEditWeights, footBar.firstChild);
+      applyEditWeightsMode();
+
+      if (semBar) m.body.append(semBar);
       if (__TDY_ENABLE_DEPT_SYNC__) m.body.append(banner, rescanBar, modeBox, syncBar, formWrap, logBox);
       else m.body.append(banner, rescanBar, modeBox, formWrap, logBox);
       syncAllStates();
@@ -2144,8 +2385,11 @@
       const rows = domModel.rows;
       const msvMap = domModel.msvMap;
 
+      const mClsCode = path.match(/\/MiddleCourseMarkInput\/([^/?#]+)/i);
+      const clsCodeLbl = mClsCode ? decodeURIComponent(mClsCode[1]).trim() : "";
       const pm = mkModal(
-        "\u0110ang m\u1edf: " +
+        (clsCodeLbl ? "L\u1edbp " + clsCodeLbl + " \u00b7 " : "") +
+          "\u0110ang m\u1edf: " +
           colLabel(curCol) +
           " \u00b7 C\u1ed9t b\u1eadt: " +
           colList.map(colLabel).join(", ") +
@@ -2194,12 +2438,16 @@
       pm.body.append(mkStepper(1), inputGrid);
 
       const pFoot = mkCls("div", "tdy-between");
-      const pPriv = mkEl("div", "font-size:11.5px;color:#64748b", "X\u1eed l\u00fd 100% c\u1ee5c b\u1ed9 \u00b7 Kh\u00f4ng g\u1eedi d\u1eef li\u1ec7u ra ngo\u00e0i");
+      const pLeft = mkCls("div", "tdy-row");
+      pLeft.style.gap = "10px";
+      const bToList1 = mkBtn("", "\u2190 DS l\u1edbp", () => { location.href = "/giangvien/Teaching/CourseList"; });
+      const pPriv = mkEl("div", "font-size:11.5px;color:#64748b", "X\u1eed l\u00fd 100% c\u1ee5c b\u1ed9");
+      pLeft.append(bToList1, pPriv);
       const pBtns = mkCls("div", "tdy-row");
       const bCancelPaste = mkBtn("", "\u0110\u00f3ng", () => pm.close(false));
-      const bNext = mkBtn("tdy-btn-primary", "Ph\u00e2n t\u00edch & Xem tr\u01b0\u1edbc \u2192");
+      const bNext = mkBtn("tdy-btn-primary", "Xem tr\u01b0\u1edbc \u2192");
       pBtns.append(bCancelPaste, bNext);
-      pFoot.append(pPriv, pBtns);
+      pFoot.append(pLeft, pBtns);
       pm.footer.append(pFoot);
       pTa.focus();
 
@@ -2453,9 +2701,9 @@
 
       const openPreviewModal = (st) => {
         const vm = mkModal(
-          st.hasMsv
+          (clsCodeLbl ? "L\u1edbp " + clsCodeLbl + " \u00b7 " : "") + (st.hasMsv
             ? "Kh\u1edbp MSSV: " + st.bestHits + "/" + st.matrix.length + " d\u00f2ng (c\u1ed9t " + (st.msvColIdx + 1) + ")"
-            : "Theo th\u1ee9 t\u1ef1 t\u1eeb SV th\u1ee9 " + (startRowIdx + 1),
+            : "Theo th\u1ee9 t\u1ef1 t\u1eeb SV th\u1ee9 " + (startRowIdx + 1)),
           1040
         );
         vm.showFooter();
@@ -2608,11 +2856,13 @@
           mapBar.querySelectorAll("select").forEach((el) => { el.disabled = locked; });
           bBack.disabled = locked;
           bCancel.disabled = locked;
+          bToList2.disabled = locked;
         };
         const bStop = mkBtn("tdy-btn-warn", "D\u1eebng");
         bStop.style.display = "none";
+        const bToList2 = mkBtn("", "\u2190 DS l\u1edbp", () => { if (!saveGuard.isSaving()) location.href = "/giangvien/Teaching/CourseList"; });
         const bSave = mkBtn("tdy-btn-primary", "L\u01b0u \u0111i\u1ec3m");
-        footBtns.append(bBack, bCancel, bStop, bSave);
+        footBtns.append(bToList2, bBack, bCancel, bStop, bSave);
         footWrap.append(footNote, footBtns);
         vm.footer.append(footWrap);
 
@@ -3132,26 +3382,28 @@
     // 4. OTHER PAGES (TimeTable, Home, etc.)
     // =========================================================================
     const m = mkModal(
-      "Trang hi\u1ec7n t\u1ea1i (" + path + ") kh\u00f4ng h\u1ed7 tr\u1ee3 nh\u1eadp \u0111i\u1ec3m tr\u1ef1c ti\u1ebfp.",
-      580
+      "\u0110i\u1ec1u h\u01b0\u1edbng nhanh tr\u00ean c\u1ed5ng Gi\u1ea3ng vi\u00ean UMS",
+      600
     );
     m.showFooter();
+    const semSw = mkSemesterSwitcher();
+    if (semSw) m.body.append(semSw);
     const tip = mkCls(
       "div",
       "tdy-panel",
-      "1. K\u1ebf ho\u1ea1ch gi\u1ea3ng d\u1ea1y (/Teaching/CourseList) \u2192 C\u00e0i \u0111\u1eb7t & \u0111\u1ed3ng b\u1ed9 h\u1ec7 s\u1ed1 QTHT.\n2. Nh\u1eadp \u0111i\u1ec3m QTHT (/Teaching/MiddleCourseMarkInput/...) \u2192 N\u1ea1p .xlsx ho\u1eb7c d\u00e1n \u0111i\u1ec3m nhi\u1ec1u c\u1ed9t."
+      "M\u1edf Danh s\u00e1ch l\u1edbp HP \u0111\u1ec3 xem tr\u1ea1ng th\u00e1i, c\u00e0i h\u1ec7 s\u1ed1 QTHT v\u00e0 v\u00e0o th\u1eb3ng trang nh\u1eadp \u0111i\u1ec3m."
     );
-    tip.style.cssText = "white-space:pre-wrap;line-height:1.6;margin:0";
+    tip.style.cssText = "line-height:1.55;margin:0";
     m.body.append(tip);
     const btns = mkCls("div", "tdy-row");
     btns.style.justifyContent = "flex-end";
+    btns.append(mkBtn("", "\u0110\u00f3ng", () => m.close(false)));
     if (location.origin === ALLOWED_ORIGIN) {
-      btns.append(mkBtn("tdy-btn-primary", "M\u1edf K\u1ebf ho\u1ea1ch gi\u1ea3ng d\u1ea1y", () => {
+      btns.append(mkBtn("tdy-btn-primary", "M\u1edf Danh s\u00e1ch l\u1edbp HP \u2192", () => {
         m.close(true);
         location.href = "/giangvien/Teaching/CourseList";
       }));
     }
-    btns.append(mkBtn("", "\u0110\u00f3ng", () => m.close(false)));
     m.footer.append(btns);
   } catch (e) {
     if (e === "CANCEL") return;

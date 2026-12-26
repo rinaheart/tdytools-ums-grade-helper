@@ -1,5 +1,19 @@
 # Changelog
 
+## v2026.12.26.0915 (2026-12-26) *(candidate — Extension PASS, Bookmarklet vượt trần 65,535 ký tự)*
+- **Giải mã UTF-8 nghiêm ngặt trên mọi nhánh đọc XML (`parseXlsxBuffer`, AUD-31.1)**:
+  - Chuyển toàn bộ 3 decoder XML (`decXml` Stored, `sDec` native `DecompressionStream`, `fDec` RFC 1951 fallback `HDIST 31/32`) sang `TextDecoder("utf-8", { fatal: true })`; ngăn lỗi UTF-8 ở nhánh native rơi nhầm sang fallback và tách biệt thông báo lỗi (`XML UTF-8 lỗi: <entry>`) không rò rỉ dữ liệu.
+- **Tăng cường bảo mật XML parser & namespace OOXML (AUD-31.2)**:
+  - Bổ sung bộ tiền kiểm `checkXmlSafe()` O(n) trước `DOMParser`: từ chối `<!DOCTYPE>` / `<!ENTITY>` / `<!ATTLIST>` / `<!NOTATION>` (`XML DTD:`), giới hạn độ sâu `<= 64`, tổng số phần tử `<= 500,000`, số thuộc tính `<= 128` mỗi thẻ, và thẻ đóng mở cân bằng.
+  - Xác thực `root.localName` & namespace Transitional/Strict OOXML (giữ tương thích có giới hạn với `namespaceURI === null` đúng thẻ gốc trên fixture AUD-26 legacy; từ chối mọi namespace lạ/giả mạo), chặn trùng `<sheetData>` và trùng `Relationship Id`.
+- **Toàn vẹn dữ liệu `sharedStrings`, tọa độ ô, dòng & kiểu dữ liệu OOXML (AUD-31.3–31.4)**:
+  - Từ chối thiếu `sharedStrings.xml` khi gặp `t="s"`, `<v/>` rỗng/thiếu `<v>` (chấm dứt lỗi đọc nhầm thành `shared[0]`), chỉ số âm/thập phân/khoa học/ngoài biên và ô công thức `<f>` giả `t="s"`.
+  - Kiểm tra chặt chỉ số dòng duy nhất `>= 1`, tọa độ ô `1..500` cột khớp dòng, chặn trùng ô trong dòng, chặn `<c>` mồ côi ngoài `<row>`, chặn trùng `<f>`/`<v>`, kiểm tra nghiêm ngặt `t` (`inlineStr`, `s`, `b`, `d`, `str`, `n`, `""`, `e`; từ chối `t` lạ).
+  - Đọc `shXml` & `ssXml` trước khi parse để kiểm tra hạn mức tổng `24 MiB` sớm; giữ nguyên `normScore()`, mapping, preview và logic ghi UMS.
+- **Kiểm thử & Trạng thái phát hành Bookmarklet**:
+  - Bổ sung bộ test đối kháng `tests/p31-xlsx-xml-integrity.test.mjs`, kiểm thử thực tế trên Headless Chromium Preview Studio, cập nhật Addendum CI Run #7 (`51881345620`) trong `docs/audit/AUD-30-REPORT.md`, và lập báo cáo `docs/audit/AUD-31-REPORT.md`.
+  - **Không đồng bộ `docs/`**: bản candidate Bookmarklet `v2026.12.26.0915` vượt trần URL `65,535` ký tự do không cắt bỏ kiểm tra bảo mật hay sửa `scripts/bookmarklet-compress.mjs`; giữ nguyên `docs/NhapDiem_v2026.12.26.0736_Bookmarklet.js` (`64,719` ký tự) làm bản Bookmarklet hợp lệ gần nhất. Extension MV3 ZIP đạt chuẩn bình thường. *(Release gates: `P0-04 Global AJAX Hooks` / `Live Request` = `NOT VERIFIED`; Write Gate, Bookmarklet LTS, Extension v2.0 Write Adapter = `NO-GO`.)*
+
 ## v2026.12.26.0736 (2026-12-26)
 - **Tuân thủ đầy đủ RFC 1951 Dynamic Huffman `HDIST = 1..32` (`parseXlsxBuffer`, AUD-29)**:
   - Sửa giới hạn `HDIST` trong `verifyDeflateBoundary()` từ `1..30` sang trọn miền **`1..32`** đúng RFC 1951 §3.2.5 & §3.2.7; giữ nguyên cơ chế từ chối nghiêm ngặt khi reserved distance symbol `30` hoặc `31` thực sự xuất hiện trong dữ liệu nén (`ds > 29` -> `XLSX: ZIP deflate lỗi: <entry>`), không nhầm lẫn với việc khai báo độ dài mã (0 hoặc > 0 chưa dùng) trong header Dynamic Huffman.

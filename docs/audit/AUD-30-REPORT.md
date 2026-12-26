@@ -84,7 +84,7 @@ Toàn bộ fixture là dữ liệu tổng hợp (0 dữ liệu UMS / sinh viên 
 - **`npm test` (Node.js `v22.24.0`):** **56/56 PASS, 0 fail, 0 skip** (`13.70s` — 48 test baseline + 8 test mới `tests/p30-bookmarklet-tokenizer.test.mjs`).
 - **`npm run verify`:** **4/4 ALL VERIFICATION CHECKS PASSED** (MV3 manifest/permissions/ZIP binary, Bookmarklet 1 line / ASCII-only / `0 %XX` / `< 65,536` / `docs/` === `dist/`, security & core regression checks, 0 privacy leaks).
 - **Build #1 vs Build #2 deterministic parity:** `cmp` byte-for-byte **PASS** (`BUILD_PARITY: OK`) cho cả Bookmarklet và Extension ZIP.
-- **GitHub Actions CI cho AUD-30:** **PENDING PUSH** (chưa commit/push trong container vì không có `.git`).
+- **GitHub Actions CI cho AUD-30:** **SUCCESS** — Run #7 `51881345620`, `main` commit `4d02b87f6d66b7477b1230436a43edd9adf47973` (chi tiết tại Mục 11 Addendum).
 - **UMS Production Live:** **`NOT VERIFIED`**.
 
 ---
@@ -117,7 +117,7 @@ Toàn bộ fixture là dữ liệu tổng hợp (0 dữ liệu UMS / sinh viên 
 2. **Các chuỗi chứa ký tự `~` hoặc `^` (raw hoặc escaped) và chuỗi có line continuation (`\\\n`) được bỏ qua cố ý** (fail-safe) thay vì cố nén bằng cơ chế escape thứ cấp.
 3. **Phạm vi nén vẫn giới hạn trong Bookmarklet double-quoted expression literals** và giữ **top-level `async ArrowFunctionExpression`** làm điểm chèn helper; các cấu trúc ES module (`import`/`export`) không áp dụng cho script Bookmarklet.
 4. **Bookmarklet headroom (`817` ký tự)** đã cải thiện so với AUD-29 (`490` ký tự), nhưng vẫn sát trần URL 64 KB của trình duyệt → **`Bookmarklet LTS` tiếp tục `NO-GO`**.
-5. **Chưa có GitHub Actions CI run cho AUD-30** do môi trường container không chứa `.git` và không push code.
+5. **Ghi chú lịch sử container:** Tại thời điểm chạy audit nội bộ ban đầu, container chưa có `.git` nên chưa push trực tiếp; kết quả GitHub Actions CI sau khi push đã được cập nhật ở Mục 11 Addendum.
 
 ---
 
@@ -136,3 +136,17 @@ Toàn bộ fixture là dữ liệu tổng hợp (0 dữ liệu UMS / sinh viên 
 | `MiddleCourseMarkInput Write` | **NO-GO** | Chưa xác minh P0-04 Live Request / CSRF |
 | `Bookmarklet LTS` | **NO-GO** | Headroom `817` chars dưới trần `65,536` |
 | `Extension v2.0 Write Adapter` | **NO-GO** | Ngoài phạm vi AUD-30 |
+
+---
+
+## 11. Post-AUD-30 Addendum — GitHub Actions CI Run #7 (`51881345620`)
+
+- **Branch / Commit:** `main` — `4d02b87f6d66b7477b1230436a43edd9adf47973`
+- **Workflow Run:** GitHub Actions CI Run #7 — ID **`51881345620`** — **SUCCESS**
+- **Automated Tests:** **`56/56 PASS`**, `0 fail`, `0 skip`
+- **Security Audit (`npm audit` & `npm audit --omit=dev`):** **`0 vulnerabilities`**
+- **Verified Baseline Artifacts (`v2026.12.26.0736`):**
+  - Bookmarklet (`dist/` & `docs/`): **`64,719` chars** (headroom `817` chars) — SHA-256 `49b7a468b5467fb8cb9230bb201241c54416627c268b6d3154ff2632159b8e7c`
+  - Extension ZIP (`dist/TdyTools-UMS-Grade-Helper-v2026.12.26.0736.zip`): **`63,423` bytes** — SHA-256 `4a181cdc02772b4399ced4b72d1639867512416138f1896915dfe4b855f50bdf`
+  - `package-lock.json` SHA-256: `119108dfcfdf9ed1bcafabccd8254249ca822a74e894baab5fcfcd2101652c82`
+- **Lưu ý Release Gates:** CI Run #7 chỉ xác minh kiểm thử tự động Node.js & build tái lập; `P0-04 Global AJAX Hooks` / `Live Request` vẫn là `NOT VERIFIED`, và `CourseList Write`, `MiddleCourseMarkInput Write`, `Bookmarklet LTS`, `Extension v2.0 Write Adapter` vẫn giữ nguyên `NO-GO`.

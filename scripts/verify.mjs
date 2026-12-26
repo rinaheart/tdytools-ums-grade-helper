@@ -139,6 +139,12 @@ assert(!/%[0-9A-Fa-f]{2}/.test(bm), "Must have 0 %XX sequences");
 assert(!/[^\x20-\x7E]/.test(bm), "Must be pure printable ASCII");
 assert(bm.length < 65536, `Bookmarklet length ${bm.length} exceeds 64KB safety limit`);
 new vm.Script(bm.slice("javascript:".length));
+const deflateMatch = bm.match(/atob\("([A-Za-z0-9+/=]+)"\)/);
+if (deflateMatch) {
+  const innerJs = zlib.inflateSync(Buffer.from(deflateMatch[1], "base64")).toString("utf8");
+  assert(!innerJs.includes("__TDY_"), "Unresolved __TDY_ placeholder inside deflated bookmarklet");
+  new vm.Script(innerJs);
+}
 
 // Single Source of Truth: docs/ published Bookmarklet & docs/latest.json must match dist/ & version.json
 const docsDir = path.join(ROOT, "docs");

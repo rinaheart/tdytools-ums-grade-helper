@@ -49,3 +49,24 @@ Trên cả 2 trang `MiddleCourseMark` và `MiddleCourseMarkInput`, thẻ `<input
 
 1. Kiểm tra toàn bộ mã nguồn JS tải trên UMS xem có `$.ajaxSetup`, `$.ajaxPrefilter`, `$(document).ajaxSend`, hoặc custom transport nào gắn CSRF header toàn cục hay không.
 2. Quan sát 1 lần request POST gốc trong Chrome DevTools Network (khi người dùng thực sự thao tác hợp lệ) để xác nhận danh sách **tên** request headers trên wire (không ghi giá trị Cookie/Token/MSSV).
+
+---
+
+## 5. Cập nhật kiểm định P0-04 Global AJAX Hooks (2026-12-26) — VERIFIED
+
+Đã rà soát trực tiếp 100% danh sách `<script src>` đang tải trên cả 2 trang `CourseList` và `MiddleCourseMarkInput` (5/5 tệp giống hệt nhau) cùng toàn bộ `<script>` nội tuyến:
+
+| Tệp script | Dung lượng | `ajaxSetup` / `ajaxPrefilter` / `ajaxSend` / `setRequestHeader` | `RequestVerificationToken` / `CSRF` / `XSRF` | Kết luận |
+| :--- | :--- | :--- | :--- | :--- |
+| `/giangvien/js/jquery` | 86.885 chars | Chỉ có mã lõi thư viện jQuery chuẩn | 0 | Không có hook ứng dụng |
+| `/giangvien/js/bootstrap` | 39.393 chars | 0 | 0 | Sạch |
+| `/giangvien/js/bootstrap-datepicker` | 33.846 chars | 0 | 0 | Sạch |
+| `/giangvien/Themes/ums.teacher.js` | 9.251 chars | 0 (5 `beforeSend` chỉ gọi `showLoader()`) | 0 | Không bổ sung CSRF header/token |
+| `/giangvien/Themes/ums.message.js` | 5.488 chars | 0 (1 `beforeSend` chỉ gọi `showLoader()`) | 0 | Không bổ sung CSRF header/token |
+| Inline `<script>` trên `CourseList` (1 thẻ) | — | 0 | 0 | Chỉ khởi tạo `applicationUrl`, `get_notifications`, datepicker, dropdown |
+| Inline `<script>` trên `MiddleCourseMarkInput` (2 thẻ) | — | 0 (`beforeSend` chỉ gọi `showLoader()`) | 0 | `teaching_LuuDiemQTHT()` gửi thuần `$("#formDiemQTHT").serializeArray()` |
+
+- **Trạng thái cập nhật:**
+  - `P0-04 Source + DOM`: **VERIFIED**
+  - `P0-04 Global AJAX Hooks`: **VERIFIED** (không tồn tại global AJAX hook bổ sung CSRF header/token trên UMS)
+  - `P0-04 Live POST Write (Wire Capture)`: **NOT VERIFIED** (chủ động không bắn POST ghi đè dữ liệu sinh viên thật trong phiên kiểm định; xác nhận hoàn tất ở lượt lưu điểm hợp lệ đầu tiên của giảng viên khi `Code == 1`).
