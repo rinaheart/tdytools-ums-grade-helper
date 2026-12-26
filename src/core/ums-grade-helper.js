@@ -814,6 +814,155 @@
 
     const decXml = new TextDecoder("utf-8");
     const Q_ERR = "XML v\u01b0\u1ee3t gi\u1edbi h\u1ea1n an to\u00e0n.";
+    const CL_ORD = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15];
+    const LEN_BASE = [3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258];
+    const DIST_BASE = [1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577];
+    const mkHuff = (lens, type, entryName) => {
+      const cnt = new Uint16Array(16);
+      let max = 0;
+      for (let i = 0; i < lens.length; i++) {
+        const l = lens[i];
+        if (l > 15) fail("ZIP deflate l\u1ed7i: " + entryName);
+        if (l) { cnt[l]++; if (l > max) max = l; }
+      }
+      if (!max) {
+        if (type === 2) return { cnt, sym: [], max: 0 };
+        fail("ZIP deflate l\u1ed7i: " + entryName);
+      }
+      let left = 1;
+      for (let b = 1; b <= max; b++) {
+        left = (left << 1) - cnt[b];
+        if (left < 0) fail("ZIP deflate l\u1ed7i: " + entryName);
+      }
+      if (left > 0 && (type === 0 || max !== 1)) fail("ZIP deflate l\u1ed7i: " + entryName);
+      if (type === 1 && !lens[256]) fail("ZIP deflate l\u1ed7i: " + entryName);
+      const offs = new Uint16Array(16);
+      for (let b = 1; b < max; b++) offs[b + 1] = offs[b] + cnt[b];
+      const sym = new Uint16Array(lens.length);
+      for (let s = 0; s < lens.length; s++) if (lens[s]) sym[offs[lens[s]]++] = s;
+      return { cnt, sym, max };
+    };
+    let fixLit = null;
+    let fixDist = null;
+    const verifyDeflateBoundary = (raw, expectedOut, entryName) => {
+      let bp = 0, bb = 0, bc = 0, outLen = 0, bfinal = 0;
+      const trunc = () => fail("ZIP deflate c\u1eaft c\u1ee5t: " + entryName);
+      const bad = () => fail("ZIP deflate l\u1ed7i: " + entryName);
+      const take = (n) => {
+        while (bc < n) {
+          if (bp >= raw.length) trunc();
+          bb |= raw[bp++] << bc;
+          bc += 8;
+        }
+        const v = bb & ((1 << n) - 1);
+        bb >>>= n;
+        bc -= n;
+        return v;
+      };
+      const decSym = (t) => {
+        let code = 0, first = 0, idx = 0;
+        for (let l = 1; l <= t.max; l++) {
+          code |= take(1);
+          const c = t.cnt[l];
+          if (code - c < first) return t.sym[idx + (code - first)];
+          idx += c;
+          first = (first + c) << 1;
+          code <<= 1;
+        }
+        bad();
+      };
+      while (!bfinal) {
+        bfinal = take(1);
+        const btype = take(2);
+        if (btype === 3) bad();
+        if (btype === 0) {
+          bp -= bc >> 3;
+          bb = 0;
+          bc = 0;
+          if (bp + 4 > raw.length) trunc();
+          const len = raw[bp] | (raw[bp + 1] << 8);
+          const nlen = raw[bp + 2] | (raw[bp + 3] << 8);
+          bp += 4;
+          if ((len ^ nlen) !== 0xffff) bad();
+          if (bp + len > raw.length) trunc();
+          bp += len;
+          outLen += len;
+          if (outLen > MAX_XML_BYTES) fail(Q_ERR);
+          continue;
+        }
+        let lTbl, dTbl;
+        if (btype === 1) {
+          if (!fixLit) {
+            const fl = new Uint8Array(288);
+            fl.fill(8, 0, 144);
+            fl.fill(9, 144, 256);
+            fl.fill(7, 256, 280);
+            fl.fill(8, 280, 288);
+            const fd = new Uint8Array(32).fill(5);
+            fixLit = mkHuff(fl, 1, entryName);
+            fixDist = mkHuff(fd, 2, entryName);
+          }
+          lTbl = fixLit;
+          dTbl = fixDist;
+        } else {
+          const hlit = take(5) + 257;
+          const hdist = take(5) + 1;
+          const hclen = take(4) + 4;
+          if (hlit > 286 || hdist > 30) bad();
+          const clLens = new Uint8Array(19);
+          for (let i = 0; i < hclen; i++) clLens[CL_ORD[i]] = take(3);
+          const clTbl = mkHuff(clLens, 0, entryName);
+          const allLens = new Uint8Array(hlit + hdist);
+          let idx = 0;
+          while (idx < allLens.length) {
+            const s = decSym(clTbl);
+            if (s < 16) {
+              allLens[idx++] = s;
+            } else {
+              let rep = 0, val = 0;
+              if (s === 16) {
+                if (!idx) bad();
+                val = allLens[idx - 1];
+                rep = 3 + take(2);
+              } else if (s === 17) {
+                rep = 3 + take(3);
+              } else {
+                rep = 11 + take(7);
+              }
+              if (idx + rep > allLens.length) bad();
+              allLens.fill(val, idx, idx + rep);
+              idx += rep;
+            }
+          }
+          lTbl = mkHuff(allLens.subarray(0, hlit), 1, entryName);
+          dTbl = mkHuff(allLens.subarray(hlit), 2, entryName);
+        }
+        while (true) {
+          const s = decSym(lTbl);
+          if (s < 256) {
+            outLen++;
+          } else if (s === 256) {
+            break;
+          } else {
+            if (s > 285) bad();
+            const li = s - 257;
+            const le = li >= 4 && li < 28 ? (li - 4) >> 2 : 0;
+            const ml = LEN_BASE[li] + (le ? take(le) : 0);
+            const ds = decSym(dTbl);
+            if (ds > 29) bad();
+            const de = ds >= 4 ? (ds - 2) >> 1 : 0;
+            const dist = DIST_BASE[ds] + (de ? take(de) : 0);
+            if (dist > outLen || dist > 32768) bad();
+            outLen += ml;
+          }
+          if (outLen > MAX_XML_BYTES) fail(Q_ERR);
+        }
+      }
+      const consumed = bp - (bc >> 3);
+      if (consumed < raw.length) fail("ZIP deflate d\u01b0 d\u1eef li\u1ec7u (trailing bytes): " + entryName);
+      if (outLen !== expectedOut) bad();
+    };
+
     let totalXmlBytes = 0;
     const readZipXml = async (entryName) => {
       const ent = zipIndex.get(entryName);
@@ -859,6 +1008,14 @@
         await writeDone;
       } catch (e) {
         await abortStreams();
+        if (e && e.message === "XLSX: " + Q_ERR) throw e;
+        verifyDeflateBoundary(raw, us, entryName);
+        fail("ZIP deflate l\u1ed7i: " + entryName);
+      }
+      try {
+        verifyDeflateBoundary(raw, us, entryName);
+      } catch (e) {
+        parts.length = 0;
         throw e;
       }
       if (writeErr || entryBytes !== us) {

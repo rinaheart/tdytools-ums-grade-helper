@@ -161,8 +161,8 @@ bmSrc = bmSrc.replace(/(?<!#)\btdy-([a-z0-9_-]+)|~([a-z0-9_-]+)/g, (full, tSuf, 
   return tSuf ? "t-" + code : "~" + code;
 });
 
-// Lossless deterministic Unicode-word dictionary compression for Bookmarklet UI/error strings only
-// (Touches ONLY double-quoted value literals containing \uXXXX after THEME_CSS; zero behavior/security change)
+// Lossless deterministic substring-dictionary compression for Bookmarklet string literals only
+// (Touches ONLY double-quoted expression literals; atomic escape-safe tokenization + 1:1 round-trip check; zero behavior/security change)
 function compressBookmarkletUnicodeStrings(src) {
   const anchor = "(async () => {";
   const anchorIdx = src.indexOf(anchor);
@@ -172,7 +172,7 @@ function compressBookmarkletUnicodeStrings(src) {
   const toAsciiEsc = (s) =>
     s.replace(/[^\x00-\x7f]/g, (ch) => "\\u" + ch.charCodeAt(0).toString(16).padStart(4, "0"));
 
-  // Tokenize after THEME_CSS to find double-quoted string literals safely (skipping comments/other strings)
+  // Tokenize safely to find double-quoted expression string literals (skipping comments/other strings)
   const candidates = [];
   let i = scanStart;
   const len = src.length;
@@ -208,7 +208,7 @@ function compressBookmarkletUnicodeStrings(src) {
       const end = i + 1;
       i = end;
       const lit = src.slice(start, end);
-      if ((!/\\u[0-9a-fA-F]{4}/.test(lit) && !/[^\x00-\x7f]/.test(lit)) || lit.includes("~")) continue;
+      if (lit.length < 8 || lit.includes("~") || lit.includes("^")) continue;
       // Check surrounding tokens to guarantee expression position (not object key / case label)
       let p = start - 1;
       while (p >= 0 && /\s/.test(src[p])) p--;
@@ -224,33 +224,77 @@ function compressBookmarkletUnicodeStrings(src) {
     i++;
   }
 
-  const wordFreq = new Map();
-  const WORD_RX = /(?:[A-Za-z]|\\u[0-9a-fA-F]{4})+/g;
-  for (const c of candidates) {
-    for (const m of c.body.matchAll(WORD_RX)) {
-      const w = m[0];
-      if (!w.includes("\\u") || w.length < 7) continue;
-      wordFreq.set(w, (wordFreq.get(w) || 0) + 1);
+  if (!candidates.length) return src;
+  const ATOM_RX = /\\u[0-9a-fA-F]{4}|~.|\\.|./g;
+  // 85 safe printable ASCII codes (excludes space, ", ', %, \, ^, ~, `)
+  const CODES = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ!#$&()*+,-./:;<=>?@[]_{}|";
+  let tokenStreams = candidates.map((c) => c.body.match(ATOM_RX) || []);
+  const dictWords = [];
+
+  for (let step = 0; step < CODES.length; step++) {
+    const counts = new Map();
+    const subTokLens = new Map();
+    for (const toks of tokenStreams) {
+      for (let a = 0; a < toks.length; a++) {
+        if (toks[a].startsWith("~")) continue;
+        let sub = "";
+        for (let b = a; b < Math.min(toks.length, a + 24); b++) {
+          const t = toks[b];
+          if (t.startsWith("~") || t === "^") break;
+          sub += t;
+          if (sub.length < 4 || sub.length > 44) continue;
+          counts.set(sub, (counts.get(sub) || 0) + 1);
+          if (!subTokLens.has(sub)) subTokLens.set(sub, b - a + 1);
+        }
+      }
     }
+    let best = null;
+    let bestNet = 0;
+    for (const [sub, cnt] of counts) {
+      if (cnt < 2) continue;
+      const net = cnt * (sub.length - 2) - (sub.length + 1);
+      if (net > bestNet || (net === bestNet && best && sub < best)) {
+        bestNet = net;
+        best = sub;
+      }
+    }
+    if (!best || bestNet <= 10) break;
+    const code = "~" + CODES[step];
+    const kLen = subTokLens.get(best);
+    dictWords.push(best);
+    // Replace strictly on atomic token boundaries so JS escape sequences are never split
+    tokenStreams = tokenStreams.map((toks) => {
+      const next = [];
+      for (let a = 0; a < toks.length; ) {
+        if (a + kLen <= toks.length && !toks[a].startsWith("~")) {
+          let matchStr = "";
+          for (let j = 0; j < kLen; j++) matchStr += toks[a + j];
+          if (matchStr === best) {
+            next.push(code);
+            a += kLen;
+            continue;
+          }
+        }
+        next.push(toks[a++]);
+      }
+      return next;
+    });
   }
-  const CODES = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
-  const dictWords = [...wordFreq.entries()]
-    .map(([w, cnt]) => ({ w, cnt, net: cnt * (w.length - 2) - (w.length + 5) }))
-    .filter((x) => x.net > 12)
-    .sort((a, b) => b.net - a.net || (a.w < b.w ? -1 : a.w > b.w ? 1 : 0))
-    .slice(0, CODES.length)
-    .map((x) => x.w);
   if (!dictWords.length) return src;
 
-  const wordToCode = new Map(dictWords.map((w, idx) => [w, "~" + CODES[idx]]));
   const expandCheck = (s) =>
-    s.replace(/~([a-zA-Z])/g, (_, ch) => dictWords[ch.charCodeAt(0) > 96 ? ch.charCodeAt(0) - 97 : ch.charCodeAt(0) - 39]);
+    s.replace(/~(?!~)(.)/g, (_, ch) => {
+      const idx = CODES.indexOf(ch);
+      if (idx < 0 || idx >= dictWords.length) throw new Error("Invalid compression code: " + ch);
+      return dictWords[idx];
+    });
 
   let out = "";
   let cursor = 0;
-  for (const c of candidates) {
-    const compBody = c.body.replace(WORD_RX, (w) => wordToCode.get(w) || w);
-    if (compBody === c.body || compBody.length + 4 >= c.body.length) continue;
+  for (let idx = 0; idx < candidates.length; idx++) {
+    const c = candidates[idx];
+    const compBody = tokenStreams[idx].join("");
+    if (compBody === c.body || compBody.length + 3 >= c.body.length) continue;
     if (expandCheck(compBody) !== c.body) throw new Error("Lossless string compression round-trip mismatch");
     out += src.slice(cursor, c.start) + `__TDY_S("${compBody}")`;
     cursor = c.end;
@@ -258,8 +302,8 @@ function compressBookmarkletUnicodeStrings(src) {
   out += src.slice(cursor);
 
   const helper =
-    `const __TDY_D=[${dictWords.map((w) => `"${w}"`).join(",")}];` +
-    `const __TDY_S=s=>s.replace(/~([a-zA-Z])/g,(_,c)=>__TDY_D[c.charCodeAt(0)>96?c.charCodeAt(0)-97:c.charCodeAt(0)-39]);`;
+    `const __TDY_D="${dictWords.join("^")}".split("^");` +
+    `const __TDY_S=s=>s.replace(/~(?!~)(.)/g,(_,c)=>__TDY_D["${CODES}".indexOf(c)]);`;
   const insPos = out.indexOf(anchor) + anchor.length;
   return out.slice(0, insPos) + helper + out.slice(insPos);
 }

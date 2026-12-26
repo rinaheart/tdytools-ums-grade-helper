@@ -1,5 +1,14 @@
 # Changelog
 
+## v2026.12.26.0702 (2026-12-26)
+- **Xác minh chính xác biên luồng DEFLATE RFC 1951 (`verifyDeflateBoundary`, AUD-28)**:
+  - Bổ sung bộ kiểm tra biên bit-level chuẩn RFC 1951 cho toàn bộ 3 loại khối (`BTYPE=00` Stored, `BTYPE=01` Fixed Huffman, `BTYPE=10` Dynamic Huffman; chặn `BTYPE=11`, bảng Huffman sai, `LEN ^ NLEN !== 0xffff`, khoảng cách sliding window không hợp lệ) trực tiếp trong `parseXlsxBuffer()` (0 dependency bổ sung, không cấp phát bản sao bộ đệm đầu ra).
+  - Xác nhận decompressor tiêu thụ đúng trọn vẹn `compressedSize` byte (`consumed === raw.length`) và kết thúc đúng tại `BFINAL=1` + EOB `256` / kết thúc khối Stored; phân biệt rõ 3 nhóm lỗi: luồng cắt cụt (`ZIP deflate cắt cụt`), dữ liệu dư sau final block (`ZIP deflate dư dữ liệu (trailing bytes)`), và sai CRC32 (`ZIP CRC32 sai`), tuyệt đối không rò rỉ XML hay dữ liệu sinh viên.
+  - Khắc phục sai lệch hành vi giữa các runtime (`DecompressionStream("deflate-raw")` trên Node `v22.24.0` bỏ qua âm thầm byte dư `+0x00`/rác/luồng thứ 2 và thiếu byte EOB cuối, trong khi Chromium 155 báo lỗi chung).
+- **CI, nén chuỗi không mất dữ liệu cho Bookmarklet & Tài liệu kiểm định**:
+  - Bổ sung bước `npm audit --omit=dev` vào `.github/workflows/ci.yml`, nâng cấp nén từ điển chuỗi không mất dữ liệu (atomic escape-safe, kiểm chứng round-trip 1:1) chỉ dành cho Bookmarklet trong `scripts/build.mjs` để giữ Bookmarklet `< 65,536` ký tự mà không cắt bỏ tính năng hay giảm kiểm tra bảo mật.
+  - Bổ sung bộ test đối kháng `tests/p28-deflate-boundary.test.mjs`, cập nhật CI Run #4 (`51865951075`) vào `docs/audit/AUD-27-REPORT.md` và lập báo cáo `docs/audit/AUD-28-REPORT.md`. *(Lưu ý: `P0-04 Global AJAX Hooks` & `Live Request` giữ `NOT VERIFIED`; Write Gate, Bookmarklet LTS và Extension v2.0 Write Adapter giữ `NO-GO`.)*
+
 ## v2026.12.26.0428 (2026-12-26)
 - **Hoàn thiện tính toàn vẹn ZIP cho trình đọc XLSX (`parseXlsxBuffer`, AUD-27)**:
   - **Xác minh CRC32 gia tăng không nhân bản bộ nhớ (`P1-CRC32`)**: Tính chuẩn IEEE 802.3 CRC32 trực tiếp theo từng chunk trong luồng giải nén DEFLATE (không giữ thêm mảng binary chunk) và trên `raw` với STORE; kiểm tra đồng thời tổng byte giải nén và CRC32 khớp Central Directory trước khi trả XML, hủy sạch bộ đệm `parts` và từ chối rõ ràng không rò rỉ dữ liệu sinh viên khi sai lệch.

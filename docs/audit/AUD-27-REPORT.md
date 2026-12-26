@@ -133,13 +133,24 @@ Trong `parseXlsxBuffer()` (`src/core/ums-grade-helper.js`):
 
 | Hạng mục / Gate | Trạng thái | Ghi chú & Bằng chứng |
 | --- | --- | --- |
-| **XLSX ZIP Integrity, CRC32 & Data Descriptor (AUD-27)** | **PASS** | `39/39` Node tests PASS (`8/8` AUD-27 suites) + Headless Chromium Preview Studio verified (`0` console errors) |
+| **XLSX ZIP Integrity, CRC32 & Data Descriptor (AUD-27)** | **PASS** | `39/39` Node tests PASS (`8/8` AUD-27 suites) + Headless Chromium Preview Studio verified (`0` console errors; Preview Sandbox, không phải CI E2E) |
 | **XLSX Resource Safety & OOXML (`XLSX-01..07`, AUD-26)** | **PASS** | Bảo toàn 100% hạn mức `15MB / 20MB / 24MB / 500 cols / 5,000 rows / 100,000 cells` & CI Run #3 `51845551219` PASS |
-| **Build Reproducibility & Artifact Integrity** | **PASS** | Build #1 === Build #2 (Bookmarklet `65,035` chars, ZIP `61,355` bytes); `docs/` === `dist/`; `npm run verify` `4/4` PASS; `npm audit` `0` vulns |
-| **GitHub Actions CI (AUD-27 `v2026.12.26.0428`)** | **PENDING PUSH** | Chờ người dùng review & commit/push lên `main` |
+| **Build Reproducibility & Artifact Integrity** | **PASS** | Build #1 === Build #2 (Bookmarklet `65,035` chars, ZIP `61,355` bytes); `docs/` === `dist/`; `npm run verify` `4/4` PASS; `npm audit --omit=dev` `0` vulns (chạy local) |
+| **GitHub Actions CI (AUD-27 `v2026.12.26.0428`)** | **PASS (CI Run #4)** | CI Run #4 **`51865951075` — SUCCESS** trên commit `d62baa7d67df552d62a1ac99b41f81b1a74fa34c` (`2026-12-26`): đã chạy `npm ci` + lockfile immutability, `npm test` (`39/39` PASS), Build #1/#2 & `npm run verify`. *(Lưu ý: CI Run #4 chưa gồm bước `npm audit` và không chạy Browser E2E; `npm audit --omit=dev` được bổ sung vào `.github/workflows/ci.yml` từ AUD-28.)* |
 | **`P0-04` Global AJAX Hooks (UMS Live)** | **NOT VERIFIED** | Chưa kiểm chứng trên UMS thật |
 | **`P0-04` Live Request / CSRF (UMS Live)** | **NOT VERIFIED** | Chưa kiểm chứng trên UMS thật (không gửi POST production) |
 | **`CourseList` Write Gate** | **NO-GO** | Bị chặn cho tới khi `P0-04` được xác minh trực tiếp |
 | **`MiddleCourseMarkInput` Write Gate** | **NO-GO** | Bị chặn cho tới khi `P0-04` được xác minh trực tiếp |
 | **Bookmarklet LTS** | **NO-GO** | Chặn cứng bởi trần `65,536` ký tự (còn dư `501` ký tự) |
 | **Extension v2.0 Write Adapter** | **NO-GO** | Ngoài phạm vi AUD-27 và chờ `P0-04` |
+
+---
+
+## 12. Post-AUD-27 Addendum (CI Run #4 & Chuyển tiếp sang AUD-28)
+
+- **Xác nhận GitHub Actions CI Run #4 (`51865951075` — SUCCESS)**:
+  - Commit trên `main`: `d62baa7d67df552d62a1ac99b41f81b1a74fa34c` (`v2026.12.26.0428`, `2026-12-26`).
+  - Các bước thực sự chạy trên CI Run #4: `npm ci` + kiểm tra bất biến `package-lock.json`, `npm test` (Node.js `22.24.0`, `39/39` PASS), Build #1 + `npm run verify`, Build #2 đối chiếu SHA-256. *(Không bao gồm `npm audit` và không chạy Headless Browser E2E — cả hai đã được kiểm chứng cục bộ trong AUD-27.)*
+- **Chuyển tiếp sang AUD-28 (`v2026.12.26.0702`)**:
+  - Đã xử lý triệt để điểm hở biên luồng DEFLATE (`DecompressionStream("deflate-raw")` trên Node `v22.24.0` bỏ qua byte dư sau final block và thiếu EOB) bằng bộ kiểm tra biên RFC 1951 đầy đủ `verifyDeflateBoundary()` và làm rõ phạm vi CRC32 (chỉ xác minh các entry XML được `readZipXml()` đọc, CRC32 là mã phát hiện lỗi không phải chữ ký mật mã) tại `docs/audit/AUD-28-REPORT.md`.
+

@@ -32,6 +32,9 @@ jobs:
           fi
           echo "PASS: package-lock.json unchanged after npm ci ($LOCK_AFTER)"
 
+      - name: Audit production dependencies (npm audit --omit=dev)
+        run: npm audit --omit=dev
+
       - name: Run automated unit/regression test suite
         run: npm test
 
