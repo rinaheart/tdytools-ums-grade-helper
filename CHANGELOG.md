@@ -1,5 +1,16 @@
 # Changelog
 
+## v2026.12.27.0554 (2026-12-27)
+- **Quay về cơ chế đóng gói Bookmarklet Legacy (từ điển chuỗi AST, không `eval` / `new Function()` / `DecompressionStream("deflate")` bootstrap)**:
+  - Áp dụng nén từ điển chuỗi lossless có kiểm chứng Acorn AST (`scripts/bookmarklet-compress.mjs`, 2 tiền tố `~X`/`^X` tối đa 174 mục, vòng lặp round-trip nguồn + runtime) kết hợp rút gọn tên lớp CSS `.tdy-*` và tối ưu kích thước helper trong `src/core/ums-grade-helper.js` mà không hạ bất kỳ lớp bảo mật XLSX/ZIP/XML nào của AUD-26–AUD-31.
+  - Đưa Bookmarklet về **`64,834` ký tự** (dư `702` ký tự dưới ngưỡng `65,536`, 1 dòng, thuần ASCII in được, 0 `%XX`, 0 `__TDY_`), đồng bộ byte-for-byte giữa `dist/` và `docs/NhapDiem_v2026.12.27.0554_Bookmarklet.js`; Extension MV3 ZIP **`66,462` bytes** giữ nguyên quyền tối thiểu `["activeTab", "scripting"]`.
+- **Hoàn thiện helper nội bộ & UI trên `src/core/ums-grade-helper.js`**:
+  - Gom helper yêu cầu mạng `getUms()` / `postUms()` giữ nguyên hợp đồng HTTP (`credentials: "include"`, `Content-Type: application/x-www-form-urlencoded; charset=UTF-8`, `X-Requested-With: XMLHttpRequest`, timeout 20s, 0 auto-retry POST, phân loại lỗi `classifyHttpResponse`).
+  - Bổ sung bộ chuyển học kỳ `mkSemesterSwitcher()` trên cả `CourseList` (bật/tắt từ badge học kỳ) và `OTHER PAGES` khi có `#formThietLapHocKy`, đưa `qs`/`qsa` ra phạm vi dùng chung của core (khắc phục triệt để lỗi `ReferenceError: qs is not defined`), và bổ sung quy tắc CSS `.tdy-b-ok` / `.tdy-b-warn`.
+- **Kiểm định đóng gói & closeout AUD-32C**:
+  - Bổ sung 2 bộ test hồi quy `tests/p32-bookmarklet-compressor.test.mjs` (10 nhóm biên compressor AST) và `tests/p32-request-ui-contract.test.mjs` (hợp đồng `getUms`/`postUms` + UI helper `qs`/`qsa`/`mkSemesterSwitcher`/CSS), xác minh thực tế Bookmarklet `0554` trên Headless Chromium với CSP không có `'unsafe-eval'` và thử nghiệm riêng Trusted Types (`docs/audit/AUD-32C-REPORT.md`), cùng addendum hậu AUD-31 trong `docs/audit/AUD-31-REPORT.md`.
+  - *(Release gates giữ nguyên: `P0-04 Global AJAX Hooks` & `P0-04 Live POST Write (Wire Capture)` = `NOT VERIFIED`; `CourseList Write`, `MiddleCourseMarkInput Write`, `Bookmarklet LTS`, `Extension v2.0 Write Adapter` = `NO-GO`.)*
+
 ## v2026.12.26.0915 (2026-12-26) *(candidate — Extension PASS, Bookmarklet vượt trần 65,535 ký tự)*
 - **Giải mã UTF-8 nghiêm ngặt trên mọi nhánh đọc XML (`parseXlsxBuffer`, AUD-31.1)**:
   - Chuyển toàn bộ 3 decoder XML (`decXml` Stored, `sDec` native `DecompressionStream`, `fDec` RFC 1951 fallback `HDIST 31/32`) sang `TextDecoder("utf-8", { fatal: true })`; ngăn lỗi UTF-8 ở nhánh native rơi nhầm sang fallback và tách biệt thông báo lỗi (`XML UTF-8 lỗi: <entry>`) không rò rỉ dữ liệu.

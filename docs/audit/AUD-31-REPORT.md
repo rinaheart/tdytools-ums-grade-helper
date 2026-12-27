@@ -213,3 +213,24 @@ Hệ quả: byte UTF-8 không hợp lệ có thể bị âm thầm thay bằng `
 
 - Không có bất kỳ thao tác ghi nào lên UMS production, không sử dụng dữ liệu sinh viên thật, không thay đổi `package.json`, `package-lock.json`, `scripts/bookmarklet-compress.mjs`, `scripts/verify.mjs`, hay `docs/NhapDiem_v2026.12.26.0736_Bookmarklet.js`.
 - Đề xuất bước tiếp theo cho maintainer: xem xét chuyển mục tiêu phát hành chính thức cho bản AUD-31 sang **Chrome Extension MV3** (giữ nhánh Bookmarklet tại `v2026.12.26.0736` hoặc quyết định kiến trúc riêng trước khi push), đồng thời cập nhật `createDemoXlsxFile()` trong `preview/mock-ums.js` bổ sung `xl/workbook.xml` + `xl/_rels/workbook.xml.rels`.
+
+---
+
+## 13. Addendum — Cập Nhật Hậu AUD-31 (Commits `706399e` & `94ebcf4`, CI Run #8 & #9)
+
+Phần bổ sung này ghi nhận chuỗi cập nhật sau thời điểm lập báo cáo candidate `v2026.12.26.0915` (giữ nguyên toàn bộ lịch sử đánh giá gốc ở Mục 1–12):
+
+1. **Chuỗi commit trên nhánh `main`:**
+   - Commit `706399e3748c14f4914adaf5f110583c70025069` (CI Run #8): thử nghiệm chuyển đóng gói Bookmarklet sang Deflate + Base64 + `DecompressionStream("deflate")` / `new Function()` (`v2026.12.26.1148`) để giải quyết trần `65,535` ký tự; sau đó đã được đánh giá rủi ro CSP (`'unsafe-eval'`) và thay thế hoàn toàn.
+   - Commit `94ebcf45599ea593bcf6b640af5c1c9c22502e46` (**`v2026.12.27.0554`**): quay về cơ chế nén **Legacy** (từ điển chuỗi AST không mất dữ liệu trong `scripts/bookmarklet-compress.mjs`, **0 `eval` / `new Function()` / `DecompressionStream("deflate")` bootstrap**), rút gọn kích thước hợp lệ xuống **`64,834` ký tự** (`< 65,536`) mà vẫn giữ trọn toàn bộ lớp bảo vệ XLSX/ZIP/XML của AUD-26–AUD-31.
+2. **Kết quả GitHub Actions CI Run #9 (`52055113078` — `SUCCESS` trên `94ebcf4`):**
+   - `npm test`: `63/63 PASS` (`0 fail`, `0 skip`) — phạm vi kiểm thử tự động Node.js (`v22.24.0` + `node:vm`).
+   - `npm run build` & `npm run verify`: **PASS** (đồng bộ `docs/` === `dist/`).
+   - Bookmarklet `NhapDiem_v2026.12.27.0554_Bookmarklet.js`: **`64,834` chars**, SHA-256 `0781ebab0e7c68cf1cf41408c242a2d819bad1c2e3478ee24479b67a0ffd7465`.
+   - Extension ZIP `TdyTools-UMS-Grade-Helper-v2026.12.27.0554.zip`: **`66,462` bytes**, SHA-256 `36796bce58a0afabb4c461478fc82e28bccc830a0e02d184bc882a3bd280b189` (MV3 `["activeTab", "scripting"]`).
+3. **Phân tách rõ kiểm thử tự động CI vs kiểm thử trình duyệt:**
+   - CI Run #9 xác minh tĩnh, cú pháp (`vm.Script`), unit test Node.js và tính tái lập build; CI **không** chạy trình duyệt thực.
+   - Kiểm thử thực thi thực tế trên Headless Chromium cho bản `0554` (gồm `javascript:` URI, CSP không `'unsafe-eval'`, Trusted Types riêng biệt, `CourseList` + `OTHER PAGES` + `MiddleCourseMarkInput`) được thực hiện và ghi chi tiết trong **`docs/audit/AUD-32C-REPORT.md`**.
+4. **Trạng thái cổng phát hành (Release Gates):**
+   - Giữ nguyên không nâng cấp khi chưa có bằng chứng thực tế trên UMS thật: `P0-04 Global AJAX Hooks` = `NOT VERIFIED`, `P0-04 Live POST Write (Wire Capture)` = `NOT VERIFIED`; `CourseList Write`, `MiddleCourseMarkInput Write`, `Bookmarklet LTS`, `Extension v2.0 Write Adapter` = `NO-GO`.
+
