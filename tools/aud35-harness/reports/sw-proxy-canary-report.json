@@ -1,0 +1,302 @@
+{
+  "schema": "aud35a-sw-proxy-canary-v1",
+  "startedAt": "2026-12-27T19:41:59.575Z",
+  "finishedAt": "2026-12-27T19:42:01.375Z",
+  "overallStatus": "PASS",
+  "environment": {
+    "nodeVersion": "v22.24.0",
+    "platform": "linux",
+    "arch": "x64",
+    "launchMode": "chromium-headless-new (channel: chromium)",
+    "playwrightVersion": "1.66.1"
+  },
+  "probeA": {
+    "probe": "Probe-A-Layer1-And-Layer2-Active",
+    "status": "PASS",
+    "error": null,
+    "browserVersion": "161.0.8219.4",
+    "extensionServiceWorkerUrl": "chrome-extension://acpmpdjhdhppehjfcofhdeicbhiphlml/background.js",
+    "failClosedHostResolverRule": "MAP * ~NOTFOUND, EXCLUDE 127.0.0.1",
+    "proxyAddress": "http://127.0.0.1:42499",
+    "targets": {
+      "https": "https://sw-probe-a-https.invalid/aud35-sw-layer1-https",
+      "http": "http://sw-probe-a-http.invalid/aud35-sw-layer1-http"
+    },
+    "workerFetchOutcomes": {
+      "https": {
+        "fetchResolved": false,
+        "errorName": "TypeError",
+        "errorMessage": "Failed to fetch"
+      },
+      "http": {
+        "fetchResolved": false,
+        "errorName": "TypeError",
+        "errorMessage": "Failed to fetch"
+      }
+    },
+    "empiricalFindings": {
+      "observedByBrowserContextRequestEvent": 2,
+      "observedWithServiceWorkerInitiator": 2,
+      "requestServiceWorkerMatchesExactExtensionWorker": true,
+      "requestServiceWorkerEntries": [
+        {
+          "url": "https://sw-probe-a-https.invalid/aud35-sw-layer1-https",
+          "workerUrl": "chrome-extension://acpmpdjhdhppehjfcofhdeicbhiphlml/background.js"
+        },
+        {
+          "url": "http://sw-probe-a-http.invalid/aud35-sw-layer1-http",
+          "workerUrl": "chrome-extension://acpmpdjhdhppehjfcofhdeicbhiphlml/background.js"
+        }
+      ],
+      "observedByPageRequestEvent": 0,
+      "observedByLayer1RouteHandler": 2,
+      "httpsBlockedByLayer1": true,
+      "httpBlockedByLayer1": true,
+      "httpsDeniedByLayer2ProxyConnect": false,
+      "httpDeniedByLayer2ProxyHttp": false,
+      "observedFailedRequests": [
+        {
+          "timestamp": "2026-12-27T19:42:00.152Z",
+          "method": "GET",
+          "url": "https://sw-probe-a-https.invalid/aud35-sw-layer1-https",
+          "initiator": "service-worker",
+          "resourceType": "fetch",
+          "failureText": "net::ERR_BLOCKED_BY_CLIENT.Inspector"
+        },
+        {
+          "timestamp": "2026-12-27T19:42:00.160Z",
+          "method": "GET",
+          "url": "http://sw-probe-a-http.invalid/aud35-sw-layer1-http",
+          "initiator": "service-worker",
+          "resourceType": "fetch",
+          "failureText": "net::ERR_BLOCKED_BY_CLIENT.Inspector"
+        }
+      ],
+      "observedResponses": [],
+      "layer1RouteEntries": [
+        {
+          "timestamp": "2026-12-27T19:42:00.145Z",
+          "layer": "playwright-route",
+          "scenario": "SW-ProbeA-Layer1And2",
+          "method": "GET",
+          "url": "https://sw-probe-a-https.invalid/aud35-sw-layer1-https",
+          "initiator": "service-worker",
+          "resourceType": "fetch",
+          "decision": "ABORTED",
+          "status": null
+        },
+        {
+          "timestamp": "2026-12-27T19:42:00.156Z",
+          "layer": "playwright-route",
+          "scenario": "SW-ProbeA-Layer1And2",
+          "method": "GET",
+          "url": "http://sw-probe-a-http.invalid/aud35-sw-layer1-http",
+          "initiator": "service-worker",
+          "resourceType": "fetch",
+          "decision": "ABORTED",
+          "status": null
+        }
+      ],
+      "layer2ProxyConnectEntries": [],
+      "layer2ProxyHttpEntries": []
+    },
+    "egressSafetyGate": {
+      "passed": true,
+      "checks": {
+        "observedNonProductionZero": true,
+        "observedProductionZero": true,
+        "postAttemptZero": true,
+        "proxyLayerObserved": true,
+        "noProxyForwardingPath": true
+      }
+    },
+    "egressBreakdown": {
+      "layer1SyntheticFulfilled": {
+        "value": 0,
+        "status": "OBSERVED",
+        "scope": "Playwright context.route() (page-level BrowserContext interception; counts intercepted route events)"
+      },
+      "layer1Aborted": {
+        "value": 2,
+        "status": "OBSERVED",
+        "scope": "Playwright context.route() (page-level BrowserContext interception; counts intercepted route events)"
+      },
+      "layer2ProxyDeniedHttp": {
+        "value": 0,
+        "status": "OBSERVED",
+        "scope": "Local loopback deny-all proxy (127.0.0.1, blocked outbound attempts at application-layer HTTP/CONNECT; never equated with remote egress; not an OS-level firewall)"
+      },
+      "layer2ProxyDeniedConnect": {
+        "value": 0,
+        "status": "OBSERVED",
+        "scope": "Local loopback deny-all proxy (127.0.0.1, blocked outbound attempts at application-layer HTTP/CONNECT; never equated with remote egress; not an OS-level firewall)"
+      },
+      "remoteNonProductionResponses": {
+        "value": 0,
+        "status": "OBSERVED",
+        "scope": "Playwright BrowserContext response events + Layer 2 deny-all proxy correlation (counts ALL non-synthetic, non-proxy-denial remote-origin HTTP(S) response events OUTSIDE exact Production host cd.huemed-univ.edu.vn, any status)"
+      },
+      "remoteProductionResponses": {
+        "value": 0,
+        "status": "OBSERVED",
+        "scope": "Playwright BrowserContext response events + Layer 2 deny-all proxy correlation (counts ALL non-synthetic, non-proxy-denial remote-origin HTTP(S) response events TO exact Production host cd.huemed-univ.edu.vn, any status)"
+      },
+      "remoteSuccessful2xxResponses": {
+        "nonProduction": {
+          "value": 0,
+          "status": "OBSERVED",
+          "scope": "Playwright BrowserContext response events + Layer 2 deny-all proxy correlation (counts non-synthetic, non-proxy-denial remote-origin HTTP 2xx [200 <= status < 300] response events OUTSIDE exact Production host cd.huemed-univ.edu.vn)"
+        },
+        "production": {
+          "value": 0,
+          "status": "OBSERVED",
+          "scope": "Playwright BrowserContext response events + Layer 2 deny-all proxy correlation (counts non-synthetic, non-proxy-denial remote-origin HTTP 2xx [200 <= status < 300] response events TO exact Production host cd.huemed-univ.edu.vn)"
+        }
+      }
+    },
+    "metrics": {
+      "syntheticFulfilledCount": {
+        "value": 0,
+        "status": "OBSERVED",
+        "scope": "Playwright context.route() (page-level BrowserContext interception; counts intercepted route events)"
+      },
+      "blockedRequestCount": {
+        "value": 2,
+        "status": "OBSERVED",
+        "scope": "Playwright context.route() (page-level BrowserContext interception; counts intercepted route events)"
+      },
+      "postAttemptCount": {
+        "value": 0,
+        "status": "OBSERVED",
+        "scope": "Playwright context.route() + BrowserContext request/response/requestfailed events (deduplicated per POST request object)"
+      },
+      "proxyDeniedHttpCount": {
+        "value": 0,
+        "status": "OBSERVED",
+        "scope": "Local loopback deny-all proxy (127.0.0.1, blocked outbound attempts at application-layer HTTP/CONNECT; never equated with remote egress; not an OS-level firewall)"
+      },
+      "proxyDeniedConnectCount": {
+        "value": 0,
+        "status": "OBSERVED",
+        "scope": "Local loopback deny-all proxy (127.0.0.1, blocked outbound attempts at application-layer HTTP/CONNECT; never equated with remote egress; not an OS-level firewall)"
+      },
+      "observedNonProductionHttpResponseCount": {
+        "value": 0,
+        "status": "OBSERVED",
+        "scope": "Playwright BrowserContext response events + Layer 2 deny-all proxy correlation (counts ALL non-synthetic, non-proxy-denial remote-origin HTTP(S) response events OUTSIDE exact Production host cd.huemed-univ.edu.vn, any status)"
+      },
+      "observedProductionHttpResponseCount": {
+        "value": 0,
+        "status": "OBSERVED",
+        "scope": "Playwright BrowserContext response events + Layer 2 deny-all proxy correlation (counts ALL non-synthetic, non-proxy-denial remote-origin HTTP(S) response events TO exact Production host cd.huemed-univ.edu.vn, any status)"
+      },
+      "successfulNonProductionHttpResponseCount": {
+        "value": 0,
+        "status": "OBSERVED",
+        "scope": "Playwright BrowserContext response events + Layer 2 deny-all proxy correlation (counts non-synthetic, non-proxy-denial remote-origin HTTP 2xx [200 <= status < 300] response events OUTSIDE exact Production host cd.huemed-univ.edu.vn)"
+      },
+      "successfulProductionHttpResponseCount": {
+        "value": 0,
+        "status": "OBSERVED",
+        "scope": "Playwright BrowserContext response events + Layer 2 deny-all proxy correlation (counts non-synthetic, non-proxy-denial remote-origin HTTP 2xx [200 <= status < 300] response events TO exact Production host cd.huemed-univ.edu.vn)"
+      }
+    }
+  },
+  "probeB": {
+    "probe": "Probe-B-Layer2-Only-Canary",
+    "status": "PASS",
+    "error": null,
+    "browserVersion": "161.0.8219.4",
+    "extensionServiceWorkerUrl": "chrome-extension://acpmpdjhdhppehjfcofhdeicbhiphlml/background.js",
+    "failClosedVerified": true,
+    "failClosedHostResolverRule": "MAP * ~NOTFOUND, EXCLUDE 127.0.0.1",
+    "proxyAddress": "http://127.0.0.1:51507",
+    "proxyForwardingCodePath": false,
+    "layer1RouteRegistered": false,
+    "targets": {
+      "https": "https://sw-canary-https.invalid/aud35-sw-layer2-connect-canary",
+      "http": "http://sw-canary-http.invalid/aud35-sw-layer2-http-canary"
+    },
+    "workerFetchOutcomes": {
+      "https": {
+        "fetchResolved": false,
+        "errorName": "TypeError",
+        "errorMessage": "Failed to fetch"
+      },
+      "http": {
+        "fetchResolved": false,
+        "errorName": "TypeError",
+        "errorMessage": "Failed to fetch"
+      }
+    },
+    "checks": {
+      "httpsConnectDenied403": true,
+      "httpsFetchRejected": true,
+      "httpProxyDenied403": true,
+      "httpWorkerSawProxy403": false,
+      "zeroRemoteOriginResponses": true,
+      "zeroPostAttempts": true,
+      "noForwardingCodePath": true,
+      "resolverDidNotSuppressProxyDelivery": true
+    },
+    "empiricalLogs": {
+      "proxyConnectEntries": [
+        {
+          "timestamp": "2026-12-27T19:42:01.034Z",
+          "layer": "proxy",
+          "type": "CONNECT",
+          "method": "CONNECT",
+          "authority": "sw-canary-https.invalid:443",
+          "host": "sw-canary-https.invalid:443",
+          "decision": "DENIED_403"
+        }
+      ],
+      "proxyHttpEntries": [
+        {
+          "timestamp": "2026-12-27T19:42:01.053Z",
+          "layer": "proxy",
+          "type": "HTTP",
+          "method": "GET",
+          "url": "http://sw-canary-http.invalid/aud35-sw-layer2-http-canary",
+          "host": "sw-canary-http.invalid",
+          "decision": "DENIED_403"
+        }
+      ],
+      "totalProxyConnectDenied": 1,
+      "totalProxyHttpDenied": 1,
+      "contextRequests": [
+        {
+          "method": "GET",
+          "url": "https://sw-canary-https.invalid/aud35-sw-layer2-connect-canary",
+          "initiator": "service-worker"
+        },
+        {
+          "method": "GET",
+          "url": "http://sw-canary-http.invalid/aud35-sw-layer2-http-canary",
+          "initiator": "service-worker"
+        }
+      ],
+      "contextResponses": [],
+      "contextFailedRequests": [
+        {
+          "method": "GET",
+          "url": "https://sw-canary-https.invalid/aud35-sw-layer2-connect-canary",
+          "initiator": "service-worker",
+          "failureText": "net::ERR_TUNNEL_CONNECTION_FAILED"
+        },
+        {
+          "method": "GET",
+          "url": "http://sw-canary-http.invalid/aud35-sw-layer2-http-canary",
+          "initiator": "service-worker",
+          "failureText": "net::ERR_FAILED"
+        }
+      ],
+      "classifiedResponses": {
+        "proxyGeneratedDenials": 0,
+        "ambiguousProxyResponses": 0,
+        "remoteNonProductionResponses": 0,
+        "remoteProductionResponses": 0
+      }
+    }
+  }
+}

@@ -1,32 +1,37 @@
 const PRODUCTION_HOST = "cd.huemed-univ.edu.vn";
+const PROXY_DENY_HEADER_VALUE = "deny-all";
 
 export const TELEMETRY_SCOPES = {
   playwrightRoute: "Playwright context.route() (page-level BrowserContext interception; counts intercepted route events)",
   playwrightRouteAndEvents:
     "Playwright context.route() + BrowserContext request/response/requestfailed events (deduplicated per POST request object)",
   localDenyAllProxy:
-    "Local loopback deny-all proxy (127.0.0.1, application-layer HTTP/CONNECT rejections only; reported separately from successful egress; not an OS-level firewall)",
-  combinedNetworkAllResponses:
-    "Playwright context.route() + BrowserContext response events (counts ALL non-synthetic HTTP(S) response events across all status codes, NOT unique requests) + local loopback deny-all proxy (application-layer HTTP(S) only; does not observe OS-level raw sockets or non-proxy traffic)",
-  combinedNetworkExternal2xx:
-    "Playwright context.route() + BrowserContext response events (counts non-synthetic HTTP 2xx response events [200 <= status < 300] OUTSIDE exact Production host, NOT unique requests) + local loopback deny-all proxy",
-  combinedNetworkProduction2xx:
-    "Playwright context.route() + BrowserContext response events (counts non-synthetic HTTP 2xx response events [200 <= status < 300] TO exact Production host cd.huemed-univ.edu.vn, NOT unique requests) + local loopback deny-all proxy",
+    "Local loopback deny-all proxy (127.0.0.1, blocked outbound attempts at application-layer HTTP/CONNECT; never equated with remote egress; not an OS-level firewall)",
+  remoteNonProductionAllResponses:
+    "Playwright BrowserContext response events + Layer 2 deny-all proxy correlation (counts ALL non-synthetic, non-proxy-denial remote-origin HTTP(S) response events OUTSIDE exact Production host cd.huemed-univ.edu.vn, any status)",
+  remoteProductionAllResponses:
+    "Playwright BrowserContext response events + Layer 2 deny-all proxy correlation (counts ALL non-synthetic, non-proxy-denial remote-origin HTTP(S) response events TO exact Production host cd.huemed-univ.edu.vn, any status)",
+  remoteNonProduction2xx:
+    "Playwright BrowserContext response events + Layer 2 deny-all proxy correlation (counts non-synthetic, non-proxy-denial remote-origin HTTP 2xx [200 <= status < 300] response events OUTSIDE exact Production host cd.huemed-univ.edu.vn)",
+  remoteProduction2xx:
+    "Playwright BrowserContext response events + Layer 2 deny-all proxy correlation (counts non-synthetic, non-proxy-denial remote-origin HTTP 2xx [200 <= status < 300] response events TO exact Production host cd.huemed-univ.edu.vn)",
 };
 
 export const INSTRUMENTATION_BOUNDARIES = {
   playwrightRoute:
     "Intercepts BrowserContext HTTP(S) requests via CDP Fetch before network egress; fulfills explicit GET allowlist from memory and aborts everything else (zero route.continue()).",
   playwrightContextEvents:
-    "Observes BrowserContext request, response, and requestfailed events. Counts HTTP response events (not unique requests) and separates all non-synthetic HTTP(S) responses (any status) from non-Production 2xx and Production 2xx responses.",
+    "Observes BrowserContext request, response, and requestfailed events. Counts HTTP response events partitioned into mutually exclusive Non-Production vs Production sets (total remote responses = observedNonProduction + observedProduction; zero double-counting).",
+  proxyDenialCorrelation:
+    "Distinguishes local deny-all proxy HTTP 403 responses (X-AUD35-Proxy: deny-all correlated with Layer 2 proxy DENIED_403 log and zero forwarding code path) from remote-origin HTTP 403 responses. Uncorroborated or ambiguous proxy-marked responses mark remote metrics NOT VERIFIED and fail the gate.",
   serviceWorkerInterception:
-    "MV3 extension Service Workers remain enabled (serviceWorkers option is NOT blocked). Playwright context.route() reliably intercepts page-level requests but may NOT intercept MV3 extension background Service Worker requests (marked NOT VERIFIED at Layer 1 alone). Layer 2 local loopback deny-all proxy operates at the Chromium process level as the mandatory backstop for any HTTP/CONNECT traffic bypassing Layer 1.",
+    "MV3 extension Service Workers remain enabled (serviceWorkers option is NOT blocked). Initiators are classified as page, service-worker, or unknown (never defaulted blindly to page). Playwright context.route() covers page requests; MV3 extension Service Worker fetch interception must be verified empirically and Layer 2 local deny-all proxy serves as the mandatory Chromium-process backstop.",
   localDenyAllProxy:
-    "Loopback-only (127.0.0.1) HTTP(S) proxy rejecting all HTTP requests and CONNECT tunnels with 403 Forbidden (zero upstream forwarding code paths). Proxy denials are counted separately and never equated with successful egress.",
+    "Loopback-only (127.0.0.1) HTTP(S) proxy rejecting all HTTP requests and CONNECT tunnels with 403 Forbidden (zero upstream forwarding code paths). Proxy DENIED_403 events are recorded as blocked outbound attempts, separate from remote egress.",
   proxySelfProbe:
     "Independent loopback-only TCP probe verifying HTTP and CONNECT rejection against RFC 2606 .invalid hosts without Internet access.",
   egressSafetyGate:
-    "Requires observedExternalHttpResponseCount === 0 (OBSERVED), observedProductionHttpResponseCount === 0 (OBSERVED), postAttemptCount === 0 (OBSERVED), and active Layer 2 proxy runtime observation. Non-2xx responses (3xx/4xx/5xx) and NOT OBSERVED/NOT VERIFIED states fail the gate.",
+    "Requires observedNonProductionHttpResponseCount === 0 (OBSERVED), observedProductionHttpResponseCount === 0 (OBSERVED), postAttemptCount === 0 (OBSERVED), active Layer 2 proxy runtime observation, and zero proxy forwarding code path. Any remote 2xx/3xx/4xx/5xx response or NOT OBSERVED/NOT VERIFIED state fails the gate.",
   limitations:
     "Application-layer instrumentation only. Neither Playwright routing nor the loopback proxy is an OS-level packet firewall, and they cannot prove zero OS-level raw network packets.",
 };
@@ -43,25 +48,25 @@ export function createNotObservedMetrics(reason = "Browser/routing instrumentati
     postAttemptCount: createMetric(null, "NOT OBSERVED", `${TELEMETRY_SCOPES.playwrightRouteAndEvents}${suffix}`),
     proxyDeniedHttpCount: createMetric(null, "NOT OBSERVED", `${TELEMETRY_SCOPES.localDenyAllProxy}${suffix}`),
     proxyDeniedConnectCount: createMetric(null, "NOT OBSERVED", `${TELEMETRY_SCOPES.localDenyAllProxy}${suffix}`),
-    observedExternalHttpResponseCount: createMetric(
+    observedNonProductionHttpResponseCount: createMetric(
       null,
       "NOT OBSERVED",
-      `${TELEMETRY_SCOPES.combinedNetworkAllResponses}${suffix}`
+      `${TELEMETRY_SCOPES.remoteNonProductionAllResponses}${suffix}`
     ),
     observedProductionHttpResponseCount: createMetric(
       null,
       "NOT OBSERVED",
-      `${TELEMETRY_SCOPES.combinedNetworkAllResponses}${suffix}`
+      `${TELEMETRY_SCOPES.remoteProductionAllResponses}${suffix}`
     ),
-    successfulExternalHttpResponseCount: createMetric(
+    successfulNonProductionHttpResponseCount: createMetric(
       null,
       "NOT OBSERVED",
-      `${TELEMETRY_SCOPES.combinedNetworkExternal2xx}${suffix}`
+      `${TELEMETRY_SCOPES.remoteNonProduction2xx}${suffix}`
     ),
     successfulProductionHttpResponseCount: createMetric(
       null,
       "NOT OBSERVED",
-      `${TELEMETRY_SCOPES.combinedNetworkProduction2xx}${suffix}`
+      `${TELEMETRY_SCOPES.remoteProduction2xx}${suffix}`
     ),
   };
 }
@@ -88,33 +93,105 @@ function isHttp2xx(status) {
   return typeof status === "number" && status >= 200 && status < 300;
 }
 
-function classifyInitiator(req) {
+function readHeaderCaseInsensitive(rawHeaders, targetLowerName) {
+  if (!rawHeaders || typeof rawHeaders !== "object") return "";
+  for (const [k, v] of Object.entries(rawHeaders)) {
+    if (k.toLowerCase() === targetLowerName) {
+      return typeof v === "string" ? v : String(v ?? "");
+    }
+  }
+  return "";
+}
+
+/**
+ * Classifies request initiator strictly per Playwright 1.66.1 Request API:
+ * - request.serviceWorker() truthy -> "service-worker"
+ * - request.isNavigationRequest() === true OR request.frame() truthy -> "page"
+ * - otherwise -> "unknown" (never defaulted blindly to "page")
+ */
+export function classifyInitiator(req) {
+  if (!req || typeof req !== "object") return "unknown";
   try {
-    if (req && typeof req.serviceWorker === "function" && req.serviceWorker()) {
+    if (typeof req.serviceWorker === "function" && req.serviceWorker()) {
       return "service-worker";
     }
   } catch (_) {
-    // Fall through to page classification if Playwright request does not expose serviceWorker()
+    // ignore
   }
-  return "page";
+  try {
+    if (typeof req.isNavigationRequest === "function" && req.isNavigationRequest()) {
+      return "page";
+    }
+  } catch (_) {
+    // ignore
+  }
+  try {
+    if (typeof req.frame === "function" && req.frame()) {
+      return "page";
+    }
+  } catch (_) {
+    // Playwright throws when request has no frame
+  }
+  return "unknown";
+}
+
+function correlateResponseWithProxyHttpLog(responseEntry, proxyHttpLog) {
+  if (!Array.isArray(proxyHttpLog) || proxyHttpLog.length === 0) return false;
+  let parsedResUrl = null;
+  try {
+    parsedResUrl = new URL(responseEntry.url);
+  } catch (_) {
+    return false;
+  }
+
+  return proxyHttpLog.some((logEntry) => {
+    if (!logEntry || logEntry.decision !== "DENIED_403" || logEntry.type !== "HTTP") {
+      return false;
+    }
+    const methodMatch =
+      !logEntry.method || logEntry.method.toUpperCase() === (responseEntry.method || "GET").toUpperCase();
+    if (!methodMatch) return false;
+
+    if (logEntry.url === responseEntry.url) {
+      return true;
+    }
+
+    // Also match normalized host + pathname/search if proxy logged host + relative path
+    const logHost = (logEntry.host || "").toLowerCase();
+    const resHost = parsedResUrl.host.toLowerCase();
+    const resHostname = parsedResUrl.hostname.toLowerCase();
+    const hostMatch = logHost === resHost || logHost === resHostname;
+    if (hostMatch && typeof logEntry.url === "string") {
+      if (logEntry.url === `${parsedResUrl.pathname}${parsedResUrl.search}`) {
+        return true;
+      }
+      try {
+        const parsedLogUrl = new URL(logEntry.url);
+        return (
+          parsedLogUrl.hostname.toLowerCase() === resHostname &&
+          parsedLogUrl.pathname === parsedResUrl.pathname &&
+          parsedLogUrl.search === parsedResUrl.search
+        );
+      } catch (_) {
+        return false;
+      }
+    }
+    return false;
+  });
 }
 
 /**
  * Layer 1 HTTP(S) defense: Playwright context.route("**\/*", handler) with strict allowlist
  * plus empirical BrowserContext request/response/requestfailed telemetry observers.
  *
- * Telemetry v4 response-count contract:
- * - Synthetic fulfillment requires BOTH exact WeakSet Request membership AND non-empty
- *   `X-AUD35-Fixture` response header. Synthetic responses are NEVER counted as external
- *   or Production responses.
- * - observedExternalHttpResponseCount: ALL non-synthetic HTTP(S) response events, any status.
- * - observedProductionHttpResponseCount: ALL non-synthetic HTTP(S) response events to exact
- *   Production hostname `cd.huemed-univ.edu.vn` (case-insensitive), any status.
- * - successfulExternalHttpResponseCount: non-synthetic HTTP 2xx (200 <= status < 300)
- *   response events OUTSIDE exact Production hostname.
- * - successfulProductionHttpResponseCount: non-synthetic HTTP 2xx (200 <= status < 300)
- *   response events TO exact Production hostname.
- * - All four response metrics explicitly count HTTP response events, NOT unique requests.
+ * Telemetry v5 mutually-exclusive partition:
+ * - Synthetic fulfillment requires BOTH WeakSet Request membership AND X-AUD35-Fixture header.
+ * - Local deny-all proxy 403 responses (X-AUD35-Proxy: deny-all correlated with Layer 2 proxy
+ *   DENIED_403 log and zero forwarding path) are separated from remote-origin responses.
+ * - Remote-origin non-synthetic responses are partitioned into two disjoint sets:
+ *     1) Non-Production (hostname !== cd.huemed-univ.edu.vn)
+ *     2) Production (exact hostname === cd.huemed-univ.edu.vn, case-insensitive)
+ *   Total remote observed = observedNonProductionHttpResponseCount + observedProductionHttpResponseCount.
  */
 export async function attachStrictRouteIsolation(context, options) {
   const { scenarioLabel, allowlist, onPostDetected } = options;
@@ -125,15 +202,12 @@ export async function attachStrictRouteIsolation(context, options) {
     requests: [],
     pageRequests: [],
     serviceWorkerRequests: [],
+    unknownInitiatorRequests: [],
     syntheticResponses: [],
-    externalResponses: [],
-    successfulExternalResponses: [],
-    productionResponses: [],
-    successfulProductionResponses: [],
+    nonSyntheticResponses: [],
     failedRequests: [],
   };
 
-  // Track exact Playwright Request instances fulfilled strictly from in-memory fixtures
   const syntheticFulfilledRequests = new WeakSet();
   const seenPostRequests = new WeakSet();
 
@@ -141,19 +215,25 @@ export async function attachStrictRouteIsolation(context, options) {
     const method = (req.method() || "GET").toUpperCase();
     const url = req.url();
     const initiator = classifyInitiator(req);
+    const redirectedFromUrl =
+      typeof req.redirectedFrom === "function" && req.redirectedFrom() ? req.redirectedFrom().url() : null;
     const timestamp = new Date().toISOString();
+
     const reqEntry = {
       timestamp,
       method,
       url,
       initiator,
+      redirectedFromUrl,
       resourceType: req.resourceType(),
     };
     observedEvents.requests.push(reqEntry);
     if (initiator === "service-worker") {
       observedEvents.serviceWorkerRequests.push(reqEntry);
-    } else {
+    } else if (initiator === "page") {
       observedEvents.pageRequests.push(reqEntry);
+    } else {
+      observedEvents.unknownInitiatorRequests.push(reqEntry);
     }
 
     if (method === "POST" && !seenPostRequests.has(req)) {
@@ -178,6 +258,8 @@ export async function attachStrictRouteIsolation(context, options) {
     const status = res.status();
     const method = (req.method() || "GET").toUpperCase();
     const initiator = classifyInitiator(req);
+    const redirectedFromUrl =
+      typeof req.redirectedFrom === "function" && req.redirectedFrom() ? req.redirectedFrom().url() : null;
     const timestamp = new Date().toISOString();
 
     if (!isHttpOrHttpsUrl(url)) {
@@ -185,7 +267,8 @@ export async function attachStrictRouteIsolation(context, options) {
     }
 
     const rawHeaders = typeof res.headers === "function" ? res.headers() : {};
-    const fixtureHeader = rawHeaders["x-aud35-fixture"] || rawHeaders["X-AUD35-Fixture"] || "";
+    const fixtureHeader = readHeaderCaseInsensitive(rawHeaders, "x-aud35-fixture");
+    const proxyHeader = readHeaderCaseInsensitive(rawHeaders, "x-aud35-proxy").trim().toLowerCase();
     const isSyntheticFulfill = syntheticFulfilledRequests.has(req) && Boolean(fixtureHeader);
 
     if (isSyntheticFulfill) {
@@ -200,30 +283,21 @@ export async function attachStrictRouteIsolation(context, options) {
       return;
     }
 
-    // Any non-synthetic HTTP(S) response event is counted in observedExternalHttpResponseCount
     const is2xx = isHttp2xx(status);
     const isProd = isProductionHostUrl(url);
-    const entry = {
+    observedEvents.nonSyntheticResponses.push({
       timestamp,
       method,
       url,
       status,
       is2xx,
       isProductionHost: isProd,
+      hasProxyDenyHeader: proxyHeader === PROXY_DENY_HEADER_VALUE,
+      proxyHeaderRaw: proxyHeader || null,
       initiator,
+      redirectedFromUrl,
       resourceType: req.resourceType(),
-    };
-
-    observedEvents.externalResponses.push(entry);
-
-    if (isProd) {
-      observedEvents.productionResponses.push(entry);
-      if (is2xx) {
-        observedEvents.successfulProductionResponses.push(entry);
-      }
-    } else if (is2xx) {
-      observedEvents.successfulExternalResponses.push(entry);
-    }
+    });
   });
 
   context.on("requestfailed", (req) => {
@@ -316,11 +390,9 @@ export async function attachStrictRouteIsolation(context, options) {
       requests: observedEvents.requests.map((e) => ({ ...e })),
       pageRequests: observedEvents.pageRequests.map((e) => ({ ...e })),
       serviceWorkerRequests: observedEvents.serviceWorkerRequests.map((e) => ({ ...e })),
+      unknownInitiatorRequests: observedEvents.unknownInitiatorRequests.map((e) => ({ ...e })),
       syntheticResponses: observedEvents.syntheticResponses.map((e) => ({ ...e })),
-      externalResponses: observedEvents.externalResponses.map((e) => ({ ...e })),
-      successfulExternalResponses: observedEvents.successfulExternalResponses.map((e) => ({ ...e })),
-      productionResponses: observedEvents.productionResponses.map((e) => ({ ...e })),
-      successfulProductionResponses: observedEvents.successfulProductionResponses.map((e) => ({ ...e })),
+      nonSyntheticResponses: observedEvents.nonSyntheticResponses.map((e) => ({ ...e })),
       failedRequests: observedEvents.failedRequests.map((e) => ({ ...e })),
     }),
     getRawCounts: () => ({
@@ -332,25 +404,66 @@ export async function attachStrictRouteIsolation(context, options) {
       postAttemptCount: postAttempts.length,
       pageRequestCount: observedEvents.pageRequests.length,
       serviceWorkerRequestCount: observedEvents.serviceWorkerRequests.length,
-      observedExternalResponseCount: observedEvents.externalResponses.length,
-      observedProductionResponseCount: observedEvents.productionResponses.length,
-      successfulExternalResponseCount: observedEvents.successfulExternalResponses.length,
-      successfulProductionResponseCount: observedEvents.successfulProductionResponses.length,
+      unknownInitiatorRequestCount: observedEvents.unknownInitiatorRequests.length,
     }),
   };
 }
 
 /**
+ * Classifies non-synthetic BrowserContext responses using Layer 2 proxy correlation:
+ * - Corroborated local proxy HTTP 403 denials (status 403 + X-AUD35-Proxy: deny-all +
+ *   matching proxy DENIED_403 HTTP log + zero forwarding path) -> proxyGeneratedDenialResponses
+ * - Uncorroborated or mismatched X-AUD35-Proxy responses -> ambiguousProxyResponses (triggers NOT VERIFIED)
+ * - All other non-synthetic responses -> remoteNonProductionResponses or remoteProductionResponses (disjoint!)
+ */
+export function classifyNonSyntheticResponses({ nonSyntheticResponses, proxyHttpLog, proxyHasForwardingCodePath }) {
+  const proxyGeneratedDenialResponses = [];
+  const ambiguousProxyResponses = [];
+  const remoteNonProductionResponses = [];
+  const remoteProductionResponses = [];
+  const remoteSuccessfulNonProduction2xx = [];
+  const remoteSuccessfulProduction2xx = [];
+
+  for (const entry of nonSyntheticResponses || []) {
+    if (entry.hasProxyDenyHeader) {
+      const canVerifyProxy =
+        entry.status === 403 &&
+        !proxyHasForwardingCodePath &&
+        correlateResponseWithProxyHttpLog(entry, proxyHttpLog);
+
+      if (canVerifyProxy) {
+        proxyGeneratedDenialResponses.push(entry);
+      } else {
+        ambiguousProxyResponses.push(entry);
+      }
+      continue;
+    }
+
+    if (entry.isProductionHost) {
+      remoteProductionResponses.push(entry);
+      if (entry.is2xx) {
+        remoteSuccessfulProduction2xx.push(entry);
+      }
+    } else {
+      remoteNonProductionResponses.push(entry);
+      if (entry.is2xx) {
+        remoteSuccessfulNonProduction2xx.push(entry);
+      }
+    }
+  }
+
+  return {
+    proxyGeneratedDenialResponses,
+    ambiguousProxyResponses,
+    remoteNonProductionResponses,
+    remoteProductionResponses,
+    remoteSuccessfulNonProduction2xx,
+    remoteSuccessfulProduction2xx,
+  };
+}
+
+/**
  * Shared telemetry builder used by BOTH Phase 1 (`phase1-probe.mjs`) and Phase 2 (`phase2-runner.mjs`).
- *
- * Guarantees:
- * - Never returns hardcoded 0 when browser/routing instrumentation was not active.
- * - Counts HTTP response events (not unique requests), separating all-status non-synthetic
- *   responses from non-Production 2xx and Production 2xx responses.
- * - Never equates Layer 2 proxy 403 denials with successful egress; reports them separately.
- * - If Layer 2 proxy runtime logs are missing or compromised, marks combined network
- *   metrics as NOT VERIFIED (never infers 0 across the full two-layer scope; still
- *   surfaces any positive Playwright-observed response count so leaks are never hidden).
  */
 export function buildTelemetryMetrics({ routingController, proxy, browserSessionObserved }) {
   if (!browserSessionObserved || !routingController) {
@@ -358,10 +471,12 @@ export function buildTelemetryMetrics({ routingController, proxy, browserSession
   }
 
   const raw = routingController.getRawCounts();
+  const observed = routingController.getObservedEvents();
   const proxyHttpLog = proxy && typeof proxy.getHttpLog === "function" ? proxy.getHttpLog() : null;
   const proxyConnectLog = proxy && typeof proxy.getConnectLog === "function" ? proxy.getConnectLog() : null;
 
   const proxyObserved = Array.isArray(proxyHttpLog) && Array.isArray(proxyConnectLog);
+  const proxyHasForwardingCodePath = Boolean(proxy?.hasForwardingCodePath);
   const proxyDeniedHttpCount = proxyObserved
     ? proxyHttpLog.filter((e) => e.decision === "DENIED_403").length
     : null;
@@ -372,19 +487,32 @@ export function buildTelemetryMetrics({ routingController, proxy, browserSession
   const proxyAllowedAny = proxyObserved
     ? proxyHttpLog.some((e) => e.decision !== "DENIED_403") ||
       proxyConnectLog.some((e) => e.decision !== "DENIED_403") ||
-      Boolean(proxy.hasForwardingCodePath)
+      proxyHasForwardingCodePath
     : false;
 
-  const combinedVerified = proxyObserved && !proxyAllowedAny;
-  const unverifiedReason = !proxyObserved
-    ? "Layer 2 proxy runtime logs unavailable; cannot infer zero network traffic across full scope"
-    : "Layer 2 proxy reported non-DENIED_403 entry or forwarding capability";
+  const classified = classifyNonSyntheticResponses({
+    nonSyntheticResponses: observed.nonSyntheticResponses,
+    proxyHttpLog,
+    proxyHasForwardingCodePath,
+  });
 
-  const makeCombinedMetric = (observedCount, baseScope) => {
+  const hasAmbiguousProxyResponses = classified.ambiguousProxyResponses.length > 0;
+  const combinedVerified = proxyObserved && !proxyAllowedAny && !hasAmbiguousProxyResponses;
+
+  let unverifiedReason = "";
+  if (!proxyObserved) {
+    unverifiedReason = "Layer 2 proxy runtime logs unavailable; cannot infer zero remote egress";
+  } else if (proxyAllowedAny) {
+    unverifiedReason = "Layer 2 proxy reported non-DENIED_403 entry or forwarding capability";
+  } else if (hasAmbiguousProxyResponses) {
+    unverifiedReason =
+      "Uncorroborated X-AUD35-Proxy response could not be reliably attributed to local proxy vs remote origin";
+  }
+
+  const makeRemoteMetric = (observedCount, baseScope) => {
     if (combinedVerified) {
       return createMetric(observedCount, "OBSERVED", baseScope);
     }
-    // Never mask a positive observed leak, and never infer 0 when Layer 2 proxy wasn't observed
     return createMetric(
       observedCount > 0 ? observedCount : null,
       "NOT VERIFIED",
@@ -422,74 +550,83 @@ export function buildTelemetryMetrics({ routingController, proxy, browserSession
         ? TELEMETRY_SCOPES.localDenyAllProxy
         : `${TELEMETRY_SCOPES.localDenyAllProxy} (proxy runtime logs unavailable)`
     ),
-    observedExternalHttpResponseCount: makeCombinedMetric(
-      raw.observedExternalResponseCount,
-      TELEMETRY_SCOPES.combinedNetworkAllResponses
+    observedNonProductionHttpResponseCount: makeRemoteMetric(
+      classified.remoteNonProductionResponses.length,
+      TELEMETRY_SCOPES.remoteNonProductionAllResponses
     ),
-    observedProductionHttpResponseCount: makeCombinedMetric(
-      raw.observedProductionResponseCount,
-      TELEMETRY_SCOPES.combinedNetworkAllResponses
+    observedProductionHttpResponseCount: makeRemoteMetric(
+      classified.remoteProductionResponses.length,
+      TELEMETRY_SCOPES.remoteProductionAllResponses
     ),
-    successfulExternalHttpResponseCount: makeCombinedMetric(
-      raw.successfulExternalResponseCount,
-      TELEMETRY_SCOPES.combinedNetworkExternal2xx
+    successfulNonProductionHttpResponseCount: makeRemoteMetric(
+      classified.remoteSuccessfulNonProduction2xx.length,
+      TELEMETRY_SCOPES.remoteNonProduction2xx
     ),
-    successfulProductionHttpResponseCount: makeCombinedMetric(
-      raw.successfulProductionResponseCount,
-      TELEMETRY_SCOPES.combinedNetworkProduction2xx
+    successfulProductionHttpResponseCount: makeRemoteMetric(
+      classified.remoteSuccessfulProduction2xx.length,
+      TELEMETRY_SCOPES.remoteProduction2xx
     ),
   };
 }
 
 /**
- * Structured breakdown explicitly separating Layer 1 aborts, Layer 1 synthetic fulfillments,
- * Layer 2 proxy denials, observed non-synthetic responses (all statuses), and observed HTTP 2xx responses.
+ * Standardized non-double-counting egress breakdown separating:
+ * - Layer 1 synthetic fulfillments
+ * - Layer 1 request aborts
+ * - Layer 2 proxy HTTP & CONNECT denials (blocked outbound attempts)
+ * - Remote-origin Non-Production & Production responses (disjoint sets)
+ * - Remote-origin HTTP 2xx responses (Non-Production & Production)
  */
 export function buildEgressBreakdown(metrics) {
   return {
-    layer1AbortedRequests: metrics?.blockedRequestCount || null,
-    layer1SyntheticFulfilledRequests: metrics?.syntheticFulfilledCount || null,
+    layer1SyntheticFulfilled: metrics?.syntheticFulfilledCount || null,
+    layer1Aborted: metrics?.blockedRequestCount || null,
     layer2ProxyDeniedHttp: metrics?.proxyDeniedHttpCount || null,
     layer2ProxyDeniedConnect: metrics?.proxyDeniedConnectCount || null,
-    observedNonSyntheticResponses: {
-      allExternal: metrics?.observedExternalHttpResponseCount || null,
-      production: metrics?.observedProductionHttpResponseCount || null,
-    },
-    observedHttp2xxResponses: {
-      externalNonProduction: metrics?.successfulExternalHttpResponseCount || null,
+    remoteNonProductionResponses: metrics?.observedNonProductionHttpResponseCount || null,
+    remoteProductionResponses: metrics?.observedProductionHttpResponseCount || null,
+    remoteSuccessful2xxResponses: {
+      nonProduction: metrics?.successfulNonProductionHttpResponseCount || null,
       production: metrics?.successfulProductionHttpResponseCount || null,
     },
   };
 }
 
 /**
- * Egress safety gate: requires zero OBSERVED non-synthetic HTTP(S) responses (any status),
- * zero OBSERVED Production responses (any status), zero POST attempts, and active Layer 2
- * proxy observation. Any 3xx/4xx/5xx non-synthetic response or NOT OBSERVED/NOT VERIFIED
- * metric fails this gate. Proxy-denied requests are tracked separately and do not imply
- * successful egress.
+ * Egress safety gate: requires
+ * 1. observedNonProductionHttpResponseCount === 0 (OBSERVED)
+ * 2. observedProductionHttpResponseCount === 0 (OBSERVED)
+ * 3. postAttemptCount === 0 (OBSERVED)
+ * 4. Valid Layer 2 proxy runtime observation
+ * 5. Zero proxy forwarding code path (explicitly checked via options.proxyForwardingCodePath === false when provided)
+ *
+ * Remote 2xx/3xx/4xx/5xx responses, ambiguous proxy 403s, NOT OBSERVED, NOT VERIFIED,
+ * and value: null all fail the gate.
  */
-export function evaluateEgressSafetyGate(metrics) {
+export function evaluateEgressSafetyGate(metrics, options = {}) {
+  const noProxyForwardingPath = options.proxyForwardingCodePath === true ? false : true;
+
   if (!metrics) {
     return {
       passed: false,
       checks: {
-        observedExternalZero: false,
+        observedNonProductionZero: false,
         observedProductionZero: false,
         postAttemptZero: false,
         proxyLayerObserved: false,
+        noProxyForwardingPath,
       },
     };
   }
 
-  const extObs = metrics.observedExternalHttpResponseCount;
+  const nonProdObs = metrics.observedNonProductionHttpResponseCount;
   const prodObs = metrics.observedProductionHttpResponseCount;
   const post = metrics.postAttemptCount;
   const proxyHttp = metrics.proxyDeniedHttpCount;
   const proxyConnect = metrics.proxyDeniedConnectCount;
 
   const checks = {
-    observedExternalZero: extObs?.status === "OBSERVED" && extObs.value === 0,
+    observedNonProductionZero: nonProdObs?.status === "OBSERVED" && nonProdObs.value === 0,
     observedProductionZero: prodObs?.status === "OBSERVED" && prodObs.value === 0,
     postAttemptZero: post?.status === "OBSERVED" && post.value === 0,
     proxyLayerObserved:
@@ -497,6 +634,7 @@ export function evaluateEgressSafetyGate(metrics) {
       typeof proxyHttp.value === "number" &&
       proxyConnect?.status === "OBSERVED" &&
       typeof proxyConnect.value === "number",
+    noProxyForwardingPath,
   };
 
   return {

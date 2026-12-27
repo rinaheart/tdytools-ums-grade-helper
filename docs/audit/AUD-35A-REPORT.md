@@ -1,164 +1,153 @@
-# AUD-35A Audit Report — Isolated Playwright Harness, Telemetry v4 Contract & Real Chromium Phase 1 Verification
+# AUD-35A Audit Report — Network Boundary Final, Mutually-Exclusive Telemetry v5 & MV3 Service Worker Proxy Canary
 
 - **Repository**: `rinaheart/tdytools-ums-grade-helper`
 - **Branch**: `main` (main-only workflow; không tạo branch, không rewrite lịch sử, không push)
-- **Telemetry v3 Baseline Reference**: `24d3f739` (nối tiếp `db720349` → `1b1d02f8` → `24ad7a9a`)
-- **Product Version**: `v2026.12.27.0554` (bất biến; không thay đổi `src/`, `version.json`, root `package.json`, root `package-lock.json`, root `.gitignore`, `scripts/`, `preview/`, `proxy/deny-all-proxy.mjs` hay `.github/workflows/`)
-- **Audit Scope**: Hoàn thiện chuẩn hợp đồng **Telemetry v4** (`AUD-35A-TELEMETRY-FINAL`): chuẩn hóa tên chỉ số phản ánh đúng **HTTP response counts** (thay vì unique requests), mở rộng tự kiểm chứng `telemetry-selfcheck.mjs` lên `18/18` ca (`v2`, bổ sung HTTP `204`/`299`/`300`/`302`, kiểm chứng exact Production hostname và cả 2 nhánh `WeakSet` + `X-AUD35-Fixture`), kiểm toán giới hạn Service Worker interception mà không vô hiệu hóa MV3 SW, chạy xác minh lại Phase 1 trên Playwright Chromium thật (`161.0.8219.4`), tách bạch bằng chứng cục bộ vs real browser vs GitHub CI lịch sử, và giữ nguyên ranh giới Phase 2 (`NOT TESTED`).
+- **Product Version**: `v2026.12.27.0554` (bất biến; không sửa `src/`, `version.json`, root `package.json`, root `package-lock.json`, root `.gitignore`, `scripts/`, `.github/workflows/`, `preview/`, `proxy/deny-all-proxy.mjs` hay extension runtime)
+- **Audit Scope**: Hoàn thiện chuẩn ranh giới mạng **AUD-35A-NETWORK-BOUNDARY-FINAL** (Telemetry schema `v5`): phân hoạch 4 chỉ số phản hồi HTTP thành hai tập **Non-Production** và **Production** loại trừ lẫn nhau (0 double-counting), chuẩn hóa đối chiếu **proxy-generated HTTP 403** (`X-AUD35-Proxy: deny-all` + proxy `DENIED_403` log) tách biệt khỏi **remote-origin HTTP 403**, sửa kiểm thử redirect theo đúng **Playwright 2-Request lifecycle** (`redirectedFrom()` / `redirectedTo()`), bổ sung phân loại initiator 3 nhánh (`page` / `service-worker` / `unknown`), chạy xác minh trực tiếp trên **Playwright Chromium thật `161.0.8219.4`** cho cả **Probe A** (MV3 Service Worker + Layer 1/Layer 2) và **Probe B** (Layer 2-only proxy backstop canary có fail-closed host resolver), và giữ nguyên toàn bộ Phase 2 ở `NOT TESTED`.
 
 ---
 
-## 1. Lịch sử Git & Phạm vi Thay đổi
+## 1. Phân hoạch Metric Cũ / Mới (Mutually-Exclusive Partition — Schema v5)
 
-### 1.1. Chuỗi lịch sử liên quan trên `main`
+### 1.1. Thay đổi từ v4 sang v5
 
-| Commit | Trạng thái CI GitHub (lịch sử đã xác minh) | Vai trò / Ghi nhận |
+Ở v4, `observedExternalHttpResponseCount` đếm cả Production lẫn non-Production trong khi `successfulExternalHttpResponseCount` chỉ đếm non-Production `2xx`. Trong v5, bốn chỉ số phản hồi từ remote origin được chuẩn hóa thành **hai nhóm loại trừ lẫn nhau hoàn toàn** (xóa sạch toàn bộ tên cũ `observedExternalHttpResponseCount`, `successfulExternalHttpResponseCount`, `successfulExternalHttpRequests`, `successfulProductionRequests`):
+
+| Schema cũ (v4) | Schema chuẩn hóa (v5) | Định nghĩa chính xác (đếm HTTP response events) |
 | --- | --- | --- |
-| `db720349c41e91d74055bcf74e97fc67436c8b48` | Run #12 (`52096571811`) — `SUCCESS` (`85/85` tests) | Baseline lịch sử AUD-34 trước Phase 1. |
-| `1b1d02f85cb9ee974c9efe5305b791ed65d53175` | Run `52123709615` — `SUCCESS` (`86/86` tests) | Consolidated commit (`167` file), đưa harness vào repo cùng `142` profile files (`.profile/`) + `5` report files (`reports/`). |
-| `24ad7a9a0b7e421081674166dce017017025efea` | Run `52130798073` — `SUCCESS` (`86/86` tests) | `feat(harness): enhance telemetry metrics and instrumentation reporting` (telemetry v2). |
-| `24d3f739` | *(baseline nguồn telemetry v3)* | Hoàn thiện telemetry v3 + bộ self-check v1 (`8` ca) + dọn dẹp tracking artifacts. |
-| *(Gói nguồn hiện tại — Telemetry v4 / Final)* | **Chưa có CI run** *(lưu ý: workflow CI gốc không chạy `probe:telemetry` hay Phase 1 browser)* | Đổi tên metric sang response-count contract (`v4`), nâng self-check lên `18` ca (`v2`), bổ sung phân loại initiator `page`/`service-worker` + `egressBreakdown`, và xác minh lại trên real Chromium `161.0.8219.4`. |
+| `observedExternalHttpResponseCount` *(đếm chồng cả Production)* | **`observedNonProductionHttpResponseCount`** | Mọi non-synthetic, non-proxy-denial remote-origin HTTP(S) response **ngoài** exact Production host (`cd.huemed-univ.edu.vn`), mọi status (`2xx`/`3xx`/`4xx`/`5xx`). |
+| `observedProductionHttpResponseCount` | **`observedProductionHttpResponseCount`** | Mọi non-synthetic, non-proxy-denial remote-origin HTTP(S) response **tới** exact Production host `cd.huemed-univ.edu.vn` (không phân biệt hoa/thường), mọi status. |
+| `successfulExternalHttpResponseCount` | **`successfulNonProductionHttpResponseCount`** | Chỉ HTTP `2xx` (`200 <= status < 300`) non-synthetic, non-proxy-denial thuộc **Non-Production**. |
+| `successfulProductionHttpResponseCount` | **`successfulProductionHttpResponseCount`** | Chỉ HTTP `2xx` (`200 <= status < 300`) non-synthetic, non-proxy-denial thuộc **Production**. |
 
-### 1.2. Phạm vi file thay đổi thực tế (5 file)
-
-1. `tools/aud35-harness/scenarios/routing.mjs`
-2. `tools/aud35-harness/scenarios/phase1-probe.mjs`
-3. `tools/aud35-harness/scenarios/phase2-runner.mjs`
-4. `tools/aud35-harness/scenarios/telemetry-selfcheck.mjs`
-5. `docs/audit/AUD-35A-REPORT.md`
-
-*(Không sửa `src/`, `version.json`, root `package.json`, root `package-lock.json`, root `.gitignore`, `scripts/`, `.github/workflows/`, `preview/`, `proxy/deny-all-proxy.mjs`, `tools/aud35-harness/package.json` hay artifact sản phẩm.)*
+**Bất biến phân hoạch (0 double-counting)**:
+```text
+Total observed remote non-synthetic responses
+  = observedNonProductionHttpResponseCount + observedProductionHttpResponseCount
+```
+- **Exact Production hostname**: `cd.huemed-univ.edu.vn` (case-insensitive). Subdomain (`sub.cd.huemed-univ.edu.vn`) và domain giả mạo (`cd.huemed-univ.edu.vn.evil.invalid`) thuộc nhóm **Non-Production**.
+- **Schema versions**: `aud35a-phase1-report-v5`, `aud35a-phase2-session-v5`, `aud35a-telemetry-selfcheck-v3`, `aud35a-sw-proxy-canary-v1`.
+- **Trạng thái thiếu quan sát**: Mọi metric dùng `{ value, status, scope }`; khi trình duyệt chưa mở hoặc thiếu log Layer 2 proxy, trả `NOT OBSERVED` / `NOT VERIFIED` (`value: null` khi chưa có leak dương; không bao giờ suy diễn `0`).
 
 ---
 
-## 2. Hợp đồng Telemetry v4 — Response Count Semantics & Egress Safety Gate
+## 2. Phân biệt Proxy-Generated 403 vs Remote-Origin 403 & Egress Safety Gate
 
-### 2.1. Đổi tên metric & nâng phiên bản schema
+### 2.1. Tách biệt 6 nhóm lưu lượng & tương quan Layer 2
 
-- **Đổi tên bắt buộc** (không giữ alias cũ vì không có consumer ngoài 5 file phạm vi):
-  - `successfulExternalHttpRequests` → **`successfulExternalHttpResponseCount`**
-  - `successfulProductionRequests` → **`successfulProductionHttpResponseCount`**
-- **Nâng schema version**:
-  - `aud35a-phase1-report-v3` → **`aud35a-phase1-report-v4`**
-  - `aud35a-phase2-session-v3` → **`aud35a-phase2-session-v4`**
-  - `aud35a-telemetry-selfcheck-v1` → **`aud35a-telemetry-selfcheck-v2`**
+1. **Layer 1 synthetic fulfillment** (`WeakSet` + header `X-AUD35-Fixture`).
+2. **Layer 1 request abort** (`ABORTED` / `POST_BLOCKED`).
+3. **Layer 2 HTTP proxy denial** (blocked outbound attempt, **không** phải remote egress): xác thực đồng thời bằng `status === 403`, header `X-AUD35-Proxy: deny-all`, khớp bản ghi `DENIED_403` (`type: "HTTP"`) trong `proxyHttpLog`, và `proxy.hasForwardingCodePath === false`.
+4. **Layer 2 HTTPS CONNECT denial** (blocked outbound attempt, ghi riêng trong `proxyDeniedConnectCount`).
+5. **Remote-origin HTTP response** (tách rời Non-Production vs Production).
+6. **Remote-origin HTTP 2xx response** (tách rời Non-Production vs Production).
 
-### 2.2. Định nghĩa thống nhất 9 chỉ số (`buildTelemetryMetrics()`)
+- Nếu response có header `X-AUD35-Proxy: deny-all` nhưng **không** đối chiếu được với `proxyHttpLog` (ví dụ log rỗng hoặc header bị giả mạo), `classifyNonSyntheticResponses()` đánh dấu là `ambiguousProxyResponses`, chuyển các metric remote sang **`NOT VERIFIED`** và làm **FAIL** `evaluateEgressSafetyGate`.
+- HTTP `403` không có header `X-AUD35-Proxy: deny-all` luôn được phân loại là **remote-origin HTTP 403** (`observedNonProduction` hoặc `observedProduction`) và làm **FAIL** gate.
 
-Mỗi chỉ số tuân theo cấu trúc `{ value, status, scope }` với `status` ∈ `OBSERVED` | `NOT OBSERVED` | `NOT VERIFIED`. Bốn chỉ số phản hồi HTTP đều **đếm số sự kiện HTTP response** (không tuyên bố là số unique requests; một request phát sinh nhiều response events sẽ tăng tương ứng):
+### 2.2. Egress Safety Gate (`evaluateEgressSafetyGate`) & `egressBreakdown`
 
-| Metric | Định nghĩa chính xác (v4) |
-| --- | --- |
-| `syntheticFulfilledCount` | Số request được Layer 1 `context.route()` fulfill từ bộ nhớ (không tính là external/Production). |
-| `blockedRequestCount` | Số request bị Layer 1 `context.route()` abort (`ABORTED` hoặc `POST_BLOCKED`). |
-| `postAttemptCount` | Tổng số yêu cầu `POST` phát hiện qua `context.route()` + `context.on("request")` (dedup theo từng đối tượng request). |
-| `proxyDeniedHttpCount` | Số yêu cầu HTTP bị Layer 2 local deny-all proxy từ chối với `403 Forbidden` (báo cáo tách biệt, không đánh đồng với egress thành công). |
-| `proxyDeniedConnectCount` | Số yêu cầu `CONNECT` bị Layer 2 local deny-all proxy từ chối với `403 Forbidden` (báo cáo tách biệt, không đánh đồng với egress thành công). |
-| `observedExternalHttpResponseCount` | **Tất cả** non-synthetic HTTP(S) response events, **bất kể status** (`2xx`/`3xx`/`4xx`/`5xx`, bao gồm cả Production và non-Production). |
-| `observedProductionHttpResponseCount` | **Tất cả** non-synthetic HTTP(S) response events tới **exact Production hostname** `cd.huemed-univ.edu.vn` (không phân biệt hoa/thường), **bất kể status**. |
-| `successfulExternalHttpResponseCount` | Non-synthetic HTTP `2xx` (`200 <= status < 300`) response events **ngoài Production** (`!isProductionHostUrl`). |
-| `successfulProductionHttpResponseCount` | Non-synthetic HTTP `2xx` (`200 <= status < 300`) response events **tới exact Production hostname** (`isProductionHostUrl`). |
+Gate chỉ **PASS** khi cả 5 điều kiện đều `true`:
+1. `observedNonProductionHttpResponseCount`: `status === "OBSERVED" && value === 0`
+2. `observedProductionHttpResponseCount`: `status === "OBSERVED" && value === 0`
+3. `postAttemptCount`: `status === "OBSERVED" && value === 0`
+4. Layer 2 proxy có quan sát runtime hợp lệ (`proxyDeniedHttpCount` và `proxyDeniedConnectCount` đều `OBSERVED` dạng số; không có log ngoài `DENIED_403`)
+5. `noProxyForwardingPath === true` (`proxy.hasForwardingCodePath === false`)
 
-**Quy tắc phân loại bắt buộc**:
-- `200 <= status < 300` (gồm `200`, `204`, `299`) là HTTP `2xx`; `300`, `302`, `403`, `500` **không** tính `2xx` nhưng **vẫn** tính vào `observed*HttpResponseCount`.
-- Phân loại synthetic yêu cầu **đồng thời** request có trong `WeakSet` (do `route.fulfill` đánh dấu) **và** response có header `X-AUD35-Fixture`. Thiếu một trong hai điều kiện đều bị coi là non-synthetic để không che giấu response bất thường hoặc header giả mạo.
-- Exact Production hostname: `cd.huemed-univ.edu.vn` (case-insensitive). Subdomain (`sub.cd.huemed-univ.edu.vn`) và domain giả mạo (`cd.huemed-univ.edu.vn.evil.invalid`) bị phân loại là External (không phải Production).
-
-### 2.3. Egress Safety Gate (`evaluateEgressSafetyGate`) & Phân tách 5 nhóm (`egressBreakdown`)
-
-- `evaluateEgressSafetyGate(metrics)` **chỉ PASS** khi đồng thời thỏa:
-  1. `observedExternalHttpResponseCount`: `status === "OBSERVED" && value === 0`
-  2. `observedProductionHttpResponseCount`: `status === "OBSERVED" && value === 0`
-  3. `postAttemptCount`: `status === "OBSERVED" && value === 0`
-  4. Layer 2 proxy có quan sát runtime hợp lệ (`proxyDeniedHttpCount` và `proxyDeniedConnectCount` đều `OBSERVED` với giá trị số; proxy không có entry ngoài `DENIED_403` và `hasForwardingCodePath === false`).
-- Trạng thái `NOT OBSERVED` hoặc `NOT VERIFIED` (kể cả khi `value === 0`) **không bao giờ** vượt qua gate. Mọi non-synthetic response `3xx`/`4xx`/`5xx` đều làm gate **FAIL**.
-- Cả báo cáo Phase 1 và Phase 2 đều xuất thêm trường `egressBreakdown` tách riêng 5 nhóm:
-  1. `layer1AbortedRequests` (bị Layer 1 abort)
-  2. `layer1SyntheticFulfilledRequests` (được Layer 1 fulfill từ memory)
-  3. `layer2ProxyDeniedHttp` & `layer2ProxyDeniedConnect` (đi tới Layer 2 và bị proxy từ chối `403` — không đánh đồng với egress thành công)
-  4. `observedNonSyntheticResponses` (`allExternal`, `production`)
-  5. `observedHttp2xxResponses` (`externalNonProduction`, `production`)
+Cấu trúc `egressBreakdown` chuẩn hóa (0 double-counting):
+- `layer1SyntheticFulfilled`
+- `layer1Aborted`
+- `layer2ProxyDeniedHttp`
+- `layer2ProxyDeniedConnect`
+- `remoteNonProductionResponses`
+- `remoteProductionResponses`
+- `remoteSuccessful2xxResponses` (`{ nonProduction, production }`)
 
 ---
 
-## 3. Tự kiểm chứng Telemetry Độc lập — `telemetry-selfcheck.mjs` v2 (`18/18 PASS`)
+## 3. Tự kiểm chứng Telemetry Độc lập — `telemetry-selfcheck.mjs` v3 (`21/21 PASS`)
 
-Chạy cục bộ qua `npm --prefix tools/aud35-harness run probe:telemetry` (`node:assert/strict`, `0` lưu lượng mạng, không bị root `node --test` tự phát hiện). Tăng từ **`8`** ca (`v1`) lên **`18`** ca (`v2`):
+Chạy cục bộ qua `npm --prefix tools/aud35-harness run probe:telemetry` (`node:assert/strict`, `0` lưu lượng mạng, không bị root `node --test` auto-discover). Toàn bộ `18` hạng mục cũ đã được nâng cấp theo phân hoạch v5 cộng thêm các ca mới về **2-Request redirect**, **proxy 403 correlation** và **3-way initiator** (tổng **`21/21 PASS`**):
 
-| Nhóm kiểm thử | Ca kiểm chứng (`aud35a-telemetry-selfcheck-v2`) | Kết quả |
+| Nhóm | Ca kiểm chứng (`aud35a-telemetry-selfcheck-v3`) | Kết quả |
 | --- | --- | --- |
-| Lifecycle & Contract | `case-01-browser-not-launched`: 9/9 `NOT OBSERVED` (`null`), không tồn tại alias cũ, gate `FAIL` | **`PASS`** |
-| Synthetic Classification | `case-02-synthetic-valid`: `WeakSet` + `X-AUD35-Fixture` → synthetic (`0` external/prod), gate `PASS` | **`PASS`** |
-| Synthetic Classification | `case-03-synthetic-header-without-weakset`: chỉ có header, không có `WeakSet` → non-synthetic, gate `FAIL` | **`PASS`** |
-| Synthetic Classification | `case-04-synthetic-weakset-without-header`: có `WeakSet`, thiếu header → non-synthetic, gate `FAIL` | **`PASS`** |
-| HTTP Status Classification | `case-05-external-http-200`: `observedExternal=1`, `successfulExternal=1`, gate `FAIL` | **`PASS`** |
-| HTTP Status Classification | `case-06-external-http-204`: HTTP `204` tính là `2xx`, gate `FAIL` | **`PASS`** |
-| HTTP Status Classification | `case-07-http-299-and-300-boundary`: `299` là `2xx`, `300` không là `2xx` nhưng vẫn observed (`observed=2`, `2xx=1`), gate `FAIL` | **`PASS`** |
-| HTTP Status Classification | `case-08-external-http-302`: `observedExternal=1`, `successfulExternal=0`, gate `FAIL` | **`PASS`** |
-| HTTP Status Classification | `case-09-external-http-403`: `observedExternal=1`, `successfulExternal=0`, gate `FAIL` | **`PASS`** |
-| HTTP Status Classification | `case-10-production-http-200`: `observedExternal=1`, `observedProduction=1`, `successfulExternal=0` (ngoài Prod), `successfulProduction=1`, gate `FAIL` | **`PASS`** |
-| HTTP Status Classification | `case-11-production-http-302`: `observedExternal=1`, `observedProduction=1`, `2xx=0`, gate `FAIL` | **`PASS`** |
-| HTTP Status Classification | `case-12-production-http-500`: `observedExternal=1`, `observedProduction=1`, `2xx=0`, gate `FAIL` | **`PASS`** |
-| Production Hostname | `case-13-production-hostname-classification`: `cd.huemed-univ.edu.vn` & `CD.HUEMED-UNIV.EDU.VN` → Production; `sub.cd.huemed-univ.edu.vn` & `cd.huemed-univ.edu.vn.evil.invalid` → External | **`PASS`** |
-| Response Count Semantics | `case-14-response-count-multi-events`: 1 request phát `302` + `200` → `observedExternal=2`, `successfulExternal=1` | **`PASS`** |
-| 0-POST Policy | `case-15-post-dedup-and-abort`: dedup `request` event + route handler (`postAttemptCount=1`), abort `blockedbyclient`, gọi `onPostDetected`, gate `FAIL` | **`PASS`** |
-| Proxy Observation | `case-16-missing-proxy-logs`: `proxy: null` → proxy `NOT OBSERVED`, combined `NOT VERIFIED` (`null` khi 0, giữ nguyên số dương khi có leak), gate `FAIL` | **`PASS`** |
-| Egress Safety Gate | `case-17-proxy-denied-separate-from-egress`: proxy `DENIED_403` tách biệt khỏi `2xx` egress; proxy có forwarding → `NOT VERIFIED` + gate `FAIL` | **`PASS`** |
-| Gate & Initiator Tracking | `case-18-gate-status-strictness-and-sw-initiator`: `value: 0` với `NOT VERIFIED`/`NOT OBSERVED` vẫn FAIL gate; phân biệt `page` vs `service-worker` initiator | **`PASS`** |
+| Lifecycle & Contract | `case-01-browser-not-launched`: 9/9 `NOT OBSERVED` (`null`), 0 alias cũ, gate `FAIL` | **`PASS`** |
+| Synthetic | `case-02-synthetic-valid`: `WeakSet` + `X-AUD35-Fixture` → synthetic (`0` remote), gate `PASS` | **`PASS`** |
+| Synthetic | `case-03-synthetic-header-without-weakset`: chỉ có header → remote Production (`0` non-Prod), gate `FAIL` | **`PASS`** |
+| Synthetic | `case-04-synthetic-weakset-without-header`: chỉ có `WeakSet` → remote Production (`0` non-Prod), gate `FAIL` | **`PASS`** |
+| HTTP Status | `case-05-nonprod-http-200`, `case-06-nonprod-http-204`, `case-07-http-299-and-300-boundary`, `case-08-nonprod-http-302` | **`PASS`** |
+| Proxy vs Remote | `case-09-remote-origin-http-403`: remote `403` (không có `X-AUD35-Proxy`) → `observedNonProduction=1`, `2xx=0`, gate `FAIL` | **`PASS`** |
+| HTTP Status (Disjoint) | `case-10-production-http-200-disjoint`, `case-11-production-http-302-disjoint`, `case-12-production-http-500-disjoint` (`observedNonProduction=0`, 0 double-counting) | **`PASS`** |
+| Exact Hostname | `case-13-production-hostname-partition`: `cd.huemed-univ.edu.vn` & `CD.HUEMED-UNIV.EDU.VN` (`2`) vs subdomain & `.evil.invalid` (`2`), tổng `2+2=4` | **`PASS`** |
+| Redirect (2 Requests) | `case-14-redirect-lifecycle-two-requests`: `Request A` (`GET /redirect`, `302 Location: /final`) → `Request B` (`GET /final`, `redirectedFrom() === Request A`, `200`): `requests=2`, `responses=2`, `nonProdObserved=2`, `nonProd2xx=1` | **`PASS`** |
+| Redirect (Cross-Host) | `case-15-redirect-cross-host-nonprod-to-prod`: Non-Prod `302` → Prod `200`: `nonProdObserved=1`/`2xx=0`, `prodObserved=1`/`2xx=1` | **`PASS`** |
+| 0-POST Policy | `case-16-post-dedup-and-abort`: dedup `request` event + route handler (`postAttemptCount=1`), abort, `onPostDetected`, gate `FAIL` | **`PASS`** |
+| Missing Proxy Logs | `case-17-missing-proxy-logs`: proxy `NOT OBSERVED`, remote `NOT VERIFIED` (`null` khi 0, giữ nguyên `1` khi có leak), gate `FAIL` | **`PASS`** |
+| Proxy vs Remote | `case-18-proxy-generated-403-corroborated`: `403` + `X-AUD35-Proxy: deny-all` khớp `proxyHttpLog` → `proxyDeniedHttpCount=1`, `0` remote response, gate `PASS` | **`PASS`** |
+| Proxy vs Remote | `case-19-ambiguous-proxy-403-not-verified`: `X-AUD35-Proxy: deny-all` không khớp `proxyHttpLog` → `ambiguousProxyResponses=1`, `NOT VERIFIED`, gate `FAIL` | **`PASS`** |
+| Safety Gate | `case-20-connect-denial-and-compromised-proxy`: CONNECT `DENIED_403` tách riêng khỏi remote; proxy có forwarding hoặc log bất thường → `NOT VERIFIED` + gate `FAIL` | **`PASS`** |
+| Gate & Initiators | `case-21-gate-strictness-and-three-way-initiators`: `value: 0` với `NOT VERIFIED`/`NOT OBSERVED` vẫn FAIL gate; phân loại 3 nhánh `page` / `service-worker` / `unknown` | **`PASS`** |
 
 ---
 
-## 4. Giới hạn Service Worker & Hai lớp Network Interception
+## 4. Real MV3 Service Worker Integration Probes (Chromium `161.0.8219.4` / Playwright `1.66.1`)
 
-Qua rà soát `browser-config.mjs`, `phase1-probe.mjs`, `routing.mjs` và `proxy/deny-all-proxy.mjs`:
-
-1. **Không vô hiệu hóa MV3 Extension Service Worker**: `buildChromiumLaunchOptions()` không truyền `serviceWorkers: "block"`; extension được nạp qua `--load-extension` / `--disable-extensions-except` và Service Worker `chrome-extension://acpmpdjhdhppehjfcofhdeicbhiphlml/background.js` hoạt động bình thường (`observedServiceWorkersInContext: 1`).
-2. **Phân biệt initiator**: `routing.mjs` kiểm tra `req.serviceWorker()` trên mỗi sự kiện request/response/route để gắn nhãn `initiator: "service-worker" | "page"` và tách `pageRequests` vs `serviceWorkerRequests`.
-3. **Giới hạn của Layer 1 (`Playwright context.route()`)**: `context.route("**/*")` chặn đáng tin cậy các request phát sinh từ page targets trong `BrowserContext`, nhưng **không đảm bảo chặn được các fetch nền xuất phát từ MV3 extension background Service Worker hoặc tác vụ nội bộ trình duyệt** — phạm vi này ở mức Layer 1 đơn lẻ là **`NOT VERIFIED`**, không suy luận là không tồn tại request.
-4. **Vai trò Backstop của Layer 2 (`proxy/deny-all-proxy.mjs`)**: Proxy loopback `127.0.0.1` (`--proxy-server`) chạy ở cấp tiến trình Chromium, không có code path forward upstream, và từ chối mọi HTTP + HTTPS `CONNECT` bằng `403 Forbidden` (bao gồm mọi lưu lượng HTTP(S) có thể vượt qua Layer 1 từ Service Worker).
-5. **Giới hạn ngoài phạm vi ứng dụng**: Cả hai lớp đều là application-layer instrumentation, **không phải** OS-level packet firewall và không chứng minh `0` raw socket/UDP cấp hệ điều hành.
-
----
-
-## 5. Xác minh Real Playwright Chromium Phase 1 sau Telemetry v4 (`PASS` trên `--headless-new`)
-
-Chạy trực tiếp sau khi hoàn tất Telemetry v4 và Self-check v2 bằng lệnh chuẩn xác từ `tools/aud35-harness/run.mjs`:
+Chạy trực tiếp trên unpacked product extension `dist/extension` (`v2026.12.27.0554`, `chrome-extension://acpmpdjhdhppehjfcofhdeicbhiphlml/background.js`, không sửa extension, không đặt `serviceWorkers: "block"`, giữ nguyên `--host-resolver-rules="MAP * ~NOTFOUND, EXCLUDE 127.0.0.1"`):
 
 ```bash
-PLAYWRIGHT_BROWSERS_PATH="$HOME/.cache/ms-playwright" node tools/aud35-harness/run.mjs --mode=phase1 --headless-new
+PLAYWRIGHT_BROWSERS_PATH="$HOME/.cache/ms-playwright" npm --prefix tools/aud35-harness run probe:sw-canary
 ```
 
-*(Ghi chú môi trường: container Linux không có `$DISPLAY` và `/ms-playwright` mặc định chỉ đọc; Chromium bundled pinned của Playwright `1.66.1` — **Chrome for Testing `161.0.8219.4` / `chromium-1260`** — được tải vào `$HOME/.cache/ms-playwright` ngoài repository. Chế độ headed `headless: false` vẫn `BLOCKED` do thiếu X server.)*
+### 4.1. Probe A — Layer 1 (`context.route("**/*")`) + Layer 2 active với SW-originated GET
 
-### 5.1. Kết quả quan sát thực tế (`schema: "aud35a-phase1-report-v4"`)
+- **Mục tiêu**: `GET https://sw-probe-a-https.invalid/aud35-sw-layer1-https` và `GET http://sw-probe-a-http.invalid/aud35-sw-layer1-http` khởi phát trực tiếp từ `Worker.evaluate()` trên MV3 Extension Service Worker `background.js`.
+- **Kết quả thực nghiệm (`status: "PASS"`)**:
+  - `observedByBrowserContextRequestEvent`: **`2`**
+  - `observedWithServiceWorkerInitiator`: **`2`** (`initiator: "service-worker"`)
+  - `requestServiceWorkerMatchesExactExtensionWorker`: **`true`** (`request.serviceWorker().url() === chrome-extension://acpmpdjhdhppehjfcofhdeicbhiphlml/background.js`)
+  - `observedByPageRequestEvent`: **`0`** (phân tách sạch khỏi page requests)
+  - `observedByLayer1RouteHandler`: **`2`** — cả HTTPS và HTTP đều bị **Layer 1 `context.route()` abort** (`decision: "ABORTED"`, `net::ERR_BLOCKED_BY_CLIENT.Inspector`, worker nhận `TypeError: Failed to fetch`).
+  - `layer2ProxyConnectEntries`: `0`, `layer2ProxyHttpEntries`: `0` (bị chặn trước khi chạm Layer 2).
+  - `egressSafetyGate.passed`: **`true`**.
+  - *(Phân biệt rõ: Probe A kiểm chứng **SW-originated `fetch()`** trên Playwright `1.66.1` / Chromium `161.0.8219.4`; không suy diễn rằng Layer 1 bao phủ mọi trường hợp Page request bị một Page Service Worker chặn/fulfill hoặc tác vụ nội bộ trình duyệt.)*
 
-- **`overallPhase1Status`**: **`PASS`** (exit code `0`)
-- **Playwright / Chromium**: `1.66.1` / `161.0.8219.4` (`chromium-headless-new`, `channel: "chromium"`)
-- **MV3 Extension Service Worker**: `observedServiceWorkersInContext: 1` (`chrome-extension://acpmpdjhdhppehjfcofhdeicbhiphlml/background.js`)
-- **Proxy Self-Probe (độc lập, loopback `.invalid`)**: **`PASS`** (`HTTP 403`, `CONNECT 403`, `noForwardingCodePath: true`)
-- **Synthetic UMS HTTPS (`GET https://cd.huemed-univ.edu.vn/giangvien/Teaching/MiddleCourseMarkInput/2026-2027.1.AUD35A.001/`)**: **`PASS`** (`httpStatus: 200`, `hasSyntheticForm: true`, `fulfilledInRouteLog: true`, nhận diện bằng `WeakSet` + `X-AUD35-Fixture`)
-- **Synthetic Scenario D HTTPS (`GET https://example.com/`)**: **`PASS`** (`httpStatus: 200`, `fulfilledInRouteLog: true`)
-- **CONNECT Order Check**: **`PASS`** (`connectCountDuringFulfill: 0`, `httpCountDuringFulfill: 0`)
-- **Negative Route Probe (`https://blocked.invalid/`)**: **`PASS`** (`navigationAborted: true`, `abortedInRouteLog: true`, `net::ERR_BLOCKED_BY_CLIENT`)
-- **`egressSafetyGate`**: **`passed: true`** (`observedExternalZero: true`, `observedProductionZero: true`, `postAttemptZero: true`, `proxyLayerObserved: true`)
+### 4.2. Probe B — Layer 2-Only Chromium Proxy Backstop Canary (KHÔNG đăng ký Layer 1 route)
 
-| Chỉ số v4 (Real Chromium `161.0.8219.4`) | Giá trị | Trạng thái |
-| --- | --- | --- |
-| `syntheticFulfilledCount` | `2` | `OBSERVED` |
-| `blockedRequestCount` | `1` | `OBSERVED` |
-| `postAttemptCount` | `0` | `OBSERVED` |
-| `proxyDeniedHttpCount` (Layer 2 runtime) | `0` | `OBSERVED` |
-| `proxyDeniedConnectCount` (Layer 2 runtime) | `0` | `OBSERVED` |
-| `observedExternalHttpResponseCount` | `0` | `OBSERVED` |
-| `observedProductionHttpResponseCount` | `0` | `OBSERVED` |
-| `successfulExternalHttpResponseCount` | `0` | `OBSERVED` |
-| `successfulProductionHttpResponseCount` | `0` | `OBSERVED` |
-| `observedContextEventCounts` | `requests: 3` (`pageRequests: 3`, `serviceWorkerRequests: 0`), `syntheticResponses: 2`, `failedRequests: 1` | `OBSERVED` |
+- **Cấu hình fail-closed đã xác minh**: `--proxy-server=http://127.0.0.1:<port>`, `proxy.hasForwardingCodePath === false`, `--host-resolver-rules="MAP * ~NOTFOUND, EXCLUDE 127.0.0.1"`, **không** đăng ký `context.route()`.
+- **Mục tiêu**: `GET https://sw-canary-https.invalid/aud35-sw-layer2-connect-canary` và `GET http://sw-canary-http.invalid/aud35-sw-layer2-http-canary` từ MV3 Extension Service Worker `background.js`.
+- **Kết quả thực nghiệm (`status: "PASS"`)**:
+  - **HTTPS CONNECT canary**: Chromium gửi `CONNECT sw-canary-https.invalid:443` tới local loopback proxy → proxy ghi nhận **`DENIED_403`** (`totalProxyConnectDenied: 1`), trình duyệt hủy kết nối (`net::ERR_TUNNEL_CONNECTION_FAILED`), worker nhận `TypeError: Failed to fetch`.
+  - **HTTP GET canary**: Chromium gửi `GET http://sw-canary-http.invalid/aud35-sw-layer2-http-canary` tới local loopback proxy → proxy ghi nhận **`DENIED_403`** (`totalProxyHttpDenied: 1`, trả `403` + `X-AUD35-Proxy: deny-all`), trình duyệt fail fetch (`net::ERR_FAILED`, `TypeError: Failed to fetch`).
+  - **Fail-closed host resolver**: `resolverDidNotSuppressProxyDelivery: true` — chứng minh quy tắc `MAP * ~NOTFOUND, EXCLUDE 127.0.0.1` khóa DNS trực tiếp mà không làm mất phép đo `CONNECT` / `HTTP` tới loopback proxy.
+  - `zeroRemoteOriginResponses: true`, `zeroPostAttempts: true`, `noForwardingCodePath: true`.
+
+### 4.3. Ma trận đánh giá Hai tầng
+
+| Tình huống | Kết quả thực nghiệm |
+| --- | --- |
+| Page GET (`Phase 1`, `--headless-new`) | **`PASS`** — Layer 1 fulfill synthetic (`2`) & abort `https://blocked.invalid/` (`1`), `0` proxy traffic, `pageRequests: 3` |
+| Page request được SW xử lý/fulfill | **`NOT TESTED`** — phân biệt riêng với SW-originated `fetch()`, không suy diễn tương đương |
+| SW-originated GET, Layer 1 active (`Probe A`) | **`PASS`** — `BrowserContext` & Layer 1 `context.route()` quan sát (`request.serviceWorker()` khớp exact extension SW) và abort cả HTTPS & HTTP (`2/2`) |
+| SW-originated GET, Layer 2-only (`Probe B`) | **`PASS`** — Chromium gửi qua local proxy; proxy từ chối `CONNECT` (`1`) và `HTTP` (`1`) với `DENIED_403`, `0` remote response, `0` POST |
+| Proxy thiếu runtime logs | **`NOT VERIFIED`** (`case-17`, gate `FAIL`) |
+| Proxy có forwarding code path / log bất thường | **`FAIL`** (`case-20`, `NOT VERIFIED` + gate `FAIL`) |
+
+---
+
+## 5. Xác minh Real Chromium Phase 1 (`aud35a-phase1-report-v5`) & Hạng mục Phase 2
+
+### 5.1. Real Chromium Phase 1 (`--headless-new`, Chromium `161.0.8219.4`, Playwright `1.66.1`)
+
+- `overallPhase1Status`: **`PASS`** (exit code `0`)
+- `observedServiceWorkersInContext`: **`1`** (`chrome-extension://acpmpdjhdhppehjfcofhdeicbhiphlml/background.js`)
+- `egressSafetyGate.passed`: **`true`** (`observedNonProductionZero`, `observedProductionZero`, `postAttemptZero`, `proxyLayerObserved`, `noProxyForwardingPath` đều `true`)
+- **Initiator breakdown**: `requests: 3` (`pageRequests: 3`, `serviceWorkerRequests: 0`, `unknownInitiatorRequests: 0`)
+- **Egress breakdown**: `layer1SyntheticFulfilled: 2`, `layer1Aborted: 1`, `layer2ProxyDeniedHttp: 0`, `layer2ProxyDeniedConnect: 0`, `remoteNonProductionResponses: 0`, `remoteProductionResponses: 0`, `remoteSuccessful2xxResponses: { nonProduction: 0, production: 0 }`
+- Chế độ headed (`headless: false`): **`BLOCKED`** trong container Linux do không có `$DISPLAY`.
 
 ### 5.2. Hạng mục Phase 2 (`AUD-35B`) — Giữ nguyên `NOT TESTED`
 
-- Toolbar click thật (`chrome.action.onClicked`) Scenarios A / B / C / D: **`NOT TESTED`**
+- Click thật nút toolbar (`chrome.action.onClicked`) Scenarios A / B / C / D: **`NOT TESTED`**
 - MV3 Service Worker `idle → inactive → wake-up`: **`NOT TESTED`**
 - Runtime `DOMParser.parseFromString` call site `1170` (`application/xml`, XLSX): **`NOT TESTED`**
 - Runtime `DOMParser.parseFromString` call site `1408` (`text/html`, `scanSingleClass`): **`NOT TESTED`**
@@ -169,47 +158,47 @@ PLAYWRIGHT_BROWSERS_PATH="$HOME/.cache/ms-playwright" node tools/aud35-harness/r
 
 ---
 
-## 6. Tách biệt Bằng chứng: Local Self-Check vs Real Browser vs Historical GitHub CI
+## 6. Phân tách Bằng chứng: Local Self-Check vs Real Chromium vs Historical GitHub CI
 
-### 6.1. Historical GitHub CI (Chỉ áp dụng cho commit đã công bố — KHÔNG chạy `probe:telemetry` hay browser Phase 1)
+### 6.1. Historical GitHub CI (Chỉ áp dụng cho commit lịch sử — workflow CI không chạy `probe:telemetry`, `probe:sw-canary` hay browser Phase 1)
 
-| Commit | CI Run ID | Kết quả GitHub Actions |
+| Commit | CI Run ID | Kết quả |
 | --- | --- | --- |
 | `db720349c41e91d74055bcf74e97fc67436c8b48` | `52096571811` (Run #12) | `SUCCESS` — `85/85` tests |
 | `1b1d02f85cb9ee974c9efe5305b791ed65d53175` | `52123709615` | `SUCCESS` — `86/86` tests |
 | `24ad7a9a0b7e421081674166dce017017025efea` | `52130798073` | `SUCCESS` — `86/86` tests |
 
-### 6.2. Local Verification sau Telemetry v4 (Chưa có CI run)
+### 6.2. Local Verification & Real Chromium Integration (Sau chuẩn hóa v5)
 
-- `npm --prefix tools/aud35-harness run probe:telemetry`: **`18/18 PASS`** (`aud35a-telemetry-selfcheck-v2`)
-- `npm --prefix tools/aud35-harness run probe:proxy`: **`PASS`** (HTTP `403`, CONNECT `403`, `0` forwarding code path)
-- Real Playwright Chromium `161.0.8219.4` Phase 1 (`--headless-new`): **`PASS`** (`aud35a-phase1-report-v4`); headed (`headless: false`) **`BLOCKED`** do thiếu `$DISPLAY`
-- `npm test` (root): **`86/86 PASS`** (`0` fail, `0` skip, `0` file harness bị Node auto-discover)
+- `npm --prefix tools/aud35-harness run probe:telemetry`: **`21/21 PASS`** (`aud35a-telemetry-selfcheck-v3`)
+- `npm --prefix tools/aud35-harness run probe:proxy`: **`PASS`** (`HTTP 403`, `CONNECT 403`, `0` forwarding path)
+- `npm --prefix tools/aud35-harness run probe:sw-canary`: **`PASS`** (Probe A `PASS` + Probe B `PASS` trên Chromium `161.0.8219.4`)
+- Real Chromium Phase 1 (`--headless-new`, `aud35a-phase1-report-v5`): **`PASS`**
+- Root `npm test`: **`86/86 PASS`** (`0` fail, `0` skip, `0` file harness bị auto-discover)
 - `npm audit --omit=dev`: **`PASS`** (`found 0 vulnerabilities`)
-- `npm run build` & `npm run verify`: **`PASS`**
-- Deterministic Build #2 (`TDY_DIST_DIR=.tmp_build2 npm run build`): **`PASS`** (khớp byte-for-byte với `dist/`)
+- `npm run build` & `npm run verify` & Deterministic Build #2: **`PASS`**
 
 ### 6.3. Tính toàn vẹn Artifact Baseline `v2026.12.27.0554`
 
 | Artifact | Kích thước | SHA-256 xác minh cục bộ | So với baseline `0554` |
 | --- | --- | --- | --- |
-| `dist/NhapDiem_v2026.12.27.0554_Bookmarklet.js` (và `docs/...`) | `64,834` chars (headroom `702`) | `0781ebab0e7c68cf1cf41408c242a2d819bad1c2e3478ee24479b67a0ffd7465` | **MATCH 100%** |
+| `dist/NhapDiem_v2026.12.27.0554_Bookmarklet.js` & `docs/...` | `64,834` chars (headroom `702`) | `0781ebab0e7c68cf1cf41408c242a2d819bad1c2e3478ee24479b67a0ffd7465` | **MATCH 100%** |
 | `dist/TdyTools-UMS-Grade-Helper-v2026.12.27.0554.zip` | `66,462` bytes | `36796bce58a0afabb4c461478fc82e28bccc830a0e02d184bc882a3bd280b189` | **MATCH 100%** |
 | `package-lock.json` (root) | `19,388` bytes | `119108dfcfdf9ed1bcafabccd8254249ca822a74e894baab5fcfcd2101652c82` | **MATCH 100%** |
 
 ---
 
-## 7. Trạng thái Release Gates & Kết luận Tách biệt
+## 7. Giới hạn Chưa Kiểm tra được & Kết luận Riêng
 
-| Gate / Hạng mục | Trạng thái |
-| --- | --- |
-| `P0-04 Source + DOM` & Global AJAX Hooks inventory | **VERIFIED** |
-| `P0-04 Live POST Write — Wire Capture` | **NOT VERIFIED** |
-| `CourseList Write` / `MiddleCourseMarkInput Write` | **NO-GO** |
-| `Bookmarklet LTS` / `Extension v2.0 Write Adapter` | **NO-GO** |
-| Phase 2 Full Chrome MV3 E2E & Trusted Types (`AUD-35B` / `AUD-35C`) | **NOT TESTED** / **NOT VERIFIED** |
+- **Application-layer only**: Hai lớp không thay thế OS-level packet firewall (không chứng minh `0` raw socket/UDP ngoài proxy).
+- **Page request bị Page Service Worker chặn/fulfill**: chưa kiểm thử thực nghiệm trong phạm vi Phase 1 (`NOT TESTED`), không gộp chung với SW-originated `fetch()`.
+- **Headed GUI (`headless: false`)**: `BLOCKED` trong container không có `$DISPLAY`.
+- **Release Gates**: giữ nguyên `P0-04 Live POST Write` = `NOT VERIFIED`; `CourseList Write` / `MiddleCourseMarkInput Write` / `Bookmarklet LTS` / `Extension v2.0 Write Adapter` = `NO-GO`.
 
-- **Telemetry contract**: **`PASS`** (đổi tên response-count v4 không giữ alias cũ, chuẩn hóa 2xx/non-2xx & exact Production host, bổ sung `egressBreakdown` và phân loại initiator).
-- **Telemetry self-check**: **`PASS`** (`18/18` cases trên `aud35a-telemetry-selfcheck-v2`).
-- **Real Chromium Phase 1**: **`PASS`** trên `--headless-new` (`161.0.8219.4`, Playwright `1.66.1`, `egressSafetyGate.passed === true`, MV3 SW active); chế độ headed `headless: false` **`BLOCKED`** trong container Linux không có `$DISPLAY`.
-- **Phase 2**: **`NOT TESTED`**.
+**Kết luận riêng**:
+- **Metric contract**: **`PASS`**
+- **Redirect lifecycle tests**: **`PASS`**
+- **Layer 1 Service Worker routing**: **`PASS`** *(đối với SW-originated `fetch()` trên Playwright `1.66.1` / Chromium `161.0.8219.4`; Page-SW interception vẫn tách biệt & `NOT TESTED`)*
+- **Layer 2 browser proxy canary**: **`PASS`** *(Probe B: real Chromium `CONNECT` + `HTTP` `DENIED_403` với fail-closed resolver)*
+- **Overall AUD-35A network boundary**: **`PASS`** *(trong ranh giới application-layer HTTP(S) trên `--headless-new`; chế độ headed `BLOCKED` do thiếu `$DISPLAY`)*
+- **AUD-35B Phase 2**: **`NOT TESTED`**

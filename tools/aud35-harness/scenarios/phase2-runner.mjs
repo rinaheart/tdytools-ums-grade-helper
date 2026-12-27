@@ -12,6 +12,7 @@ import {
   attachStrictRouteIsolation,
   buildEgressBreakdown,
   buildTelemetryMetrics,
+  classifyNonSyntheticResponses,
   evaluateEgressSafetyGate,
 } from "./routing.mjs";
 
@@ -164,13 +165,24 @@ export async function runPhase2Interactive(scenarioIdRaw) {
     proxy,
     browserSessionObserved,
   });
-  const egressSafetyGate = evaluateEgressSafetyGate(metrics);
+  const egressSafetyGate = evaluateEgressSafetyGate(metrics, {
+    proxyForwardingCodePath: proxy.hasForwardingCodePath,
+  });
   const egressBreakdown = buildEgressBreakdown(metrics);
   const observedEvents = routingController ? routingController.getObservedEvents() : null;
+  const proxyHttpLog = proxy.getHttpLog();
+  const proxyConnectLog = proxy.getConnectLog();
+  const classifiedResponses = observedEvents
+    ? classifyNonSyntheticResponses({
+        nonSyntheticResponses: observedEvents.nonSyntheticResponses,
+        proxyHttpLog,
+        proxyHasForwardingCodePath: proxy.hasForwardingCodePath,
+      })
+    : null;
 
   const sessionReportPath = path.join(reportsDir, `phase2-scenario-${scenarioId}-report.json`);
   const sessionReport = {
-    schema: "aud35a-phase2-session-v4",
+    schema: "aud35a-phase2-session-v5",
     scenario: scenarioId,
     policy,
     finishedAt: new Date().toISOString(),
@@ -190,18 +202,21 @@ export async function runPhase2Interactive(scenarioIdRaw) {
             requests: observedEvents.requests.length,
             pageRequests: observedEvents.pageRequests.length,
             serviceWorkerRequests: observedEvents.serviceWorkerRequests.length,
+            unknownInitiatorRequests: observedEvents.unknownInitiatorRequests.length,
             syntheticResponses: observedEvents.syntheticResponses.length,
-            externalResponsesAllStatuses: observedEvents.externalResponses.length,
-            successfulExternalResponses2xxNonProduction: observedEvents.successfulExternalResponses.length,
-            productionResponsesAllStatuses: observedEvents.productionResponses.length,
-            successfulProductionResponses2xx: observedEvents.successfulProductionResponses.length,
+            proxyGeneratedDenialResponses: classifiedResponses.proxyGeneratedDenialResponses.length,
+            ambiguousProxyResponses: classifiedResponses.ambiguousProxyResponses.length,
+            remoteNonProductionResponsesAllStatuses: classifiedResponses.remoteNonProductionResponses.length,
+            remoteProductionResponsesAllStatuses: classifiedResponses.remoteProductionResponses.length,
+            remoteSuccessfulNonProductionResponses2xx: classifiedResponses.remoteSuccessfulNonProduction2xx.length,
+            remoteSuccessfulProductionResponses2xx: classifiedResponses.remoteSuccessfulProduction2xx.length,
             failedRequests: observedEvents.failedRequests.length,
           }
         : null,
     },
     routeLog: routingController ? routingController.getRouteLog() : [],
-    proxyHttpLog: proxy.getHttpLog(),
-    proxyConnectLog: proxy.getConnectLog(),
+    proxyHttpLog,
+    proxyConnectLog,
     consoleEvents,
     pageErrors,
   };

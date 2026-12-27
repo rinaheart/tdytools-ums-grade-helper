@@ -11,6 +11,7 @@
     "harness": "node run.mjs --mode=phase1",
     "probe:proxy": "node proxy/probe-proxy.mjs",
     "probe:telemetry": "node scenarios/telemetry-selfcheck.mjs",
+    "probe:sw-canary": "node scenarios/sw-proxy-canary.mjs --headless-new",
     "phase2:a": "node run.mjs --mode=phase2 --scenario=A",
     "phase2:b": "node run.mjs --mode=phase2 --scenario=B",
     "phase2:c": "node run.mjs --mode=phase2 --scenario=C",

@@ -17,6 +17,7 @@ import {
   attachStrictRouteIsolation,
   buildEgressBreakdown,
   buildTelemetryMetrics,
+  classifyNonSyntheticResponses,
   evaluateEgressSafetyGate,
 } from "./routing.mjs";
 
@@ -240,8 +241,17 @@ export async function runPhase1Verification(options = {}) {
   writeJsonFile(proxyConnectLogPath, proxyConnectLog);
   writeJsonFile(selfProbeLogPath, selfProbe);
 
-  const egressSafetyGate = evaluateEgressSafetyGate(metrics);
+  const egressSafetyGate = evaluateEgressSafetyGate(metrics, {
+    proxyForwardingCodePath: proxy.hasForwardingCodePath,
+  });
   const egressBreakdown = buildEgressBreakdown(metrics);
+  const classifiedResponses = observedEvents
+    ? classifyNonSyntheticResponses({
+        nonSyntheticResponses: observedEvents.nonSyntheticResponses,
+        proxyHttpLog,
+        proxyHasForwardingCodePath: proxy.hasForwardingCodePath,
+      })
+    : null;
 
   const browserAllPassed =
     !browserLaunchError &&
@@ -260,7 +270,7 @@ export async function runPhase1Verification(options = {}) {
         : "FAIL";
 
   const report = {
-    schema: "aud35a-phase1-report-v4",
+    schema: "aud35a-phase1-report-v5",
     startedAt,
     finishedAt: new Date().toISOString(),
     overallPhase1Status,
@@ -297,11 +307,14 @@ export async function runPhase1Verification(options = {}) {
             requests: observedEvents.requests.length,
             pageRequests: observedEvents.pageRequests.length,
             serviceWorkerRequests: observedEvents.serviceWorkerRequests.length,
+            unknownInitiatorRequests: observedEvents.unknownInitiatorRequests.length,
             syntheticResponses: observedEvents.syntheticResponses.length,
-            externalResponsesAllStatuses: observedEvents.externalResponses.length,
-            successfulExternalResponses2xxNonProduction: observedEvents.successfulExternalResponses.length,
-            productionResponsesAllStatuses: observedEvents.productionResponses.length,
-            successfulProductionResponses2xx: observedEvents.successfulProductionResponses.length,
+            proxyGeneratedDenialResponses: classifiedResponses.proxyGeneratedDenialResponses.length,
+            ambiguousProxyResponses: classifiedResponses.ambiguousProxyResponses.length,
+            remoteNonProductionResponsesAllStatuses: classifiedResponses.remoteNonProductionResponses.length,
+            remoteProductionResponsesAllStatuses: classifiedResponses.remoteProductionResponses.length,
+            remoteSuccessfulNonProductionResponses2xx: classifiedResponses.remoteSuccessfulNonProduction2xx.length,
+            remoteSuccessfulProductionResponses2xx: classifiedResponses.remoteSuccessfulProduction2xx.length,
             failedRequests: observedEvents.failedRequests.length,
           }
         : null,
