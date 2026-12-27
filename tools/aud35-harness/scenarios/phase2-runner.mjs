@@ -10,6 +10,7 @@ import { buildChromiumLaunchOptions, prepareHardenedProfile } from "./browser-co
 import {
   INSTRUMENTATION_BOUNDARIES,
   attachStrictRouteIsolation,
+  buildEgressBreakdown,
   buildTelemetryMetrics,
   evaluateEgressSafetyGate,
 } from "./routing.mjs";
@@ -63,6 +64,7 @@ export async function runPhase2Interactive(scenarioIdRaw) {
   let browserSessionObserved = false;
   let routingController = null;
   let context = null;
+  const observedServiceWorkerUrls = new Set();
 
   console.log(`\n=== AUD-35A Phase 2 Interactive Runner — ${policy.name} ===`);
   console.log(`Extension unpacked : ${artifacts.extensionDir}`);
@@ -82,6 +84,13 @@ export async function runPhase2Interactive(scenarioIdRaw) {
         headlessNew: false,
       })
     );
+
+    for (const sw of context.serviceWorkers()) {
+      observedServiceWorkerUrls.add(sw.url());
+    }
+    context.on("serviceworker", (sw) => {
+      observedServiceWorkerUrls.add(sw.url());
+    });
 
     routingController = await attachStrictRouteIsolation(context, {
       scenarioLabel: `Phase2-Scenario-${scenarioId}`,
@@ -142,6 +151,9 @@ export async function runPhase2Interactive(scenarioIdRaw) {
     console.error(`[Phase 2] Browser launch/session error: ${browserLaunchError}`);
   } finally {
     if (context) {
+      for (const sw of context.serviceWorkers()) {
+        observedServiceWorkerUrls.add(sw.url());
+      }
       await context.close().catch(() => {});
     }
     await proxy.stop();
@@ -153,28 +165,34 @@ export async function runPhase2Interactive(scenarioIdRaw) {
     browserSessionObserved,
   });
   const egressSafetyGate = evaluateEgressSafetyGate(metrics);
+  const egressBreakdown = buildEgressBreakdown(metrics);
   const observedEvents = routingController ? routingController.getObservedEvents() : null;
 
   const sessionReportPath = path.join(reportsDir, `phase2-scenario-${scenarioId}-report.json`);
   const sessionReport = {
-    schema: "aud35a-phase2-session-v3",
+    schema: "aud35a-phase2-session-v4",
     scenario: scenarioId,
     policy,
     finishedAt: new Date().toISOString(),
     browserLaunchError,
+    observedServiceWorkersInContext: browserSessionObserved ? observedServiceWorkerUrls.size : null,
+    observedServiceWorkerUrls: Array.from(observedServiceWorkerUrls),
     postDetected,
     networkIsolation: {
       proxyAddress: proxyAddr.serverUrl,
       proxyForwardingCodePath: proxy.hasForwardingCodePath,
       instrumentationScope: INSTRUMENTATION_BOUNDARIES,
       egressSafetyGate,
+      egressBreakdown,
       metrics,
       observedContextEventCounts: observedEvents
         ? {
             requests: observedEvents.requests.length,
+            pageRequests: observedEvents.pageRequests.length,
+            serviceWorkerRequests: observedEvents.serviceWorkerRequests.length,
             syntheticResponses: observedEvents.syntheticResponses.length,
             externalResponsesAllStatuses: observedEvents.externalResponses.length,
-            successfulExternalResponses2xx: observedEvents.successfulExternalResponses.length,
+            successfulExternalResponses2xxNonProduction: observedEvents.successfulExternalResponses.length,
             productionResponsesAllStatuses: observedEvents.productionResponses.length,
             successfulProductionResponses2xx: observedEvents.successfulProductionResponses.length,
             failedRequests: observedEvents.failedRequests.length,

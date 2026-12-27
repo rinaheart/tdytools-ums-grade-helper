@@ -1,7 +1,7 @@
 {
-  "schema": "aud35a-phase1-report-v2",
-  "startedAt": "2026-12-27T14:57:01.597Z",
-  "finishedAt": "2026-12-27T14:57:02.502Z",
+  "schema": "aud35a-phase1-report-v4",
+  "startedAt": "2026-12-27T18:50:58.085Z",
+  "finishedAt": "2026-12-27T18:50:58.979Z",
   "overallPhase1Status": "PASS",
   "environment": {
     "nodeVersion": "v22.24.0",
@@ -12,6 +12,10 @@
     "playwrightVersion": "1.66.1",
     "chromiumVersion": "161.0.8219.4",
     "observedServiceWorkersInContext": 1,
+    "observedServiceWorkerUrls": [
+      "chrome-extension://acpmpdjhdhppehjfcofhdeicbhiphlml/background.js"
+    ],
+    "serviceWorkerInterceptionLimitation": "MV3 extension Service Workers remain enabled (serviceWorkers option is NOT blocked). Playwright context.route() reliably intercepts page-level requests but may NOT intercept MV3 extension background Service Worker requests (marked NOT VERIFIED at Layer 1 alone). Layer 2 local loopback deny-all proxy operates at the Chromium process level as the mandatory backstop for any HTTP/CONNECT traffic bypassing Layer 1.",
     "browserLaunchError": null
   },
   "baselineArtifacts": {
@@ -34,14 +38,16 @@
     }
   },
   "networkIsolation": {
-    "proxyAddress": "http://127.0.0.1:30218",
+    "proxyAddress": "http://127.0.0.1:34062",
     "proxyForwardingCodePath": false,
     "instrumentationScope": {
-      "playwrightRoute": "Intercepts browser-context HTTP(S) requests via CDP Fetch before network egress; fulfills explicit GET allowlist from memory and aborts everything else (no route.continue()).",
-      "playwrightContextEvents": "Observes BrowserContext request, response, and requestfailed events to verify empirically whether any non-synthetic HTTP(S) response succeeded.",
-      "localDenyAllProxy": "Loopback-only (127.0.0.1) HTTP(S) proxy rejecting all HTTP requests and CONNECT tunnels with 403 Forbidden (zero upstream forwarding code paths).",
+      "playwrightRoute": "Intercepts BrowserContext HTTP(S) requests via CDP Fetch before network egress; fulfills explicit GET allowlist from memory and aborts everything else (zero route.continue()).",
+      "playwrightContextEvents": "Observes BrowserContext request, response, and requestfailed events. Counts HTTP response events (not unique requests) and separates all non-synthetic HTTP(S) responses (any status) from non-Production 2xx and Production 2xx responses.",
+      "serviceWorkerInterception": "MV3 extension Service Workers remain enabled (serviceWorkers option is NOT blocked). Playwright context.route() reliably intercepts page-level requests but may NOT intercept MV3 extension background Service Worker requests (marked NOT VERIFIED at Layer 1 alone). Layer 2 local loopback deny-all proxy operates at the Chromium process level as the mandatory backstop for any HTTP/CONNECT traffic bypassing Layer 1.",
+      "localDenyAllProxy": "Loopback-only (127.0.0.1) HTTP(S) proxy rejecting all HTTP requests and CONNECT tunnels with 403 Forbidden (zero upstream forwarding code paths). Proxy denials are counted separately and never equated with successful egress.",
       "proxySelfProbe": "Independent loopback-only TCP probe verifying HTTP and CONNECT rejection against RFC 2606 .invalid hosts without Internet access.",
-      "limitations": "Application-layer instrumentation only. Neither Playwright routing nor the loopback proxy is an OS-level packet firewall, and they cannot prove zero OS-level non-HTTP/non-proxy packets."
+      "egressSafetyGate": "Requires observedExternalHttpResponseCount === 0 (OBSERVED), observedProductionHttpResponseCount === 0 (OBSERVED), postAttemptCount === 0 (OBSERVED), and active Layer 2 proxy runtime observation. Non-2xx responses (3xx/4xx/5xx) and NOT OBSERVED/NOT VERIFIED states fail the gate.",
+      "limitations": "Application-layer instrumentation only. Neither Playwright routing nor the loopback proxy is an OS-level packet firewall, and they cannot prove zero OS-level raw network packets."
     },
     "proxySelfProbe": {
       "overallStatus": "PASS",
@@ -86,48 +92,117 @@
         }
       }
     },
+    "egressSafetyGate": {
+      "passed": true,
+      "checks": {
+        "observedExternalZero": true,
+        "observedProductionZero": true,
+        "postAttemptZero": true,
+        "proxyLayerObserved": true
+      }
+    },
+    "egressBreakdown": {
+      "layer1AbortedRequests": {
+        "value": 1,
+        "status": "OBSERVED",
+        "scope": "Playwright context.route() (page-level BrowserContext interception; counts intercepted route events)"
+      },
+      "layer1SyntheticFulfilledRequests": {
+        "value": 2,
+        "status": "OBSERVED",
+        "scope": "Playwright context.route() (page-level BrowserContext interception; counts intercepted route events)"
+      },
+      "layer2ProxyDeniedHttp": {
+        "value": 0,
+        "status": "OBSERVED",
+        "scope": "Local loopback deny-all proxy (127.0.0.1, application-layer HTTP/CONNECT rejections only; reported separately from successful egress; not an OS-level firewall)"
+      },
+      "layer2ProxyDeniedConnect": {
+        "value": 0,
+        "status": "OBSERVED",
+        "scope": "Local loopback deny-all proxy (127.0.0.1, application-layer HTTP/CONNECT rejections only; reported separately from successful egress; not an OS-level firewall)"
+      },
+      "observedNonSyntheticResponses": {
+        "allExternal": {
+          "value": 0,
+          "status": "OBSERVED",
+          "scope": "Playwright context.route() + BrowserContext response events (counts ALL non-synthetic HTTP(S) response events across all status codes, NOT unique requests) + local loopback deny-all proxy (application-layer HTTP(S) only; does not observe OS-level raw sockets or non-proxy traffic)"
+        },
+        "production": {
+          "value": 0,
+          "status": "OBSERVED",
+          "scope": "Playwright context.route() + BrowserContext response events (counts ALL non-synthetic HTTP(S) response events across all status codes, NOT unique requests) + local loopback deny-all proxy (application-layer HTTP(S) only; does not observe OS-level raw sockets or non-proxy traffic)"
+        }
+      },
+      "observedHttp2xxResponses": {
+        "externalNonProduction": {
+          "value": 0,
+          "status": "OBSERVED",
+          "scope": "Playwright context.route() + BrowserContext response events (counts non-synthetic HTTP 2xx response events [200 <= status < 300] OUTSIDE exact Production host, NOT unique requests) + local loopback deny-all proxy"
+        },
+        "production": {
+          "value": 0,
+          "status": "OBSERVED",
+          "scope": "Playwright context.route() + BrowserContext response events (counts non-synthetic HTTP 2xx response events [200 <= status < 300] TO exact Production host cd.huemed-univ.edu.vn, NOT unique requests) + local loopback deny-all proxy"
+        }
+      }
+    },
     "metrics": {
       "syntheticFulfilledCount": {
         "value": 2,
         "status": "OBSERVED",
-        "scope": "Playwright context.route()"
+        "scope": "Playwright context.route() (page-level BrowserContext interception; counts intercepted route events)"
       },
       "blockedRequestCount": {
         "value": 1,
         "status": "OBSERVED",
-        "scope": "Playwright context.route()"
+        "scope": "Playwright context.route() (page-level BrowserContext interception; counts intercepted route events)"
       },
       "postAttemptCount": {
         "value": 0,
         "status": "OBSERVED",
-        "scope": "Playwright context.route() + context request/response/requestfailed events"
+        "scope": "Playwright context.route() + BrowserContext request/response/requestfailed events (deduplicated per POST request object)"
       },
       "proxyDeniedHttpCount": {
         "value": 0,
         "status": "OBSERVED",
-        "scope": "Local loopback deny-all proxy (127.0.0.1, application-layer HTTP/CONNECT only; not an OS-level firewall)"
+        "scope": "Local loopback deny-all proxy (127.0.0.1, application-layer HTTP/CONNECT rejections only; reported separately from successful egress; not an OS-level firewall)"
       },
       "proxyDeniedConnectCount": {
         "value": 0,
         "status": "OBSERVED",
-        "scope": "Local loopback deny-all proxy (127.0.0.1, application-layer HTTP/CONNECT only; not an OS-level firewall)"
+        "scope": "Local loopback deny-all proxy (127.0.0.1, application-layer HTTP/CONNECT rejections only; reported separately from successful egress; not an OS-level firewall)"
       },
-      "successfulExternalHttpRequests": {
+      "observedExternalHttpResponseCount": {
         "value": 0,
         "status": "OBSERVED",
-        "scope": "Playwright context.route() + context response events + local loopback deny-all proxy (application-layer HTTP(S) only; does not observe OS-level raw sockets or non-proxy traffic)"
+        "scope": "Playwright context.route() + BrowserContext response events (counts ALL non-synthetic HTTP(S) response events across all status codes, NOT unique requests) + local loopback deny-all proxy (application-layer HTTP(S) only; does not observe OS-level raw sockets or non-proxy traffic)"
       },
-      "successfulProductionRequests": {
+      "observedProductionHttpResponseCount": {
         "value": 0,
         "status": "OBSERVED",
-        "scope": "Playwright context.route() + context response events + local loopback deny-all proxy (application-layer HTTP(S) only; does not observe OS-level raw sockets or non-proxy traffic)"
+        "scope": "Playwright context.route() + BrowserContext response events (counts ALL non-synthetic HTTP(S) response events across all status codes, NOT unique requests) + local loopback deny-all proxy (application-layer HTTP(S) only; does not observe OS-level raw sockets or non-proxy traffic)"
+      },
+      "successfulExternalHttpResponseCount": {
+        "value": 0,
+        "status": "OBSERVED",
+        "scope": "Playwright context.route() + BrowserContext response events (counts non-synthetic HTTP 2xx response events [200 <= status < 300] OUTSIDE exact Production host, NOT unique requests) + local loopback deny-all proxy"
+      },
+      "successfulProductionHttpResponseCount": {
+        "value": 0,
+        "status": "OBSERVED",
+        "scope": "Playwright context.route() + BrowserContext response events (counts non-synthetic HTTP 2xx response events [200 <= status < 300] TO exact Production host cd.huemed-univ.edu.vn, NOT unique requests) + local loopback deny-all proxy"
       }
     },
     "observedContextEventCounts": {
       "requests": 3,
+      "pageRequests": 3,
+      "serviceWorkerRequests": 0,
       "syntheticResponses": 2,
-      "externalResponses": 0,
-      "productionResponses": 0,
+      "externalResponsesAllStatuses": 0,
+      "successfulExternalResponses2xxNonProduction": 0,
+      "productionResponsesAllStatuses": 0,
+      "successfulProductionResponses2xx": 0,
       "failedRequests": 1
     }
   },

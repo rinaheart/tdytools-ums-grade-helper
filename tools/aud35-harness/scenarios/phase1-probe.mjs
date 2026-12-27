@@ -15,6 +15,7 @@ import { buildChromiumLaunchOptions, prepareHardenedProfile } from "./browser-co
 import {
   INSTRUMENTATION_BOUNDARIES,
   attachStrictRouteIsolation,
+  buildEgressBreakdown,
   buildTelemetryMetrics,
   evaluateEgressSafetyGate,
 } from "./routing.mjs";
@@ -62,6 +63,7 @@ export async function runPhase1Verification(options = {}) {
   let routingController = null;
   let context = null;
   let serviceWorkerCount = null;
+  const observedServiceWorkerUrls = new Set();
 
   const umsUrl = SCENARIO_POLICIES.A.entryUrl;
   const navigationResults = {
@@ -83,7 +85,13 @@ export async function runPhase1Verification(options = {}) {
     context = await chromium.launchPersistentContext(profileDir, launchOpts);
 
     browserVersion = context.browser()?.version() || "unknown";
-    serviceWorkerCount = context.serviceWorkers().length;
+    for (const sw of context.serviceWorkers()) {
+      observedServiceWorkerUrls.add(sw.url());
+    }
+    context.on("serviceworker", (sw) => {
+      observedServiceWorkerUrls.add(sw.url());
+    });
+    serviceWorkerCount = observedServiceWorkerUrls.size;
 
     // Register catch-all route and response observers BEFORE creating or navigating any page
     routingController = await attachStrictRouteIsolation(context, {
@@ -199,6 +207,10 @@ export async function runPhase1Verification(options = {}) {
     navigationResults.negativeRouteProbe.details = { reason: browserLaunchError };
   } finally {
     if (context) {
+      for (const sw of context.serviceWorkers()) {
+        observedServiceWorkerUrls.add(sw.url());
+      }
+      serviceWorkerCount = observedServiceWorkerUrls.size;
       await context.close().catch(() => {});
     }
     await proxy.stop();
@@ -229,6 +241,7 @@ export async function runPhase1Verification(options = {}) {
   writeJsonFile(selfProbeLogPath, selfProbe);
 
   const egressSafetyGate = evaluateEgressSafetyGate(metrics);
+  const egressBreakdown = buildEgressBreakdown(metrics);
 
   const browserAllPassed =
     !browserLaunchError &&
@@ -247,7 +260,7 @@ export async function runPhase1Verification(options = {}) {
         : "FAIL";
 
   const report = {
-    schema: "aud35a-phase1-report-v3",
+    schema: "aud35a-phase1-report-v4",
     startedAt,
     finishedAt: new Date().toISOString(),
     overallPhase1Status,
@@ -260,6 +273,8 @@ export async function runPhase1Verification(options = {}) {
       playwrightVersion: readInstalledPlaywrightVersion(),
       chromiumVersion: browserVersion,
       observedServiceWorkersInContext: serviceWorkerCount,
+      observedServiceWorkerUrls: Array.from(observedServiceWorkerUrls),
+      serviceWorkerInterceptionLimitation: INSTRUMENTATION_BOUNDARIES.serviceWorkerInterception,
       browserLaunchError,
     },
     baselineArtifacts: artifacts,
@@ -275,13 +290,16 @@ export async function runPhase1Verification(options = {}) {
       },
       playwrightRouting: navigationResults,
       egressSafetyGate,
+      egressBreakdown,
       metrics,
       observedContextEventCounts: observedEvents
         ? {
             requests: observedEvents.requests.length,
+            pageRequests: observedEvents.pageRequests.length,
+            serviceWorkerRequests: observedEvents.serviceWorkerRequests.length,
             syntheticResponses: observedEvents.syntheticResponses.length,
             externalResponsesAllStatuses: observedEvents.externalResponses.length,
-            successfulExternalResponses2xx: observedEvents.successfulExternalResponses.length,
+            successfulExternalResponses2xxNonProduction: observedEvents.successfulExternalResponses.length,
             productionResponsesAllStatuses: observedEvents.productionResponses.length,
             successfulProductionResponses2xx: observedEvents.successfulProductionResponses.length,
             failedRequests: observedEvents.failedRequests.length,

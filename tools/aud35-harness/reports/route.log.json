@@ -1,30 +1,33 @@
 [
   {
-    "timestamp": "2026-12-27T14:57:02.143Z",
+    "timestamp": "2026-12-27T18:50:58.683Z",
     "layer": "playwright-route",
     "scenario": "Phase1-Automated-Routing",
     "method": "GET",
     "url": "https://cd.huemed-univ.edu.vn/giangvien/Teaching/MiddleCourseMarkInput/2026-2027.1.AUD35A.001/",
+    "initiator": "page",
     "resourceType": "document",
     "decision": "FULFILLED",
     "status": 200
   },
   {
-    "timestamp": "2026-12-27T14:57:02.310Z",
+    "timestamp": "2026-12-27T18:50:58.813Z",
     "layer": "playwright-route",
     "scenario": "Phase1-Automated-Routing",
     "method": "GET",
     "url": "https://example.com/",
+    "initiator": "page",
     "resourceType": "document",
     "decision": "FULFILLED",
     "status": 200
   },
   {
-    "timestamp": "2026-12-27T14:57:02.381Z",
+    "timestamp": "2026-12-27T18:50:58.865Z",
     "layer": "playwright-route",
     "scenario": "Phase1-Automated-Routing",
     "method": "GET",
     "url": "https://blocked.invalid/",
+    "initiator": "page",
     "resourceType": "document",
     "decision": "ABORTED",
     "status": null
