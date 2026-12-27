@@ -73,8 +73,21 @@ export async function runProxySelfProbe(existingProxy = null) {
         "",
       ].join("\r\n")
     );
+    const parseHeader = (rawRes, headerNameLower) => {
+      const headerBlock = rawRes.split("\r\n\r\n")[0] || "";
+      for (const line of headerBlock.split("\r\n").slice(1)) {
+        const idx = line.indexOf(":");
+        if (idx > 0 && line.slice(0, idx).trim().toLowerCase() === headerNameLower) {
+          return line.slice(idx + 1).trim();
+        }
+      }
+      return "";
+    };
+
     const httpStatusLine = httpRawResponse.split("\r\n")[0] || "";
     const httpRejected = /^HTTP\/1\.[01]\s+403\b/.test(httpStatusLine);
+    const httpProxyHeader = parseHeader(httpRawResponse, "x-aud35-proxy");
+    const httpRequestIdHeader = parseHeader(httpRawResponse, "x-aud35-proxy-request-id");
 
     // 2. Direct loopback HTTPS CONNECT request to reserved .invalid host
     const connectRawResponse = await sendRawLoopbackRequest(
@@ -90,17 +103,39 @@ export async function runProxySelfProbe(existingProxy = null) {
     );
     const connectStatusLine = connectRawResponse.split("\r\n")[0] || "";
     const connectRejected = /^HTTP\/1\.[01]\s+403\b/.test(connectStatusLine);
+    const connectProxyHeader = parseHeader(connectRawResponse, "x-aud35-proxy");
+    const connectRequestIdHeader = parseHeader(connectRawResponse, "x-aud35-proxy-request-id");
 
     const httpEntries = proxy.getHttpLog().slice(httpCountBefore);
     const connectEntries = proxy.getConnectLog().slice(connectCountBefore);
+    const runtimeSnapshot = typeof proxy.getRuntimeSnapshot === "function" ? proxy.getRuntimeSnapshot() : null;
+
     const httpLogged =
       httpEntries.length === 1 &&
       httpEntries[0].type === "HTTP" &&
-      httpEntries[0].decision === "DENIED_403";
+      httpEntries[0].decision === "DENIED_403" &&
+      Boolean(httpEntries[0].requestId) &&
+      httpEntries[0].requestId === httpRequestIdHeader &&
+      httpProxyHeader.toLowerCase() === "deny-all";
+
     const connectLogged =
       connectEntries.length === 1 &&
       connectEntries[0].type === "CONNECT" &&
-      connectEntries[0].decision === "DENIED_403";
+      connectEntries[0].decision === "DENIED_403" &&
+      Boolean(connectEntries[0].requestId) &&
+      connectEntries[0].requestId === connectRequestIdHeader &&
+      connectProxyHeader.toLowerCase() === "deny-all";
+
+    const uniqueRequestIds =
+      Boolean(httpRequestIdHeader) &&
+      Boolean(connectRequestIdHeader) &&
+      httpRequestIdHeader !== connectRequestIdHeader;
+
+    const runtimeSnapshotValid =
+      Boolean(runtimeSnapshot) &&
+      runtimeSnapshot.state === "STARTED" &&
+      runtimeSnapshot.boundLoopback === true &&
+      runtimeSnapshot.hasForwardingCodePath === false;
 
     const sourceAudit = inspectProxySourceForForwarding();
 
@@ -109,6 +144,8 @@ export async function runProxySelfProbe(existingProxy = null) {
     const overallStatus =
       httpProbeStatus === "PASS" &&
       connectProbeStatus === "PASS" &&
+      uniqueRequestIds &&
+      runtimeSnapshotValid &&
       sourceAudit.noForwardingCodePath
         ? "PASS"
         : "FAIL";
@@ -116,11 +153,16 @@ export async function runProxySelfProbe(existingProxy = null) {
     return {
       timestamp: new Date().toISOString(),
       proxyAddress: addr.serverUrl,
+      runtimeSnapshot,
+      runtimeSnapshotValid,
+      uniqueRequestIds,
       overallStatus,
       httpProbe: {
         status: httpProbeStatus,
         target: "http://probe-http.invalid/aud35-self-probe",
         statusLine: httpStatusLine,
+        proxyHeader: httpProxyHeader,
+        requestIdHeader: httpRequestIdHeader,
         rejectedWith403: httpRejected,
         loggedInHttpLog: httpLogged,
         entries: httpEntries,
@@ -129,6 +171,8 @@ export async function runProxySelfProbe(existingProxy = null) {
         status: connectProbeStatus,
         target: "probe-connect.invalid:443",
         statusLine: connectStatusLine,
+        proxyHeader: connectProxyHeader,
+        requestIdHeader: connectRequestIdHeader,
         rejectedWith403: connectRejected,
         loggedInConnectLog: connectLogged,
         entries: connectEntries,

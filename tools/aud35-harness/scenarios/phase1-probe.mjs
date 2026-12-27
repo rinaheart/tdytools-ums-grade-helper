@@ -12,6 +12,7 @@ import {
 } from "../fixtures/ums-fixtures.mjs";
 import { verifyBaselineArtifacts } from "./artifact-check.mjs";
 import { buildChromiumLaunchOptions, prepareHardenedProfile } from "./browser-config.mjs";
+import { HARNESS_ROOT, REPO_ROOT, createCampaignRuntime } from "../runtime-paths.mjs";
 import {
   INSTRUMENTATION_BOUNDARIES,
   attachStrictRouteIsolation,
@@ -20,10 +21,6 @@ import {
   classifyNonSyntheticResponses,
   evaluateEgressSafetyGate,
 } from "./routing.mjs";
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const HARNESS_ROOT = path.resolve(__dirname, "..");
-const REPO_ROOT = path.resolve(HARNESS_ROOT, "..", "..");
 
 function readInstalledPlaywrightVersion() {
   const pkgPath = path.join(HARNESS_ROOT, "node_modules", "playwright", "package.json");
@@ -41,10 +38,14 @@ function writeJsonFile(filePath, data) {
 
 export async function runPhase1Verification(options = {}) {
   const useHeadlessNew = Boolean(options.headlessNew);
+  const cleanupProfile = options.cleanupProfile !== false;
   const startedAt = new Date().toISOString();
-  const reportsDir = path.join(HARNESS_ROOT, "reports");
-  const profileDir = path.join(HARNESS_ROOT, ".profile", "phase1-chromium");
-  fs.mkdirSync(reportsDir, { recursive: true });
+  const runtime = createCampaignRuntime({
+    campaign: "phase1",
+    runtimeDir: options.runtimeDir,
+    runId: options.runId,
+  });
+  const profileDir = runtime.paths.phase1ProfileDir();
   prepareHardenedProfile(profileDir, { clean: true });
 
   // 1. Verify immutable baseline 0554 artifacts built by root `npm run build`
@@ -215,12 +216,16 @@ export async function runPhase1Verification(options = {}) {
       await context.close().catch(() => {});
     }
     await proxy.stop();
+    if (cleanupProfile) {
+      runtime.cleanupProfileDir(profileDir);
+    }
   }
 
   const routeLog = routingController ? routingController.getRouteLog() : [];
   const observedEvents = routingController ? routingController.getObservedEvents() : null;
   const proxyHttpLog = proxy.getHttpLog();
   const proxyConnectLog = proxy.getConnectLog();
+  const proxySnapshot = proxy.getRuntimeSnapshot();
 
   // Shared telemetry schema (returns NOT OBSERVED instead of assumed 0 when browser did not launch)
   const metrics = buildTelemetryMetrics({
@@ -229,12 +234,12 @@ export async function runPhase1Verification(options = {}) {
     browserSessionObserved,
   });
 
-  // Save separated logs in ignored reports/ directory
-  const routeLogPath = path.join(reportsDir, "route.log.json");
-  const proxyHttpLogPath = path.join(reportsDir, "proxy-http.log.json");
-  const proxyConnectLogPath = path.join(reportsDir, "proxy-connect.log.json");
-  const selfProbeLogPath = path.join(reportsDir, "proxy-self-probe.log.json");
-  const reportPath = path.join(reportsDir, "phase1-report.json");
+  // Save separated logs strictly in external runtime reports directory (never inside repo)
+  const routeLogPath = runtime.getReportPath("route.log.json");
+  const proxyHttpLogPath = runtime.getReportPath("proxy-http.log.json");
+  const proxyConnectLogPath = runtime.getReportPath("proxy-connect.log.json");
+  const selfProbeLogPath = runtime.getReportPath("proxy-self-probe.log.json");
+  const reportPath = runtime.getReportPath("phase1-report.json");
 
   writeJsonFile(routeLogPath, routeLog);
   writeJsonFile(proxyHttpLogPath, proxyHttpLog);
@@ -242,14 +247,14 @@ export async function runPhase1Verification(options = {}) {
   writeJsonFile(selfProbeLogPath, selfProbe);
 
   const egressSafetyGate = evaluateEgressSafetyGate(metrics, {
-    proxyForwardingCodePath: proxy.hasForwardingCodePath,
+    proxyForwardingCodePath: proxySnapshot.hasForwardingCodePath,
   });
   const egressBreakdown = buildEgressBreakdown(metrics);
   const classifiedResponses = observedEvents
     ? classifyNonSyntheticResponses({
         nonSyntheticResponses: observedEvents.nonSyntheticResponses,
         proxyHttpLog,
-        proxyHasForwardingCodePath: proxy.hasForwardingCodePath,
+        proxyHasForwardingCodePath: proxySnapshot.hasForwardingCodePath,
       })
     : null;
 
@@ -270,10 +275,17 @@ export async function runPhase1Verification(options = {}) {
         : "FAIL";
 
   const report = {
-    schema: "aud35a-phase1-report-v5",
+    schema: "aud35a-phase1-report-v6",
     startedAt,
     finishedAt: new Date().toISOString(),
     overallPhase1Status,
+    runtime: {
+      runId: runtime.runId,
+      runtimeRoot: runtime.runtimeRoot,
+      runRoot: runtime.runRoot,
+      reportsDir: runtime.reportsDir,
+      profileCleanedAfterClose: cleanupProfile,
+    },
     environment: {
       nodeVersion: process.version,
       platform: process.platform,
@@ -290,12 +302,15 @@ export async function runPhase1Verification(options = {}) {
     baselineArtifacts: artifacts,
     networkIsolation: {
       proxyAddress: proxyAddr.serverUrl,
-      proxyForwardingCodePath: proxy.hasForwardingCodePath,
+      proxyRuntimeSnapshot: proxySnapshot,
+      proxyForwardingCodePath: proxySnapshot.hasForwardingCodePath,
       instrumentationScope: INSTRUMENTATION_BOUNDARIES,
       proxySelfProbe: {
         overallStatus: selfProbe.overallStatus,
         httpStatus: selfProbe.httpProbe.status,
         connectStatus: selfProbe.connectProbe.status,
+        uniqueRequestIds: selfProbe.uniqueRequestIds,
+        runtimeSnapshotValid: selfProbe.runtimeSnapshotValid,
         noForwardingCodePath: selfProbe.sourceAudit.noForwardingCodePath,
       },
       playwrightRouting: navigationResults,
@@ -339,11 +354,11 @@ export async function runPhase1Verification(options = {}) {
       googleChromeBrandedManualSmoke: "NOT TESTED",
     },
     logPaths: {
-      report: path.relative(REPO_ROOT, reportPath),
-      routeLog: path.relative(REPO_ROOT, routeLogPath),
-      proxyHttpLog: path.relative(REPO_ROOT, proxyHttpLogPath),
-      proxyConnectLog: path.relative(REPO_ROOT, proxyConnectLogPath),
-      proxySelfProbeLog: path.relative(REPO_ROOT, selfProbeLogPath),
+      report: reportPath,
+      routeLog: routeLogPath,
+      proxyHttpLog: proxyHttpLogPath,
+      proxyConnectLog: proxyConnectLogPath,
+      proxySelfProbeLog: selfProbeLogPath,
     },
   };
 

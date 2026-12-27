@@ -7,6 +7,7 @@ import { SCENARIO_POLICIES, buildScenarioAllowlist } from "../fixtures/ums-fixtu
 import { writeSyntheticXlsxFixture } from "../fixtures/xlsx-builder.mjs";
 import { verifyBaselineArtifacts } from "./artifact-check.mjs";
 import { buildChromiumLaunchOptions, prepareHardenedProfile } from "./browser-config.mjs";
+import { REPO_ROOT, createCampaignRuntime } from "../runtime-paths.mjs";
 import {
   INSTRUMENTATION_BOUNDARIES,
   attachStrictRouteIsolation,
@@ -15,10 +16,6 @@ import {
   classifyNonSyntheticResponses,
   evaluateEgressSafetyGate,
 } from "./routing.mjs";
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const HARNESS_ROOT = path.resolve(__dirname, "..");
-const REPO_ROOT = path.resolve(HARNESS_ROOT, "..", "..");
 
 function writeJsonFile(filePath, data) {
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
@@ -38,7 +35,7 @@ function writeJsonFile(filePath, data) {
  * NEVER triggers synthetic toolbar clicks or internal extension handlers.
  * Uses the exact same telemetry schema as phase1-probe.mjs.
  */
-export async function runPhase2Interactive(scenarioIdRaw) {
+export async function runPhase2Interactive(scenarioIdRaw, options = {}) {
   const scenarioId = String(scenarioIdRaw || "A").toUpperCase();
   const policy = SCENARIO_POLICIES[scenarioId];
   if (!policy) {
@@ -46,13 +43,16 @@ export async function runPhase2Interactive(scenarioIdRaw) {
   }
 
   const artifacts = verifyBaselineArtifacts(REPO_ROOT);
-  const reportsDir = path.join(HARNESS_ROOT, "reports");
-  const profileDir = path.join(HARNESS_ROOT, ".profile", `phase2-scenario-${scenarioId}`);
-  fs.mkdirSync(reportsDir, { recursive: true });
+  const runtime = createCampaignRuntime({
+    campaign: `phase2-${scenarioId.toLowerCase()}`,
+    runtimeDir: options.runtimeDir,
+    runId: options.runId,
+  });
+  const profileDir = runtime.paths.phase2ScenarioProfileDir(scenarioId);
   prepareHardenedProfile(profileDir, { clean: false });
 
-  // Generate synthetic read-only XLSX file in ignored reports/ folder for Phase 2 manual drag-and-drop
-  const xlsxFixturePath = path.join(reportsDir, "synthetic-aud35-read-only.xlsx");
+  // Generate synthetic read-only XLSX file in external runtime fixtures dir (never inside repo)
+  const xlsxFixturePath = runtime.getFixturePath("synthetic-aud35-read-only.xlsx");
   const xlsxMeta = writeSyntheticXlsxFixture(xlsxFixturePath);
 
   const proxy = createDenyAllProxy();
@@ -160,13 +160,14 @@ export async function runPhase2Interactive(scenarioIdRaw) {
     await proxy.stop();
   }
 
+  const proxySnapshot = proxy.getRuntimeSnapshot();
   const metrics = buildTelemetryMetrics({
     routingController,
     proxy,
     browserSessionObserved,
   });
   const egressSafetyGate = evaluateEgressSafetyGate(metrics, {
-    proxyForwardingCodePath: proxy.hasForwardingCodePath,
+    proxyForwardingCodePath: proxySnapshot.hasForwardingCodePath,
   });
   const egressBreakdown = buildEgressBreakdown(metrics);
   const observedEvents = routingController ? routingController.getObservedEvents() : null;
@@ -176,15 +177,24 @@ export async function runPhase2Interactive(scenarioIdRaw) {
     ? classifyNonSyntheticResponses({
         nonSyntheticResponses: observedEvents.nonSyntheticResponses,
         proxyHttpLog,
-        proxyHasForwardingCodePath: proxy.hasForwardingCodePath,
+        proxyHasForwardingCodePath: proxySnapshot.hasForwardingCodePath,
       })
     : null;
 
-  const sessionReportPath = path.join(reportsDir, `phase2-scenario-${scenarioId}-report.json`);
+  const sessionReportPath = runtime.getReportPath(`phase2-scenario-${scenarioId}-report.json`);
   const sessionReport = {
-    schema: "aud35a-phase2-session-v5",
+    schema: "aud35a-phase2-session-v6",
     scenario: scenarioId,
     policy,
+    runtime: {
+      runId: runtime.runId,
+      runtimeRoot: runtime.runtimeRoot,
+      runRoot: runtime.runRoot,
+      reportsDir: runtime.reportsDir,
+      fixturesDir: runtime.fixturesDir,
+      profileDir,
+      reportPath: sessionReportPath,
+    },
     finishedAt: new Date().toISOString(),
     browserLaunchError,
     observedServiceWorkersInContext: browserSessionObserved ? observedServiceWorkerUrls.size : null,
@@ -192,7 +202,8 @@ export async function runPhase2Interactive(scenarioIdRaw) {
     postDetected,
     networkIsolation: {
       proxyAddress: proxyAddr.serverUrl,
-      proxyForwardingCodePath: proxy.hasForwardingCodePath,
+      proxyRuntimeSnapshot: proxySnapshot,
+      proxyForwardingCodePath: proxySnapshot.hasForwardingCodePath,
       instrumentationScope: INSTRUMENTATION_BOUNDARIES,
       egressSafetyGate,
       egressBreakdown,
@@ -222,6 +233,6 @@ export async function runPhase2Interactive(scenarioIdRaw) {
   };
 
   writeJsonFile(sessionReportPath, sessionReport);
-  console.log(`Saved Phase 2 session logs to: ${path.relative(REPO_ROOT, sessionReportPath)}`);
+  console.log(`Saved Phase 2 session logs to: ${sessionReportPath}`);
   return sessionReport;
 }

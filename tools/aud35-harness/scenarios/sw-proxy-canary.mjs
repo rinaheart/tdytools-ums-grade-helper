@@ -5,6 +5,7 @@ import { chromium } from "playwright";
 import { createDenyAllProxy } from "../proxy/deny-all-proxy.mjs";
 import { verifyBaselineArtifacts } from "./artifact-check.mjs";
 import { buildChromiumLaunchOptions, prepareHardenedProfile } from "./browser-config.mjs";
+import { HARNESS_ROOT, REPO_ROOT, createCampaignRuntime } from "../runtime-paths.mjs";
 import {
   attachStrictRouteIsolation,
   buildEgressBreakdown,
@@ -13,10 +14,6 @@ import {
   classifyNonSyntheticResponses,
   evaluateEgressSafetyGate,
 } from "./routing.mjs";
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const HARNESS_ROOT = path.resolve(__dirname, "..");
-const REPO_ROOT = path.resolve(HARNESS_ROOT, "..", "..");
 
 const FAIL_CLOSED_HOST_RESOLVER_RULE = "MAP * ~NOTFOUND, EXCLUDE 127.0.0.1";
 const PROBE_A_HTTPS_URL = "https://sw-probe-a-https.invalid/aud35-sw-layer1-https";
@@ -69,11 +66,13 @@ async function evaluateSwGetFetch(worker, targetUrl) {
     try {
       const res = await fetch(url, { method: "GET", cache: "no-store" });
       const proxyHeader = res.headers.get("x-aud35-proxy");
+      const proxyRequestId = res.headers.get("x-aud35-proxy-request-id");
       return {
         fetchResolved: true,
         status: res.status,
         type: res.type,
         proxyHeader,
+        proxyRequestId,
       };
     } catch (err) {
       return {
@@ -91,8 +90,8 @@ async function evaluateSwGetFetch(worker, targetUrl) {
  * events, request.serviceWorker(), Page events, Layer 1 route handler, and/or Layer 2 proxy
  * observe or reject SW-originated requests.
  */
-async function runProbeA({ artifacts, headlessNew }) {
-  const profileDir = path.join(HARNESS_ROOT, ".profile", "sw-canary-probe-a");
+async function runProbeA({ artifacts, headlessNew, runtime, cleanupProfile }) {
+  const profileDir = runtime.paths.swCanaryProbeAProfileDir();
   prepareHardenedProfile(profileDir, { clean: true });
 
   const proxy = createDenyAllProxy();
@@ -152,15 +151,19 @@ async function runProbeA({ artifacts, headlessNew }) {
       await context.close().catch(() => {});
     }
     await proxy.stop();
+    if (cleanupProfile) {
+      runtime.cleanupProfileDir(profileDir);
+    }
   }
 
   const routeLog = routingController ? routingController.getRouteLog() : [];
   const observed = routingController ? routingController.getObservedEvents() : null;
   const proxyHttpLog = proxy.getHttpLog();
   const proxyConnectLog = proxy.getConnectLog();
+  const proxySnapshot = proxy.getRuntimeSnapshot();
   const metrics = buildTelemetryMetrics({ routingController, proxy, browserSessionObserved });
   const egressSafetyGate = evaluateEgressSafetyGate(metrics, {
-    proxyForwardingCodePath: proxy.hasForwardingCodePath,
+    proxyForwardingCodePath: proxySnapshot.hasForwardingCodePath,
   });
 
   const matchingContextRequests = observed
@@ -211,6 +214,7 @@ async function runProbeA({ artifacts, headlessNew }) {
     extensionServiceWorkerUrl: workerUrl,
     failClosedHostResolverRule: FAIL_CLOSED_HOST_RESOLVER_RULE,
     proxyAddress: proxyAddr.serverUrl,
+    proxyRuntimeSnapshot: proxySnapshot,
     targets: {
       https: PROBE_A_HTTPS_URL,
       http: PROBE_A_HTTP_URL,
@@ -250,10 +254,11 @@ async function runProbeA({ artifacts, headlessNew }) {
  * Launches a dedicated context with NO context.route() registered, keeping local loopback
  * deny-all proxy + fail-closed host-resolver rules active, and empirically verifies Chromium
  * sends SW-originated HTTPS CONNECT and HTTP GET requests through the local loopback proxy
- * where they are denied with 403 Forbidden (zero forwarding, zero remote egress, zero POST).
+ * where they are denied with 403 Forbidden + unique X-AUD35-Proxy-Request-Id (zero forwarding,
+ * zero remote egress, zero POST).
  */
-async function runProbeB({ artifacts, headlessNew }) {
-  const profileDir = path.join(HARNESS_ROOT, ".profile", "sw-canary-probe-b");
+async function runProbeB({ artifacts, headlessNew, runtime, cleanupProfile }) {
+  const profileDir = runtime.paths.swCanaryProbeBProfileDir();
   prepareHardenedProfile(profileDir, { clean: true });
 
   const proxy = createDenyAllProxy();
@@ -276,15 +281,21 @@ async function runProbeB({ artifacts, headlessNew }) {
   });
   launchOpts.args = [...launchOpts.args, `--host-resolver-rules=${FAIL_CLOSED_HOST_RESOLVER_RULE}`];
 
+  const startSnapshot = proxy.getRuntimeSnapshot();
   // Fail-closed pre-flight check BEFORE running canary
   const failClosedVerified =
     launchOpts.proxy?.server === proxyAddr.serverUrl &&
     proxyAddr.host === "127.0.0.1" &&
-    proxy.hasForwardingCodePath === false &&
+    startSnapshot.state === "STARTED" &&
+    startSnapshot.boundLoopback === true &&
+    startSnapshot.hasForwardingCodePath === false &&
     launchOpts.args.includes(`--host-resolver-rules=${FAIL_CLOSED_HOST_RESOLVER_RULE}`);
 
   if (!failClosedVerified) {
     await proxy.stop();
+    if (cleanupProfile) {
+      runtime.cleanupProfileDir(profileDir);
+    }
     return {
       probe: "Probe-B-Layer2-Only-Canary",
       status: "BLOCKED",
@@ -307,14 +318,22 @@ async function runProbeB({ artifacts, headlessNew }) {
     context.on("response", (res) => {
       const req = res.request();
       const rawHeaders = typeof res.headers === "function" ? res.headers() : {};
-      const proxyHeader = rawHeaders["x-aud35-proxy"] || rawHeaders["X-AUD35-Proxy"] || "";
+      const readLower = (name) => {
+        for (const [k, v] of Object.entries(rawHeaders)) {
+          if (k.toLowerCase() === name) return String(v ?? "");
+        }
+        return "";
+      };
+      const proxyHeader = readLower("x-aud35-proxy").trim().toLowerCase();
+      const proxyRequestId = readLower("x-aud35-proxy-request-id").trim();
       contextResponses.push({
         method: req.method(),
         url: res.url(),
         status: res.status(),
         is2xx: res.status() >= 200 && res.status() < 300,
         isProductionHost: false,
-        hasProxyDenyHeader: String(proxyHeader).trim().toLowerCase() === "deny-all",
+        hasProxyDenyHeader: proxyHeader === "deny-all",
+        proxyRequestId: proxyRequestId || null,
         initiator: classifyInitiator(req),
       });
     });
@@ -340,10 +359,14 @@ async function runProbeB({ artifacts, headlessNew }) {
       await context.close().catch(() => {});
     }
     await proxy.stop();
+    if (cleanupProfile) {
+      runtime.cleanupProfileDir(profileDir);
+    }
   }
 
   const proxyHttpLog = proxy.getHttpLog();
   const proxyConnectLog = proxy.getConnectLog();
+  const proxySnapshot = proxy.getRuntimeSnapshot();
 
   const connectEntries = proxyConnectLog.filter((e) =>
     String(e.authority || e.host || "").includes("sw-canary-https.invalid")
@@ -355,16 +378,20 @@ async function runProbeB({ artifacts, headlessNew }) {
   const classified = classifyNonSyntheticResponses({
     nonSyntheticResponses: contextResponses,
     proxyHttpLog,
-    proxyHasForwardingCodePath: proxy.hasForwardingCodePath,
+    proxyHasForwardingCodePath: proxySnapshot.hasForwardingCodePath,
   });
 
-  const httpsConnectDenied403 = connectEntries.some((e) => e.decision === "DENIED_403");
+  const httpsConnectDenied403 = connectEntries.some((e) => e.decision === "DENIED_403" && Boolean(e.requestId));
   const httpsFetchRejected = httpsOutcome?.fetchResolved === false;
-  const httpProxyDenied403 = httpEntries.some((e) => e.decision === "DENIED_403");
+  const httpProxyDenied403 = httpEntries.some((e) => e.decision === "DENIED_403" && Boolean(e.requestId));
+  const httpRequestIdCorrelated =
+    Boolean(httpOutcome?.proxyRequestId) &&
+    httpEntries.some((e) => e.requestId === httpOutcome.proxyRequestId);
   const httpWorkerSawProxy403 =
     httpOutcome?.fetchResolved === true &&
     httpOutcome?.status === 403 &&
-    String(httpOutcome?.proxyHeader || "").toLowerCase() === "deny-all";
+    String(httpOutcome?.proxyHeader || "").toLowerCase() === "deny-all" &&
+    httpRequestIdCorrelated;
   const zeroRemoteOriginResponses =
     classified.remoteNonProductionResponses.length === 0 &&
     classified.remoteProductionResponses.length === 0 &&
@@ -382,7 +409,7 @@ async function runProbeB({ artifacts, headlessNew }) {
     (httpWorkerSawProxy403 || httpOutcome?.fetchResolved === false) &&
     zeroRemoteOriginResponses &&
     zeroPostAttempts &&
-    proxy.hasForwardingCodePath === false;
+    proxySnapshot.hasForwardingCodePath === false;
 
   return {
     probe: "Probe-B-Layer2-Only-Canary",
@@ -393,7 +420,8 @@ async function runProbeB({ artifacts, headlessNew }) {
     failClosedVerified,
     failClosedHostResolverRule: FAIL_CLOSED_HOST_RESOLVER_RULE,
     proxyAddress: proxyAddr.serverUrl,
-    proxyForwardingCodePath: proxy.hasForwardingCodePath,
+    proxyRuntimeSnapshot: proxySnapshot,
+    proxyForwardingCodePath: proxySnapshot.hasForwardingCodePath,
     layer1RouteRegistered: false,
     targets: {
       https: PROBE_B_HTTPS_URL,
@@ -407,10 +435,11 @@ async function runProbeB({ artifacts, headlessNew }) {
       httpsConnectDenied403,
       httpsFetchRejected,
       httpProxyDenied403,
+      httpRequestIdCorrelated,
       httpWorkerSawProxy403,
       zeroRemoteOriginResponses,
       zeroPostAttempts,
-      noForwardingCodePath: proxy.hasForwardingCodePath === false,
+      noForwardingCodePath: proxySnapshot.hasForwardingCodePath === false,
       resolverDidNotSuppressProxyDelivery: httpsConnectDenied403 && httpProxyDenied403,
     },
     empiricalLogs: {
@@ -433,11 +462,17 @@ async function runProbeB({ artifacts, headlessNew }) {
 
 export async function runServiceWorkerProxyCanary(options = {}) {
   const headlessNew = Boolean(options.headlessNew);
+  const cleanupProfile = options.cleanupProfile !== false;
   const startedAt = new Date().toISOString();
   const artifacts = verifyBaselineArtifacts(REPO_ROOT);
+  const runtime = createCampaignRuntime({
+    campaign: "sw-canary",
+    runtimeDir: options.runtimeDir,
+    runId: options.runId,
+  });
 
-  const probeA = await runProbeA({ artifacts, headlessNew });
-  const probeB = await runProbeB({ artifacts, headlessNew });
+  const probeA = await runProbeA({ artifacts, headlessNew, runtime, cleanupProfile });
+  const probeB = await runProbeB({ artifacts, headlessNew, runtime, cleanupProfile });
 
   const overallStatus =
     probeA.status === "PASS" && probeB.status === "PASS"
@@ -446,11 +481,20 @@ export async function runServiceWorkerProxyCanary(options = {}) {
         ? "BLOCKED"
         : "FAIL";
 
+  const outPath = runtime.getReportPath("sw-proxy-canary-report.json");
   const report = {
-    schema: "aud35a-sw-proxy-canary-v1",
+    schema: "aud35a-sw-proxy-canary-v2",
     startedAt,
     finishedAt: new Date().toISOString(),
     overallStatus,
+    runtime: {
+      runId: runtime.runId,
+      runtimeRoot: runtime.runtimeRoot,
+      runRoot: runtime.runRoot,
+      reportsDir: runtime.reportsDir,
+      reportPath: outPath,
+      profileCleanedAfterClose: cleanupProfile,
+    },
     environment: {
       nodeVersion: process.version,
       platform: process.platform,
@@ -462,7 +506,6 @@ export async function runServiceWorkerProxyCanary(options = {}) {
     probeB,
   };
 
-  const outPath = path.join(HARNESS_ROOT, "reports", "sw-proxy-canary-report.json");
   writeJsonFile(outPath, report);
   return report;
 }

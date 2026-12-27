@@ -201,4 +201,15 @@ PLAYWRIGHT_BROWSERS_PATH="$HOME/.cache/ms-playwright" npm --prefix tools/aud35-h
 - **Layer 1 Service Worker routing**: **`PASS`** *(đối với SW-originated `fetch()` trên Playwright `1.66.1` / Chromium `161.0.8219.4`; Page-SW interception vẫn tách biệt & `NOT TESTED`)*
 - **Layer 2 browser proxy canary**: **`PASS`** *(Probe B: real Chromium `CONNECT` + `HTTP` `DENIED_403` với fail-closed resolver)*
 - **Overall AUD-35A network boundary**: **`PASS`** *(trong ranh giới application-layer HTTP(S) trên `--headless-new`; chế độ headed `BLOCKED` do thiếu `$DISPLAY`)*
-- **AUD-35B Phase 2**: **`NOT TESTED`**
+- **AUD-35B Phase 2**: Xem chi tiết kết quả mở rộng tại `docs/audit/AUD-35B-REPORT.md` *(automated read-only preflight, DOMParser/Trusted Types matrix, 5-cycle MV3 soak & stress `PASS`; human headed toolbar click, uninstrumented MV3 cold wake-up, Branded Chrome smoke vẫn `BLOCKED`, call site `3166` giữ nguyên `NOT TESTED`)*.
+
+---
+
+## 8. Đồng bộ Nâng cấp P0 từ `AUD-35B` (Schema `v6` / Self-Check `v4`)
+
+Sau khi hoàn thiện chuẩn `v5`, vòng `AUD-35B` đã bổ sung 3 lớp gia cố P0 cho harness mà không thay đổi bất kỳ artifact sản phẩm `v2026.12.27.0554` nào (xem báo cáo đầy đủ tại `docs/audit/AUD-35B-REPORT.md`):
+
+1. **Cách ly đường dẫn runtime ngoài repository (`tools/aud35-harness/runtime-paths.mjs`)**: Toàn bộ Chromium profile, báo cáo JSON và fixture XLSX mới đều ghi ra `<os.tmpdir()>/tdytools-aud35-runtime` (hoặc `AUD35_RUNTIME_DIR` ngoài `REPO_ROOT`), tự động từ chối mọi đường dẫn bên trong repo và dọn profile sau `context.close()` (`0` byte thay đổi trong `.profile/` và `reports/` legacy).
+2. **Fail-Closed Egress Gate & Proxy Lifecycle Snapshot**: `evaluateEgressSafetyGate()` yêu cầu tường minh `options.proxyForwardingCodePath === false`; `deny-all-proxy.mjs` cung cấp `PROXY_STATES` + `getRuntimeSnapshot()` để mảng log rỗng khi proxy `NOT_STARTED`/`START_FAILED` không bao giờ vượt qua gate.
+3. **Tương quan 1-đối-1 bằng `X-AUD35-Proxy-Request-Id`**: Mỗi phản hồi `403` từ proxy mang `requestId` duy nhất khớp 1-1 với đúng 1 dòng `proxyHttpLog` (không cho phép tái sử dụng hoặc trùng ID). Bộ tự kiểm chứng `probe:telemetry` nâng lên **`44/44 PASS`** (`aud35a-telemetry-selfcheck-v4`).
+

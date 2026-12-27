@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import http from "node:http";
 
 /**
@@ -6,24 +7,45 @@ import http from "node:http";
  * Security invariants:
  * - Binds strictly to 127.0.0.1 (loopback only).
  * - Contains ZERO upstream proxy logic and ZERO outbound forwarding code paths.
- * - Immediately rejects every HTTP proxy request with 403 Forbidden.
- * - Immediately rejects every HTTPS CONNECT tunnel request with 403 Forbidden.
- * - Separates HTTP and CONNECT audit logs; never silently allows any request.
+ * - Immediately rejects every HTTP proxy request with 403 Forbidden + unique X-AUD35-Proxy-Request-Id.
+ * - Immediately rejects every HTTPS CONNECT tunnel request with 403 Forbidden + unique X-AUD35-Proxy-Request-Id.
+ * - Exposes explicit runtime lifecycle state (NOT_STARTED | STARTED | STOPPED | START_FAILED)
+ *   so empty log arrays alone can never be mistaken for an active proxy.
  *
  * Note: This is an application-layer HTTP(S) proxy safeguard, NOT an OS-level
  * packet firewall.
  */
+export const PROXY_STATES = {
+  NOT_STARTED: "NOT_STARTED",
+  STARTED: "STARTED",
+  STOPPED: "STOPPED",
+  START_FAILED: "START_FAILED",
+  LOGS_UNAVAILABLE: "LOGS_UNAVAILABLE",
+};
+
 export function createDenyAllProxy(options = {}) {
   const host = "127.0.0.1";
   const requestedPort = Number.isInteger(options.port) ? options.port : 0;
+  const instanceId = crypto.randomBytes(4).toString("hex");
 
   const httpLog = [];
   const connectLog = [];
   let server = null;
   let boundPort = null;
+  let lastBoundPort = null;
+  let state = PROXY_STATES.NOT_STARTED;
+  let startError = null;
+  let reqSeq = 0;
+
+  function nextRequestId(kind) {
+    reqSeq += 1;
+    return `aud35-${instanceId}-${kind}-${reqSeq}`;
+  }
 
   function onRequest(req, res) {
+    const requestId = nextRequestId("http");
     const entry = {
+      requestId,
       timestamp: new Date().toISOString(),
       layer: "proxy",
       type: "HTTP",
@@ -38,12 +60,15 @@ export function createDenyAllProxy(options = {}) {
       "Content-Type": "text/plain; charset=utf-8",
       "Connection": "close",
       "X-AUD35-Proxy": "deny-all",
+      "X-AUD35-Proxy-Request-Id": requestId,
     });
     res.end("AUD-35A Deny-All Proxy: HTTP request rejected (no upstream forwarding).\n");
   }
 
   function onConnect(req, clientSocket) {
+    const requestId = nextRequestId("connect");
     const entry = {
+      requestId,
       timestamp: new Date().toISOString(),
       layer: "proxy",
       type: "CONNECT",
@@ -59,6 +84,7 @@ export function createDenyAllProxy(options = {}) {
       "Content-Type: text/plain; charset=utf-8",
       "Connection: close",
       "X-AUD35-Proxy: deny-all",
+      `X-AUD35-Proxy-Request-Id: ${requestId}`,
       "",
       "AUD-35A Deny-All Proxy: HTTPS CONNECT rejected (no upstream forwarding).",
       "",
@@ -72,26 +98,42 @@ export function createDenyAllProxy(options = {}) {
   }
 
   async function start() {
-    if (server) return getAddress();
+    if (server && state === PROXY_STATES.STARTED) return getAddress();
 
     server = http.createServer(onRequest);
     server.on("connect", onConnect);
 
-    await new Promise((resolve, reject) => {
-      server.once("error", reject);
-      server.listen(requestedPort, host, () => {
-        server.off("error", reject);
-        const addr = server.address();
-        boundPort = typeof addr === "object" && addr ? addr.port : requestedPort;
-        resolve();
+    try {
+      await new Promise((resolve, reject) => {
+        server.once("error", reject);
+        server.listen(requestedPort, host, () => {
+          server.off("error", reject);
+          const addr = server.address();
+          boundPort = typeof addr === "object" && addr ? addr.port : requestedPort;
+          lastBoundPort = boundPort;
+          state = PROXY_STATES.STARTED;
+          startError = null;
+          resolve();
+        });
       });
-    });
+    } catch (err) {
+      state = PROXY_STATES.START_FAILED;
+      startError = err?.message || String(err);
+      server = null;
+      boundPort = null;
+      throw err;
+    }
 
     return getAddress();
   }
 
   async function stop() {
-    if (!server) return;
+    if (!server) {
+      if (state === PROXY_STATES.STARTED) {
+        state = PROXY_STATES.STOPPED;
+      }
+      return;
+    }
     const srv = server;
     server = null;
     boundPort = null;
@@ -101,6 +143,7 @@ export function createDenyAllProxy(options = {}) {
         srv.closeAllConnections();
       }
     });
+    state = PROXY_STATES.STOPPED;
   }
 
   function getAddress() {
@@ -111,6 +154,23 @@ export function createDenyAllProxy(options = {}) {
       host,
       port: boundPort,
       serverUrl: `http://${host}:${boundPort}`,
+    };
+  }
+
+  function getState() {
+    return state;
+  }
+
+  function getRuntimeSnapshot() {
+    const port = boundPort ?? lastBoundPort;
+    return {
+      instanceId,
+      state,
+      host,
+      port,
+      boundLoopback: host === "127.0.0.1" && Number.isInteger(port) && port > 0,
+      hasForwardingCodePath: false,
+      startError,
     };
   }
 
@@ -131,6 +191,8 @@ export function createDenyAllProxy(options = {}) {
     start,
     stop,
     getAddress,
+    getState,
+    getRuntimeSnapshot,
     getHttpLog,
     getConnectLog,
     resetLogs,

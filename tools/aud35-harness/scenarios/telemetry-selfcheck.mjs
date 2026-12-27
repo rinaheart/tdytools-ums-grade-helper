@@ -1,4 +1,15 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { createDenyAllProxy, PROXY_STATES } from "../proxy/deny-all-proxy.mjs";
+import {
+  HARNESS_ROOT,
+  REPO_ROOT,
+  assertPathOutsideRepo,
+  createCampaignRuntime,
+  resolveRuntimeRoot,
+} from "../runtime-paths.mjs";
 import {
   attachStrictRouteIsolation,
   buildEgressBreakdown,
@@ -6,11 +17,13 @@ import {
   classifyInitiator,
   classifyNonSyntheticResponses,
   evaluateEgressSafetyGate,
+  inspectProxyRuntimeState,
   isProductionHostUrl,
 } from "./routing.mjs";
 
 /**
- * Isolated telemetry self-check v3 for AUD-35A harness (0 network traffic, 0 browser launch).
+ * Isolated telemetry & runtime-isolation self-check v4 for AUD-35A/B harness
+ * (0 external network traffic, 0 browser launch).
  * Intentionally named `telemetry-selfcheck.mjs` so root `node --test` does NOT auto-discover it.
  */
 
@@ -106,12 +119,35 @@ function createMockResponse({ request, url, status, headers = {} }) {
   };
 }
 
-function createMockProxy({ httpLog = [], connectLog = [], hasForwardingCodePath = false } = {}) {
-  return {
+function createMockProxy(opts = {}) {
+  const {
+    httpLog = [],
+    connectLog = [],
+    state = PROXY_STATES.STARTED,
+    boundLoopback = true,
+    omitSnapshot = false,
+  } = opts;
+  const hasForwardingCodePath = Object.prototype.hasOwnProperty.call(opts, "hasForwardingCodePath")
+    ? opts.hasForwardingCodePath
+    : false;
+  const base = {
     hasForwardingCodePath,
+    getState: () => state,
     getHttpLog: () => httpLog,
     getConnectLog: () => connectLog,
   };
+  if (!omitSnapshot) {
+    base.getRuntimeSnapshot = () => ({
+      instanceId: "mock-proxy",
+      state,
+      host: "127.0.0.1",
+      port: boundLoopback ? 43210 : null,
+      boundLoopback,
+      hasForwardingCodePath,
+      startError: state === PROXY_STATES.START_FAILED ? "EADDRINUSE" : null,
+    });
+  }
+  return base;
 }
 
 const ALL_NINE_METRIC_KEYS_V5 = [
@@ -836,6 +872,7 @@ await runCase(
     });
 
     const probeUrl = "http://probe-http.invalid/aud35-denied";
+    const reqId = "aud35-mock-http-1";
     const req = createMockRequest({ url: probeUrl, method: "GET" });
     ctx.emit("request", req);
     ctx.emit(
@@ -844,13 +881,17 @@ await runCase(
         request: req,
         url: probeUrl,
         status: 403,
-        headers: { "x-aud35-proxy": "deny-all" },
+        headers: {
+          "x-aud35-proxy": "deny-all",
+          "x-aud35-proxy-request-id": reqId,
+        },
       })
     );
 
     const proxy = createMockProxy({
       httpLog: [
         {
+          requestId: reqId,
           layer: "proxy",
           type: "HTTP",
           method: "GET",
@@ -1058,10 +1099,673 @@ await runCase(
   }
 );
 
+// === Part D4: Adversarial Egress Gate, Proxy Lifecycle & 1-to-1 Correlation Cases ===
+
+function createCleanObservedMetrics() {
+  return {
+    syntheticFulfilledCount: { value: 1, status: "OBSERVED", scope: "test" },
+    blockedRequestCount: { value: 0, status: "OBSERVED", scope: "test" },
+    postAttemptCount: { value: 0, status: "OBSERVED", scope: "test" },
+    proxyDeniedHttpCount: { value: 0, status: "OBSERVED", scope: "test" },
+    proxyDeniedConnectCount: { value: 0, status: "OBSERVED", scope: "test" },
+    observedNonProductionHttpResponseCount: { value: 0, status: "OBSERVED", scope: "test" },
+    observedProductionHttpResponseCount: { value: 0, status: "OBSERVED", scope: "test" },
+    successfulNonProductionHttpResponseCount: { value: 0, status: "OBSERVED", scope: "test" },
+    successfulProductionHttpResponseCount: { value: 0, status: "OBSERVED", scope: "test" },
+  };
+}
+
+// 22. Fail-closed gate: missing options object fails gate
+await runCase(
+  "case-22-gate-fail-closed-missing-options",
+  "egress-safety-gate-fail-closed",
+  "evaluateEgressSafetyGate(metrics) with omitted options MUST fail closed (noProxyForwardingPath === false)",
+  async () => {
+    const clean = createCleanObservedMetrics();
+    const gMissing = evaluateEgressSafetyGate(clean);
+    assert.equal(gMissing.passed, false);
+    assert.equal(gMissing.checks.noProxyForwardingPath, false);
+
+    const gEmpty = evaluateEgressSafetyGate(clean, {});
+    assert.equal(gEmpty.passed, false);
+    assert.equal(gEmpty.checks.noProxyForwardingPath, false);
+  }
+);
+
+// 23. Fail-closed gate: proxyForwardingCodePath undefined / null / true -> FAIL; ONLY false -> PASS
+await runCase(
+  "case-23-gate-fail-closed-forwarding-values",
+  "egress-safety-gate-fail-closed",
+  "evaluateEgressSafetyGate fails on proxyForwardingCodePath undefined/null/true/'false' and passes ONLY on strict boolean false",
+  async () => {
+    const clean = createCleanObservedMetrics();
+    for (const badVal of [undefined, null, true, "false", 0]) {
+      const g = evaluateEgressSafetyGate(clean, { proxyForwardingCodePath: badVal });
+      assert.equal(g.passed, false, `Expected FAIL for proxyForwardingCodePath=${String(badVal)}`);
+      assert.equal(g.checks.noProxyForwardingPath, false);
+    }
+    const gGood = evaluateEgressSafetyGate(clean, { proxyForwardingCodePath: false });
+    assert.equal(gGood.passed, true);
+    assert.equal(gGood.checks.noProxyForwardingPath, true);
+  }
+);
+
+// 24. Proxy NOT_STARTED with empty arrays cannot pass as active proxy
+await runCase(
+  "case-24-proxy-not-started-empty-logs",
+  "proxy-lifecycle",
+  "Proxy in NOT_STARTED state with empty httpLog/connectLog marks proxy NOT OBSERVED, remote metrics NOT VERIFIED, and fails gate",
+  async () => {
+    const ctx = createMockContext();
+    const controller = await attachStrictRouteIsolation(ctx, {
+      scenarioLabel: "SelfCheck-ProxyNotStarted",
+      allowlist: new Map(),
+    });
+    const proxy = createMockProxy({
+      state: PROXY_STATES.NOT_STARTED,
+      boundLoopback: false,
+      httpLog: [],
+      connectLog: [],
+    });
+    const info = inspectProxyRuntimeState(proxy);
+    assert.equal(info.startupVerified, false);
+
+    const metrics = buildTelemetryMetrics({ routingController: controller, proxy, browserSessionObserved: true });
+    assert.equal(metrics.proxyDeniedHttpCount.status, "NOT OBSERVED");
+    assert.equal(metrics.proxyDeniedConnectCount.status, "NOT OBSERVED");
+    assert.equal(metrics.observedNonProductionHttpResponseCount.status, "NOT VERIFIED");
+    assert.equal(metrics.observedProductionHttpResponseCount.status, "NOT VERIFIED");
+    assert.equal(evaluateEgressSafetyGate(metrics, { proxyForwardingCodePath: false }).passed, false);
+  }
+);
+
+// 25. Proxy START_FAILED with empty arrays -> NOT OBSERVED / NOT VERIFIED & gate FAIL
+await runCase(
+  "case-25-proxy-start-failed",
+  "proxy-lifecycle",
+  "Proxy in START_FAILED state marks proxy NOT OBSERVED, remote metrics NOT VERIFIED, and fails gate",
+  async () => {
+    const ctx = createMockContext();
+    const controller = await attachStrictRouteIsolation(ctx, {
+      scenarioLabel: "SelfCheck-ProxyStartFailed",
+      allowlist: new Map(),
+    });
+    const proxy = createMockProxy({
+      state: PROXY_STATES.START_FAILED,
+      boundLoopback: false,
+      httpLog: [],
+      connectLog: [],
+    });
+    const metrics = buildTelemetryMetrics({ routingController: controller, proxy, browserSessionObserved: true });
+    assert.equal(metrics.proxyDeniedHttpCount.status, "NOT OBSERVED");
+    assert.equal(metrics.observedNonProductionHttpResponseCount.status, "NOT VERIFIED");
+    assert.equal(evaluateEgressSafetyGate(metrics, { proxyForwardingCodePath: false }).passed, false);
+  }
+);
+
+// 26. Missing HTTP log only -> NOT OBSERVED / NOT VERIFIED & gate FAIL
+await runCase(
+  "case-26-proxy-missing-http-log-only",
+  "proxy-lifecycle",
+  "Proxy missing getHttpLog array (null) marks proxy NOT OBSERVED and fails gate even if connectLog is valid",
+  async () => {
+    const ctx = createMockContext();
+    const controller = await attachStrictRouteIsolation(ctx, {
+      scenarioLabel: "SelfCheck-MissingHttpLog",
+      allowlist: new Map(),
+    });
+    const proxy = createMockProxy({ httpLog: null, connectLog: [] });
+    const metrics = buildTelemetryMetrics({ routingController: controller, proxy, browserSessionObserved: true });
+    assert.equal(metrics.proxyDeniedHttpCount.status, "NOT OBSERVED");
+    assert.equal(metrics.observedNonProductionHttpResponseCount.status, "NOT VERIFIED");
+    assert.equal(evaluateEgressSafetyGate(metrics, { proxyForwardingCodePath: false }).passed, false);
+  }
+);
+
+// 27. Missing CONNECT log only -> NOT OBSERVED / NOT VERIFIED & gate FAIL
+await runCase(
+  "case-27-proxy-missing-connect-log-only",
+  "proxy-lifecycle",
+  "Proxy missing getConnectLog array (null) marks proxy NOT OBSERVED and fails gate even if httpLog is valid",
+  async () => {
+    const ctx = createMockContext();
+    const controller = await attachStrictRouteIsolation(ctx, {
+      scenarioLabel: "SelfCheck-MissingConnectLog",
+      allowlist: new Map(),
+    });
+    const proxy = createMockProxy({ httpLog: [], connectLog: null });
+    const metrics = buildTelemetryMetrics({ routingController: controller, proxy, browserSessionObserved: true });
+    assert.equal(metrics.proxyDeniedConnectCount.status, "NOT OBSERVED");
+    assert.equal(metrics.observedNonProductionHttpResponseCount.status, "NOT VERIFIED");
+    assert.equal(evaluateEgressSafetyGate(metrics, { proxyForwardingCodePath: false }).passed, false);
+  }
+);
+
+// 28. Missing hasForwardingCodePath metadata -> NOT_VERIFIED (never coerced to false)
+await runCase(
+  "case-28-proxy-missing-forwarding-metadata",
+  "proxy-lifecycle",
+  "Proxy with undefined/null hasForwardingCodePath is classified NOT_VERIFIED (never coerced to false) and fails gate",
+  async () => {
+    const ctx = createMockContext();
+    const controller = await attachStrictRouteIsolation(ctx, {
+      scenarioLabel: "SelfCheck-MissingForwardingMeta",
+      allowlist: new Map(),
+    });
+    const proxy = createMockProxy({ hasForwardingCodePath: undefined });
+    const info = inspectProxyRuntimeState(proxy);
+    assert.equal(info.forwardingStatus, "NOT_VERIFIED");
+    assert.equal(info.hasForwardingCodePath, null);
+
+    const metrics = buildTelemetryMetrics({ routingController: controller, proxy, browserSessionObserved: true });
+    assert.equal(metrics.observedNonProductionHttpResponseCount.status, "NOT VERIFIED");
+    assert.equal(evaluateEgressSafetyGate(metrics, { proxyForwardingCodePath: info.hasForwardingCodePath }).passed, false);
+  }
+);
+
+// 29. 1-to-1 correlation attack: 2 identical HTTP 403 responses vs 1 proxy log -> 2nd ambiguous -> NOT VERIFIED & FAIL
+await runCase(
+  "case-29-one-to-one-correlation-reuse-rejected",
+  "proxy-correlation-1to1",
+  "Two HTTP 403 responses for same URL/method against ONE proxy DENIED_403 log entry: 1st corroborated, 2nd rejected as ambiguous -> NOT VERIFIED & FAIL",
+  async () => {
+    const ctx = createMockContext();
+    const controller = await attachStrictRouteIsolation(ctx, {
+      scenarioLabel: "SelfCheck-1to1ReuseAttack",
+      allowlist: new Map(),
+    });
+    const url = "http://same-target.invalid/dup";
+    const id1 = "aud35-single-http-1";
+    const req1 = createMockRequest({ url, method: "GET" });
+    const req2 = createMockRequest({ url, method: "GET" });
+    ctx.emit("request", req1);
+    ctx.emit(
+      "response",
+      createMockResponse({
+        request: req1,
+        status: 403,
+        headers: { "x-aud35-proxy": "deny-all", "x-aud35-proxy-request-id": id1 },
+      })
+    );
+    ctx.emit("request", req2);
+    ctx.emit(
+      "response",
+      createMockResponse({
+        request: req2,
+        status: 403,
+        headers: { "x-aud35-proxy": "deny-all", "x-aud35-proxy-request-id": id1 },
+      })
+    );
+
+    const proxy = createMockProxy({
+      httpLog: [{ requestId: id1, type: "HTTP", method: "GET", url, host: "same-target.invalid", decision: "DENIED_403" }],
+      connectLog: [],
+    });
+
+    const classified = classifyNonSyntheticResponses({
+      nonSyntheticResponses: controller.getObservedEvents().nonSyntheticResponses,
+      proxyHttpLog: proxy.getHttpLog(),
+      proxyHasForwardingCodePath: false,
+    });
+    assert.equal(classified.proxyGeneratedDenialResponses.length, 1);
+    assert.equal(classified.ambiguousProxyResponses.length, 1);
+
+    const metrics = buildTelemetryMetrics({ routingController: controller, proxy, browserSessionObserved: true });
+    assert.equal(metrics.observedNonProductionHttpResponseCount.status, "NOT VERIFIED");
+    assert.equal(evaluateEgressSafetyGate(metrics, { proxyForwardingCodePath: false }).passed, false);
+  }
+);
+
+// 30. 1-to-1 correlation positive: 2 HTTP 403 responses with 2 unique requestIds + 2 proxy log entries -> BOTH corroborated -> PASS
+await runCase(
+  "case-30-one-to-one-correlation-two-unique-ids-pass",
+  "proxy-correlation-1to1",
+  "Two HTTP 403 responses for same URL/method with two unique requestIds matching two proxy log entries both corroborate and PASS gate",
+  async () => {
+    const ctx = createMockContext();
+    const controller = await attachStrictRouteIsolation(ctx, {
+      scenarioLabel: "SelfCheck-1to1TwoUnique",
+      allowlist: new Map(),
+    });
+    const url = "http://same-target.invalid/legit-twice";
+    const id1 = "aud35-legit-http-1";
+    const id2 = "aud35-legit-http-2";
+
+    for (const id of [id1, id2]) {
+      const req = createMockRequest({ url, method: "GET" });
+      ctx.emit("request", req);
+      ctx.emit(
+        "response",
+        createMockResponse({
+          request: req,
+          status: 403,
+          headers: { "x-aud35-proxy": "deny-all", "x-aud35-proxy-request-id": id },
+        })
+      );
+    }
+
+    const proxy = createMockProxy({
+      httpLog: [
+        { requestId: id1, type: "HTTP", method: "GET", url, host: "same-target.invalid", decision: "DENIED_403" },
+        { requestId: id2, type: "HTTP", method: "GET", url, host: "same-target.invalid", decision: "DENIED_403" },
+      ],
+      connectLog: [],
+    });
+
+    const classified = classifyNonSyntheticResponses({
+      nonSyntheticResponses: controller.getObservedEvents().nonSyntheticResponses,
+      proxyHttpLog: proxy.getHttpLog(),
+      proxyHasForwardingCodePath: false,
+    });
+    assert.equal(classified.proxyGeneratedDenialResponses.length, 2);
+    assert.equal(classified.ambiguousProxyResponses.length, 0);
+
+    const metrics = buildTelemetryMetrics({ routingController: controller, proxy, browserSessionObserved: true });
+    assert.equal(metrics.proxyDeniedHttpCount.value, 2);
+    assert.equal(metrics.observedNonProductionHttpResponseCount.value, 0);
+    assert.equal(metrics.observedNonProductionHttpResponseCount.status, "OBSERVED");
+    assert.equal(evaluateEgressSafetyGate(metrics, { proxyForwardingCodePath: false }).passed, true);
+  }
+);
+
+// 31. Duplicate requestId inside proxyHttpLog compromises uniqueness -> ambiguous -> NOT VERIFIED & FAIL
+await runCase(
+  "case-31-duplicate-request-id-in-proxy-log",
+  "proxy-correlation-1to1",
+  "Duplicate requestId in proxyHttpLog fails uniqueness check and sends response to ambiguousProxyResponses -> NOT VERIFIED & FAIL",
+  async () => {
+    const ctx = createMockContext();
+    const controller = await attachStrictRouteIsolation(ctx, {
+      scenarioLabel: "SelfCheck-DupLogId",
+      allowlist: new Map(),
+    });
+    const url = "http://dup-id.invalid/test";
+    const dupId = "aud35-dup-1";
+    const req = createMockRequest({ url, method: "GET" });
+    ctx.emit("request", req);
+    ctx.emit(
+      "response",
+      createMockResponse({
+        request: req,
+        status: 403,
+        headers: { "x-aud35-proxy": "deny-all", "x-aud35-proxy-request-id": dupId },
+      })
+    );
+
+    const proxy = createMockProxy({
+      httpLog: [
+        { requestId: dupId, type: "HTTP", method: "GET", url, host: "dup-id.invalid", decision: "DENIED_403" },
+        { requestId: dupId, type: "HTTP", method: "GET", url, host: "dup-id.invalid", decision: "DENIED_403" },
+      ],
+      connectLog: [],
+    });
+
+    const classified = classifyNonSyntheticResponses({
+      nonSyntheticResponses: controller.getObservedEvents().nonSyntheticResponses,
+      proxyHttpLog: proxy.getHttpLog(),
+      proxyHasForwardingCodePath: false,
+    });
+    assert.equal(classified.proxyGeneratedDenialResponses.length, 0);
+    assert.equal(classified.ambiguousProxyResponses.length, 1);
+    const metrics = buildTelemetryMetrics({ routingController: controller, proxy, browserSessionObserved: true });
+    assert.equal(evaluateEgressSafetyGate(metrics, { proxyForwardingCodePath: false }).passed, false);
+  }
+);
+
+// 32. Missing X-AUD35-Proxy-Request-Id header on 403 with X-AUD35-Proxy: deny-all -> ambiguous -> NOT VERIFIED & FAIL
+await runCase(
+  "case-32-missing-proxy-request-id-header",
+  "proxy-correlation-1to1",
+  "HTTP 403 with X-AUD35-Proxy: deny-all but missing X-AUD35-Proxy-Request-Id is rejected into ambiguousProxyResponses -> NOT VERIFIED & FAIL",
+  async () => {
+    const ctx = createMockContext();
+    const controller = await attachStrictRouteIsolation(ctx, {
+      scenarioLabel: "SelfCheck-MissingReqId",
+      allowlist: new Map(),
+    });
+    const url = "http://missing-id.invalid/403";
+    const req = createMockRequest({ url, method: "GET" });
+    ctx.emit("request", req);
+    ctx.emit(
+      "response",
+      createMockResponse({
+        request: req,
+        status: 403,
+        headers: { "x-aud35-proxy": "deny-all" },
+      })
+    );
+
+    const proxy = createMockProxy({
+      httpLog: [{ requestId: "aud35-real-1", type: "HTTP", method: "GET", url, host: "missing-id.invalid", decision: "DENIED_403" }],
+      connectLog: [],
+    });
+    const metrics = buildTelemetryMetrics({ routingController: controller, proxy, browserSessionObserved: true });
+    assert.equal(metrics.observedNonProductionHttpResponseCount.status, "NOT VERIFIED");
+    assert.equal(evaluateEgressSafetyGate(metrics, { proxyForwardingCodePath: false }).passed, false);
+  }
+);
+
+// 33. Mismatched X-AUD35-Proxy-Request-Id -> ambiguous -> FAIL
+await runCase(
+  "case-33-mismatched-proxy-request-id",
+  "proxy-correlation-1to1",
+  "HTTP 403 with mismatched X-AUD35-Proxy-Request-Id cannot match proxy log and fails gate",
+  async () => {
+    const ctx = createMockContext();
+    const controller = await attachStrictRouteIsolation(ctx, {
+      scenarioLabel: "SelfCheck-MismatchedReqId",
+      allowlist: new Map(),
+    });
+    const url = "http://mismatch-id.invalid/403";
+    const req = createMockRequest({ url, method: "GET" });
+    ctx.emit("request", req);
+    ctx.emit(
+      "response",
+      createMockResponse({
+        request: req,
+        status: 403,
+        headers: { "x-aud35-proxy": "deny-all", "x-aud35-proxy-request-id": "aud35-spoofed-999" },
+      })
+    );
+    const proxy = createMockProxy({
+      httpLog: [{ requestId: "aud35-real-1", type: "HTTP", method: "GET", url, host: "mismatch-id.invalid", decision: "DENIED_403" }],
+      connectLog: [],
+    });
+    const metrics = buildTelemetryMetrics({ routingController: controller, proxy, browserSessionObserved: true });
+    assert.equal(metrics.observedNonProductionHttpResponseCount.status, "NOT VERIFIED");
+    assert.equal(evaluateEgressSafetyGate(metrics, { proxyForwardingCodePath: false }).passed, false);
+  }
+);
+
+// 34. URL mismatch despite matching requestId -> ambiguous -> FAIL
+await runCase(
+  "case-34-proxy-correlation-url-mismatch",
+  "proxy-correlation-1to1",
+  "Matching requestId with mismatched URL is rejected into ambiguousProxyResponses -> NOT VERIFIED & FAIL",
+  async () => {
+    const ctx = createMockContext();
+    const controller = await attachStrictRouteIsolation(ctx, {
+      scenarioLabel: "SelfCheck-UrlMismatch",
+      allowlist: new Map(),
+    });
+    const id = "aud35-url-1";
+    const req = createMockRequest({ url: "http://victim.invalid/path-a", method: "GET" });
+    ctx.emit("request", req);
+    ctx.emit(
+      "response",
+      createMockResponse({
+        request: req,
+        status: 403,
+        headers: { "x-aud35-proxy": "deny-all", "x-aud35-proxy-request-id": id },
+      })
+    );
+    const proxy = createMockProxy({
+      httpLog: [
+        {
+          requestId: id,
+          type: "HTTP",
+          method: "GET",
+          url: "http://other.invalid/path-b",
+          host: "other.invalid",
+          decision: "DENIED_403",
+        },
+      ],
+      connectLog: [],
+    });
+    const metrics = buildTelemetryMetrics({ routingController: controller, proxy, browserSessionObserved: true });
+    assert.equal(metrics.observedNonProductionHttpResponseCount.status, "NOT VERIFIED");
+    assert.equal(evaluateEgressSafetyGate(metrics, { proxyForwardingCodePath: false }).passed, false);
+  }
+);
+
+// 35. Method mismatch despite matching requestId & URL -> ambiguous -> FAIL
+await runCase(
+  "case-35-proxy-correlation-method-mismatch",
+  "proxy-correlation-1to1",
+  "Matching requestId & URL with mismatched HTTP method (HEAD vs GET) is rejected -> NOT VERIFIED & FAIL",
+  async () => {
+    const ctx = createMockContext();
+    const controller = await attachStrictRouteIsolation(ctx, {
+      scenarioLabel: "SelfCheck-MethodMismatch",
+      allowlist: new Map(),
+    });
+    const url = "http://method-check.invalid/item";
+    const id = "aud35-method-1";
+    const req = createMockRequest({ url, method: "HEAD" });
+    ctx.emit("request", req);
+    ctx.emit(
+      "response",
+      createMockResponse({
+        request: req,
+        status: 403,
+        headers: { "x-aud35-proxy": "deny-all", "x-aud35-proxy-request-id": id },
+      })
+    );
+    const proxy = createMockProxy({
+      httpLog: [{ requestId: id, type: "HTTP", method: "GET", url, host: "method-check.invalid", decision: "DENIED_403" }],
+      connectLog: [],
+    });
+    const metrics = buildTelemetryMetrics({ routingController: controller, proxy, browserSessionObserved: true });
+    assert.equal(metrics.observedNonProductionHttpResponseCount.status, "NOT VERIFIED");
+    assert.equal(evaluateEgressSafetyGate(metrics, { proxyForwardingCodePath: false }).passed, false);
+  }
+);
+
+// 36. Non-403 status claiming X-AUD35-Proxy: deny-all -> ambiguous -> FAIL
+await runCase(
+  "case-36-proxy-header-non-403-status",
+  "proxy-correlation-1to1",
+  "HTTP 200 carrying X-AUD35-Proxy: deny-all header is rejected into ambiguousProxyResponses -> NOT VERIFIED & FAIL",
+  async () => {
+    const ctx = createMockContext();
+    const controller = await attachStrictRouteIsolation(ctx, {
+      scenarioLabel: "SelfCheck-Non403ProxyHeader",
+      allowlist: new Map(),
+    });
+    const url = "http://spoof-200.invalid/ok";
+    const id = "aud35-non403-1";
+    const req = createMockRequest({ url, method: "GET" });
+    ctx.emit("request", req);
+    ctx.emit(
+      "response",
+      createMockResponse({
+        request: req,
+        status: 200,
+        headers: { "x-aud35-proxy": "deny-all", "x-aud35-proxy-request-id": id },
+      })
+    );
+    const proxy = createMockProxy({
+      httpLog: [{ requestId: id, type: "HTTP", method: "GET", url, host: "spoof-200.invalid", decision: "DENIED_403" }],
+      connectLog: [],
+    });
+    const metrics = buildTelemetryMetrics({ routingController: controller, proxy, browserSessionObserved: true });
+    assert.equal(metrics.observedNonProductionHttpResponseCount.status, "NOT VERIFIED");
+    assert.equal(evaluateEgressSafetyGate(metrics, { proxyForwardingCodePath: false }).passed, false);
+  }
+);
+
+// 37. Real deny-all proxy lifecycle state transitions (NOT_STARTED -> STARTED -> STOPPED)
+await runCase(
+  "case-37-real-proxy-lifecycle-transitions",
+  "proxy-lifecycle",
+  "Real createDenyAllProxy transitions NOT_STARTED -> STARTED (loopback) -> STOPPED and preserves boundLoopback snapshot after stop",
+  async () => {
+    const proxy = createDenyAllProxy();
+    assert.equal(proxy.getState(), PROXY_STATES.NOT_STARTED);
+    assert.equal(inspectProxyRuntimeState(proxy).startupVerified, false);
+
+    const addr = await proxy.start();
+    assert.equal(addr.host, "127.0.0.1");
+    assert.equal(proxy.getState(), PROXY_STATES.STARTED);
+    const startedInfo = inspectProxyRuntimeState(proxy);
+    assert.equal(startedInfo.startupVerified, true);
+    assert.equal(startedInfo.forwardingStatus, "NO_FORWARDING");
+
+    await proxy.stop();
+    assert.equal(proxy.getState(), PROXY_STATES.STOPPED);
+    const stoppedInfo = inspectProxyRuntimeState(proxy);
+    assert.equal(stoppedInfo.startupVerified, true);
+    assert.equal(stoppedInfo.forwardingStatus, "NO_FORWARDING");
+  }
+);
+
+// === Part C4: Runtime Artifact Path Isolation Self-Checks ===
+
+// 38. Default runtime root resolves strictly outside REPO_ROOT under os.tmpdir()
+await runCase(
+  "case-38-runtime-default-outside-repo",
+  "runtime-isolation",
+  "Default resolveRuntimeRoot() resolves outside REPO_ROOT inside os.tmpdir()",
+  async () => {
+    const savedEnv = process.env.AUD35_RUNTIME_DIR;
+    delete process.env.AUD35_RUNTIME_DIR;
+    try {
+      const root = resolveRuntimeRoot();
+      const rel = path.relative(REPO_ROOT, root);
+      assert.ok(rel.startsWith("..") || path.isAbsolute(rel), `Expected path outside REPO_ROOT, got ${root}`);
+      assert.ok(root.startsWith(fs.realpathSync(os.tmpdir())), `Expected under os.tmpdir(), got ${root}`);
+    } finally {
+      if (savedEnv !== undefined) process.env.AUD35_RUNTIME_DIR = savedEnv;
+    }
+  }
+);
+
+// 39. Custom AUD35_RUNTIME_DIR outside REPO_ROOT is honored
+await runCase(
+  "case-39-runtime-custom-env-dir-honored",
+  "runtime-isolation",
+  "Custom AUD35_RUNTIME_DIR outside REPO_ROOT is honored by resolveRuntimeRoot()",
+  async () => {
+    const customDir = path.join(os.tmpdir(), "tdytools-aud35-selfcheck-custom-env");
+    const savedEnv = process.env.AUD35_RUNTIME_DIR;
+    process.env.AUD35_RUNTIME_DIR = customDir;
+    try {
+      const resolved = resolveRuntimeRoot();
+      assert.equal(resolved, path.join(fs.realpathSync(os.tmpdir()), "tdytools-aud35-selfcheck-custom-env"));
+    } finally {
+      if (savedEnv === undefined) delete process.env.AUD35_RUNTIME_DIR;
+      else process.env.AUD35_RUNTIME_DIR = savedEnv;
+    }
+  }
+);
+
+// 40. assertPathOutsideRepo rejects REPO_ROOT, HARNESS_ROOT, legacy .profile/, and reports/
+await runCase(
+  "case-40-runtime-rejects-paths-inside-repo",
+  "runtime-isolation",
+  "assertPathOutsideRepo throws explicit error for REPO_ROOT, HARNESS_ROOT, .profile, reports, and subpaths inside repo",
+  async () => {
+    const forbidden = [
+      REPO_ROOT,
+      HARNESS_ROOT,
+      path.join(HARNESS_ROOT, ".profile"),
+      path.join(HARNESS_ROOT, ".profile", "phase1-chromium"),
+      path.join(HARNESS_ROOT, "reports"),
+      path.join(REPO_ROOT, "dist"),
+    ];
+    for (const p of forbidden) {
+      assert.throws(() => assertPathOutsideRepo(p), /Refusing AUD35 runtime path inside repository tree/);
+    }
+  }
+);
+
+// 41. Consecutive createCampaignRuntime() calls generate unique runId & isolated directories
+await runCase(
+  "case-41-runtime-unique-run-ids",
+  "runtime-isolation",
+  "Consecutive createCampaignRuntime() calls produce distinct runIds and non-overlapping runRoots",
+  async () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "aud35-selfcheck-rt-"));
+    try {
+      const r1 = createCampaignRuntime({ campaign: "unit", runtimeDir: tmpRoot });
+      const r2 = createCampaignRuntime({ campaign: "unit", runtimeDir: tmpRoot });
+      assert.notEqual(r1.runId, r2.runId);
+      assert.notEqual(r1.runRoot, r2.runRoot);
+      assert.ok(fs.existsSync(r1.reportsDir));
+      assert.ok(fs.existsSync(r2.reportsDir));
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  }
+);
+
+// 42. Distinct profile dirs for Phase 1, SW Canary Probe A/B, and Phase 2 Scenarios A/B/C/D
+await runCase(
+  "case-42-runtime-distinct-profile-dirs",
+  "runtime-isolation",
+  "Phase 1, SW Canary Probe A/B, and Phase 2 Scenarios A/B/C/D all receive distinct profile directories outside REPO_ROOT",
+  async () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "aud35-selfcheck-profiles-"));
+    try {
+      const rt = createCampaignRuntime({ campaign: "matrix", runtimeDir: tmpRoot });
+      const dirs = [
+        rt.paths.phase1ProfileDir(),
+        rt.paths.swCanaryProbeAProfileDir(),
+        rt.paths.swCanaryProbeBProfileDir(),
+        rt.paths.phase2ScenarioProfileDir("A"),
+        rt.paths.phase2ScenarioProfileDir("B"),
+        rt.paths.phase2ScenarioProfileDir("C"),
+        rt.paths.phase2ScenarioProfileDir("D"),
+      ];
+      assert.equal(new Set(dirs).size, 7, "All 7 profile directories must be distinct");
+      for (const d of dirs) {
+        assert.doesNotThrow(() => assertPathOutsideRepo(d));
+        assert.ok(fs.existsSync(d));
+      }
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  }
+);
+
+// 43. cleanupProfileDir removes profile while keeping reports and fixtures intact
+await runCase(
+  "case-43-runtime-cleanup-preserves-reports",
+  "runtime-isolation",
+  "cleanupProfileDir() removes closed profile dir while preserving reportsDir and fixturesDir",
+  async () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "aud35-selfcheck-clean-"));
+    try {
+      const rt = createCampaignRuntime({ campaign: "cleanup", runtimeDir: tmpRoot });
+      const pDir = rt.paths.phase1ProfileDir();
+      const reportFile = rt.getReportPath("summary.json");
+      const fixtureFile = rt.getFixturePath("fixture.xlsx");
+      fs.writeFileSync(path.join(pDir, "Preferences"), "{}", "utf8");
+      fs.writeFileSync(reportFile, '{"ok":true}\n', "utf8");
+      fs.writeFileSync(fixtureFile, "PK", "utf8");
+
+      assert.equal(rt.cleanupProfileDir(pDir), true);
+      assert.equal(fs.existsSync(pDir), false);
+      assert.equal(fs.existsSync(reportFile), true);
+      assert.equal(fs.existsSync(fixtureFile), true);
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  }
+);
+
+// 44. cleanupProfileDir refuses to remove reportsDir or runRoot
+await runCase(
+  "case-44-runtime-cleanup-refuses-outside-profiles-root",
+  "runtime-isolation",
+  "cleanupProfileDir() refuses to delete reportsDir, fixturesDir, runRoot, or profilesRoot itself",
+  async () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "aud35-selfcheck-guard-"));
+    try {
+      const rt = createCampaignRuntime({ campaign: "guard", runtimeDir: tmpRoot });
+      for (const forbidden of [rt.reportsDir, rt.fixturesDir, rt.runRoot, rt.profilesRoot]) {
+        assert.throws(() => rt.cleanupProfileDir(forbidden), /Refusing to cleanup directory outside campaign profilesRoot/);
+      }
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  }
+);
+
 console.log(
   JSON.stringify(
     {
-      schema: "aud35a-telemetry-selfcheck-v3",
+      schema: "aud35a-telemetry-selfcheck-v4",
       overallStatus: "PASS",
       totalCases: results.length,
       passedCases: results.length,
