@@ -21,7 +21,7 @@
 | **AUD-33.3d** — Scenario D: UI Regression trên 3 trang synthetic (1440×900 & 390×844, 0 thao tác lưu) | **PASS** | `Home/Index` (semester switcher), `CourseList` (2 lớp mẫu, `.tdy-b-ok` `rgb(236, 253, 245)`, `.tdy-b-warn` `rgb(255, 251, 235)`, bộ lọc bộ môn, `Nhập →`, mobile `boxWidth=362 / vw=390 / scrollWidth=390`), `MiddleCourseMarkInput` (dán TSV → `Xem trước →` hiển thị `MSSV (File)` / `MSSV (UMS)`) |
 | **AUD-33.3e** — Scenario E: Network Isolation | **PASS** | `syntheticGets: 25`, **`postRequests: 0`**, **`externalRequests: 0`** |
 | **AUD-33.4** — Security Boundary, DOM Clobbering & Page-World Isolation | **PASS** | Chạy trên trang cài phần tử clobber (`#qs`, `#createElement`, `#clobberForm`) và `window.__PAGE_MARKER__` / `window.teaching_NhapCauHinhDiem`: `hasPageMarker=false`, `addedPageWindowGlobals=[]`, `mainWorldFnCalled=false`, `defaultTtPolicyCreated=false`, 0 lỗi; ghi nhận 1 điểm hardening mức thấp cho bản sau (`f.requestSubmit`/`f.submit` ở `mkSemesterSwitcher`) |
-| **AUD-33.6** — Final Verification (`npm ci`, `npm audit --omit=dev`, `npm test`, `build`, `verify`, Build #1/#2 parity) | **PASS** | `81/81` tests PASS (`0 fail`, `0 skip`), `0` vulnerabilities, `package-lock.json` SHA-256 bất biến, Build #1 === Build #2 === `docs/` === CI Run #10 |
+| **AUD-33.6** — Final Verification (`npm ci`, `npm audit --omit=dev`, `npm test`, `build`, `verify`, Build #1/#2 parity) | **PASS** | `81/81` tests PASS (`0 fail`, `0 skip`), `0` vulnerabilities, `package-lock.json` SHA-256 bất biến, Build #1 === Build #2 === `docs/` (hash artifact khớp baseline `0554` từ CI Run #10; bộ `81/81` tests của AUD-33 đã xác nhận trên CI Run #11 `52088824482` — xem Mục 8) |
 | `P0-04 Source + DOM` | **VERIFIED** | Theo `docs/audit/CSRF-CONTRACT.md` (chỉ phạm vi source/DOM inventory ngày 2026-12-25) |
 | `P0-04 Global AJAX Hooks — Source/DOM inventory` | **VERIFIED** | Theo `docs/audit/CSRF-CONTRACT.md` Mục 5 (rà soát 5/5 `<script src>` + inline `<script>` ngày 2026-12-26; chỉ phạm vi source/DOM inventory) |
 | `P0-04 Live POST Write — Wire Capture` | **NOT VERIFIED** | Không gửi POST ghi dữ liệu lên UMS production |
@@ -130,6 +130,28 @@ Thay vì chạy `page.evaluate()` trong page world, toàn bộ các kịch bản
 - `npm audit --omit=dev`: **`found 0 vulnerabilities`**.
 - `npm test`: **`81` pass, `0` fail, `0` skip** (`78` baseline + `3` test mới trong `tests/p33-mv3-boundary.test.mjs`).
 - `npm run build` & `npm run verify`: **PASS** (MV3 `["activeTab", "scripting"]`, `0` `eval`/`new Function`, ZIP extraction + CRC32 + DOS timestamps khớp 100%).
-- **Build #1 === Build #2 === `docs/` === CI Run #10 (`52062172842`):**
+- **Build #1 === Build #2 === `docs/` (hash artifact khớp baseline `0554` đã xác nhận trên CI Run #10 `52062172842` và CI Run #11 `52088824482`):**
   - `dist/NhapDiem_v2026.12.27.0554_Bookmarklet.js` (`64,834` chars, headroom `702`): `0781ebab0e7c68cf1cf41408c242a2d819bad1c2e3478ee24479b67a0ffd7465`
   - `dist/TdyTools-UMS-Grade-Helper-v2026.12.27.0554.zip` (`66,462` bytes): `36796bce58a0afabb4c461478fc82e28bccc830a0e02d184bc882a3bd280b189`
+
+---
+
+## 8. Addendum — GitHub Closeout CI Run #11 & Phân Tách Run #10 / Run #11 (AUD-34.1)
+
+Phần bổ sung này giữ nguyên toàn bộ lịch sử báo cáo AUD-33 gốc (Mục 1–7) và phân tách rõ hai lần chạy GitHub Actions CI:
+
+| Lần chạy CI | Commit trên `main` | Phạm vi | Số lượng tests | Trạng thái |
+| --- | --- | --- | --- | --- |
+| **CI Run #10** [`52062172842`](https://github.com/rinaheart/tdytools-ums-grade-helper/actions/runs/52062172842) | [`7f81d22c53645f86b04b8fa8675ac5616e0d5796`](https://github.com/rinaheart/tdytools-ums-grade-helper/commit/7f81d22c53645f86b04b8fa8675ac5616e0d5796) | Baseline AUD-32C (không bao gồm 3 test mới của AUD-33) | **`78/78` PASS** (`0` fail, `0` skip) | `SUCCESS` |
+| **CI Run #11** [`52088824482`](https://github.com/rinaheart/tdytools-ums-grade-helper/actions/runs/52088824482) | [`82470d06c94a18162bc524409419ae7c7f5ea6a7`](https://github.com/rinaheart/tdytools-ums-grade-helper/commit/82470d06c94a18162bc524409419ae7c7f5ea6a7) | Closeout AUD-33 (bao gồm `tests/p33-mv3-boundary.test.mjs`) | **`81/81` PASS** (`0` fail, `0` skip) | `SUCCESS` |
+
+Chi tiết xác nhận trên **CI Run #11 (`52088824482`)**:
+- **Commit:** [`82470d06c94a18162bc524409419ae7c7f5ea6a7`](https://github.com/rinaheart/tdytools-ums-grade-helper/commit/82470d06c94a18162bc524409419ae7c7f5ea6a7)
+- **Trạng thái:** **`SUCCESS`**
+- **`npm test`:** **`81/81` PASS**, `0` fail, `0` skip
+- **`npm audit --omit=dev`:** `0 vulnerabilities`
+- **Lockfile (`package-lock.json`):** SHA-256 bất biến (`119108dfcfdf9ed1bcafabccd8254249ca822a74e894baab5fcfcd2101652c82`)
+- **Build #1 / #2 deterministic:** SHA-256 trùng khớp byte-for-byte với baseline `v2026.12.27.0554`:
+  - `NhapDiem_v2026.12.27.0554_Bookmarklet.js`: `64,834` chars, SHA-256 `0781ebab0e7c68cf1cf41408c242a2d819bad1c2e3478ee24479b67a0ffd7465`
+  - `TdyTools-UMS-Grade-Helper-v2026.12.27.0554.zip`: `66,462` bytes, SHA-256 `36796bce58a0afabb4c461478fc82e28bccc830a0e02d184bc882a3bd280b189`
+
