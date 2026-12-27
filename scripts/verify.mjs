@@ -239,7 +239,7 @@ const forbidden = [
 ];
 function scanDir(dir) {
   for (const name of fs.readdirSync(dir)) {
-    if (name === "node_modules" || name === ".git") continue;
+    if (name === "node_modules" || name === ".git" || name === ".aistudio" || name === ".playwright-cli" || name.startsWith(".tmp_build")) continue;
     const full = path.join(dir, name);
     if (fs.statSync(full).isDirectory()) scanDir(full);
     else if (/\.(js|mjs|json|html|md|yml|yaml|svg|txt)$/i.test(name)) {

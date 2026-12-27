@@ -56,10 +56,12 @@ npm run release       # Đồng bộ docs/ + latest.json và chạy toàn bộ k
 1. Chỉnh sửa mã trong `src/core/ums-grade-helper.js` (và `preview/` nếu có).
 2. Cập nhật `version.json` (định dạng GMT+7: `yyyy.MM.dd.HHmm`) và ghi chú vào `CHANGELOG.md`.
 3. Chạy `npm test && npm run release` — tự động đồng bộ `dist/NhapDiem_<file_tag>_Bookmarklet.js` sang `docs/`, cập nhật `docs/latest.json`, xóa bản Bookmarklet cũ trong `docs/`, và xác minh khớp byte-for-byte + Bookmarklet `< 65,536` ký tự.
-4. Kiểm tra `git diff` rồi commit và đẩy tag phát hành (khi đạt Release Gate):
-   ```bash
-   git add .
-   git commit -m "release: v2026.12.26.0736"
-   git tag v2026.12.26.0736
-   git push origin main --tags
-   ```
+4. Kiểm tra `git diff` rồi commit và phát hành bằng một trong hai cách (khi đạt Release Gate):
+   - **Cách A (push tag):**
+     ```bash
+     git add .
+     git commit -m "release: v2026.12.27.0554"
+     git tag v2026.12.27.0554
+     git push origin main --tags
+     ```
+   - **Cách B (tạo Release từ `main` trên GitHub Actions):** mở tab **Actions** → **Build & Release Extension + Bookmarklet** → **Run workflow** (giữ `publish_release = true`). Workflow sẽ tự đối chiếu `version.json`, chạy test/build/verify và đính kèm `.zip`, `_Bookmarklet.js`, cùng `SHA256SUMS.txt` vào mục **Releases**.

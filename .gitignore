@@ -1,5 +1,10 @@
 node_modules/
 dist/
+.aistudio/
+public/assets/aistudio/
+bun.lock
+.playwright-cli/
+.tmp_build*/
 .DS_Store
 Thumbs.db
 *.log
