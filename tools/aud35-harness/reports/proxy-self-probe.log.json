@@ -1,6 +1,6 @@
 {
-  "timestamp": "2026-12-27T14:14:47.316Z",
-  "proxyAddress": "http://127.0.0.1:20813",
+  "timestamp": "2026-12-27T14:57:01.624Z",
+  "proxyAddress": "http://127.0.0.1:30218",
   "overallStatus": "PASS",
   "httpProbe": {
     "status": "PASS",
@@ -10,7 +10,7 @@
     "loggedInHttpLog": true,
     "entries": [
       {
-        "timestamp": "2026-12-27T14:14:47.308Z",
+        "timestamp": "2026-12-27T14:57:01.617Z",
         "layer": "proxy",
         "type": "HTTP",
         "method": "GET",
@@ -28,7 +28,7 @@
     "loggedInConnectLog": true,
     "entries": [
       {
-        "timestamp": "2026-12-27T14:14:47.315Z",
+        "timestamp": "2026-12-27T14:57:01.623Z",
         "layer": "proxy",
         "type": "CONNECT",
         "method": "CONNECT",

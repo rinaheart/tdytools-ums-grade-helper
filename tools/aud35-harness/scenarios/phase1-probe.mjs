@@ -12,7 +12,11 @@ import {
 } from "../fixtures/ums-fixtures.mjs";
 import { verifyBaselineArtifacts } from "./artifact-check.mjs";
 import { buildChromiumLaunchOptions, prepareHardenedProfile } from "./browser-config.mjs";
-import { attachStrictRouteIsolation } from "./routing.mjs";
+import {
+  INSTRUMENTATION_BOUNDARIES,
+  attachStrictRouteIsolation,
+  buildTelemetryMetrics,
+} from "./routing.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const HARNESS_ROOT = path.resolve(__dirname, "..");
@@ -53,6 +57,7 @@ export async function runPhase1Verification(options = {}) {
 
   let browserVersion = null;
   let browserLaunchError = null;
+  let browserSessionObserved = false;
   let routingController = null;
   let context = null;
   let serviceWorkerCount = null;
@@ -79,7 +84,7 @@ export async function runPhase1Verification(options = {}) {
     browserVersion = context.browser()?.version() || "unknown";
     serviceWorkerCount = context.serviceWorkers().length;
 
-    // Register catch-all route BEFORE creating or navigating any page
+    // Register catch-all route and response observers BEFORE creating or navigating any page
     routingController = await attachStrictRouteIsolation(context, {
       scenarioLabel: "Phase1-Automated-Routing",
       allowlist: buildPhase1RoutingAllowlist(),
@@ -87,6 +92,7 @@ export async function runPhase1Verification(options = {}) {
         postDetectedFatal = true;
       },
     });
+    browserSessionObserved = true;
 
     const page = context.pages()[0] || (await context.newPage());
 
@@ -198,18 +204,16 @@ export async function runPhase1Verification(options = {}) {
   }
 
   const routeLog = routingController ? routingController.getRouteLog() : [];
-  const routeSummary = routingController
-    ? routingController.getSummary()
-    : {
-        totalIntercepted: 0,
-        fulfilledCount: 0,
-        abortedCount: 0,
-        postAttemptCount: 0,
-        successfulExternalHttpRequests: 0,
-        successfulProductionRequests: 0,
-      };
+  const observedEvents = routingController ? routingController.getObservedEvents() : null;
   const proxyHttpLog = proxy.getHttpLog();
   const proxyConnectLog = proxy.getConnectLog();
+
+  // Shared telemetry schema (returns NOT OBSERVED instead of assumed 0 when browser did not launch)
+  const metrics = buildTelemetryMetrics({
+    routingController,
+    proxy,
+    browserSessionObserved,
+  });
 
   // Save separated logs in ignored reports/ directory
   const routeLogPath = path.join(reportsDir, "route.log.json");
@@ -223,9 +227,18 @@ export async function runPhase1Verification(options = {}) {
   writeJsonFile(proxyConnectLogPath, proxyConnectLog);
   writeJsonFile(selfProbeLogPath, selfProbe);
 
+  const zeroObservedExternal =
+    metrics.successfulExternalHttpRequests.status === "OBSERVED" &&
+    metrics.successfulExternalHttpRequests.value === 0 &&
+    metrics.successfulProductionRequests.status === "OBSERVED" &&
+    metrics.successfulProductionRequests.value === 0 &&
+    metrics.postAttemptCount.status === "OBSERVED" &&
+    metrics.postAttemptCount.value === 0;
+
   const browserAllPassed =
     !browserLaunchError &&
     !postDetectedFatal &&
+    zeroObservedExternal &&
     navigationResults.syntheticUmsHttps.status === "PASS" &&
     navigationResults.syntheticScenarioDHttps.status === "PASS" &&
     navigationResults.connectOrderCheck.status === "PASS" &&
@@ -239,7 +252,7 @@ export async function runPhase1Verification(options = {}) {
         : "FAIL";
 
   const report = {
-    schema: "aud35a-phase1-report-v1",
+    schema: "aud35a-phase1-report-v2",
     startedAt,
     finishedAt: new Date().toISOString(),
     overallPhase1Status,
@@ -258,6 +271,7 @@ export async function runPhase1Verification(options = {}) {
     networkIsolation: {
       proxyAddress: proxyAddr.serverUrl,
       proxyForwardingCodePath: proxy.hasForwardingCodePath,
+      instrumentationScope: INSTRUMENTATION_BOUNDARIES,
       proxySelfProbe: {
         overallStatus: selfProbe.overallStatus,
         httpStatus: selfProbe.httpProbe.status,
@@ -265,15 +279,16 @@ export async function runPhase1Verification(options = {}) {
         noForwardingCodePath: selfProbe.sourceAudit.noForwardingCodePath,
       },
       playwrightRouting: navigationResults,
-      metrics: {
-        successfulExternalHttpRequests: routeSummary.successfulExternalHttpRequests,
-        successfulProductionRequests: routeSummary.successfulProductionRequests,
-        postAttemptCount: routeSummary.postAttemptCount,
-        routeFulfilledCount: routeSummary.fulfilledCount,
-        routeAbortedCount: routeSummary.abortedCount,
-        proxyRuntimeHttpCount: proxyHttpLog.length,
-        proxyRuntimeConnectCount: proxyConnectLog.length,
-      },
+      metrics,
+      observedContextEventCounts: observedEvents
+        ? {
+            requests: observedEvents.requests.length,
+            syntheticResponses: observedEvents.syntheticResponses.length,
+            externalResponses: observedEvents.externalResponses.length,
+            productionResponses: observedEvents.productionResponses.length,
+            failedRequests: observedEvents.failedRequests.length,
+          }
+        : null,
     },
     // Strict Phase 1 / Phase 2 boundary: NEVER mark Phase 2 items PASS in Phase 1
     phase2ManualScope: {

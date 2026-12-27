@@ -7,7 +7,11 @@ import { SCENARIO_POLICIES, buildScenarioAllowlist } from "../fixtures/ums-fixtu
 import { writeSyntheticXlsxFixture } from "../fixtures/xlsx-builder.mjs";
 import { verifyBaselineArtifacts } from "./artifact-check.mjs";
 import { buildChromiumLaunchOptions, prepareHardenedProfile } from "./browser-config.mjs";
-import { attachStrictRouteIsolation } from "./routing.mjs";
+import {
+  INSTRUMENTATION_BOUNDARIES,
+  attachStrictRouteIsolation,
+  buildTelemetryMetrics,
+} from "./routing.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const HARNESS_ROOT = path.resolve(__dirname, "..");
@@ -29,6 +33,7 @@ function writeJsonFile(filePath, data) {
  *
  * Keeps browser open until the user closes the window or presses Ctrl+C.
  * NEVER triggers synthetic toolbar clicks or internal extension handlers.
+ * Uses the exact same telemetry schema as phase1-probe.mjs.
  */
 export async function runPhase2Interactive(scenarioIdRaw) {
   const scenarioId = String(scenarioIdRaw || "A").toUpperCase();
@@ -53,6 +58,10 @@ export async function runPhase2Interactive(scenarioIdRaw) {
   const consoleEvents = [];
   const pageErrors = [];
   let postDetected = false;
+  let browserLaunchError = null;
+  let browserSessionObserved = false;
+  let routingController = null;
+  let context = null;
 
   console.log(`\n=== AUD-35A Phase 2 Interactive Runner — ${policy.name} ===`);
   console.log(`Extension unpacked : ${artifacts.extensionDir}`);
@@ -63,80 +72,111 @@ export async function runPhase2Interactive(scenarioIdRaw) {
   console.log(`Synthetic XLSX     : ${xlsxMeta.outPath} (${xlsxMeta.bytes} bytes, read-only)`);
   console.log(`0-POST Policy      : ACTIVE — Do NOT click Save; any POST is aborted immediately.\n`);
 
-  const context = await chromium.launchPersistentContext(
-    profileDir,
-    buildChromiumLaunchOptions({
-      extensionDir: artifacts.extensionDir,
-      proxyServerUrl: proxyAddr.serverUrl,
-      headlessNew: false,
-    })
-  );
+  try {
+    context = await chromium.launchPersistentContext(
+      profileDir,
+      buildChromiumLaunchOptions({
+        extensionDir: artifacts.extensionDir,
+        proxyServerUrl: proxyAddr.serverUrl,
+        headlessNew: false,
+      })
+    );
 
-  const routingController = await attachStrictRouteIsolation(context, {
-    scenarioLabel: `Phase2-Scenario-${scenarioId}`,
-    allowlist: buildScenarioAllowlist(scenarioId),
-    onPostDetected: (entry) => {
-      postDetected = true;
-      console.error(`\n[ALERT] POST ATTEMPT BLOCKED & DETECTED: ${entry.url}\n`);
-    },
-  });
+    routingController = await attachStrictRouteIsolation(context, {
+      scenarioLabel: `Phase2-Scenario-${scenarioId}`,
+      allowlist: buildScenarioAllowlist(scenarioId),
+      onPostDetected: (entry) => {
+        postDetected = true;
+        console.error(`\n[ALERT] POST ATTEMPT BLOCKED & DETECTED: ${entry.url}\n`);
+      },
+    });
+    browserSessionObserved = true;
 
-  const page = context.pages()[0] || (await context.newPage());
-  page.on("console", (msg) => {
-    const evt = {
-      timestamp: new Date().toISOString(),
-      type: msg.type(),
-      text: msg.text(),
-    };
-    consoleEvents.push(evt);
-    if (msg.type() === "error" || msg.type() === "warning") {
-      console.log(`[console.${msg.type()}] ${msg.text()}`);
+    const page = context.pages()[0] || (await context.newPage());
+    page.on("console", (msg) => {
+      const evt = {
+        timestamp: new Date().toISOString(),
+        type: msg.type(),
+        text: msg.text(),
+      };
+      consoleEvents.push(evt);
+      if (msg.type() === "error" || msg.type() === "warning") {
+        console.log(`[console.${msg.type()}] ${msg.text()}`);
+      }
+    });
+    page.on("pageerror", (err) => {
+      const evt = {
+        timestamp: new Date().toISOString(),
+        name: err?.name || "Error",
+        message: err?.message || String(err),
+      };
+      pageErrors.push(evt);
+      console.log(`[pageerror] ${evt.name}: ${evt.message}`);
+    });
+
+    await page.goto(policy.entryUrl, { waitUntil: "domcontentloaded" });
+
+    console.log("Browser is open and waiting for manual Phase 2 toolbar click & read-only inspection.");
+    console.log("Close the browser window or press Ctrl+C in this terminal when finished to save session logs.\n");
+
+    await new Promise((resolve) => {
+      let resolved = false;
+      const finish = () => {
+        if (resolved) return;
+        resolved = true;
+        resolve();
+      };
+      context.once("close", finish);
+      process.once("SIGINT", async () => {
+        await context.close().catch(() => {});
+        finish();
+      });
+      process.once("SIGTERM", async () => {
+        await context.close().catch(() => {});
+        finish();
+      });
+    });
+  } catch (err) {
+    browserLaunchError = err?.message || String(err);
+    console.error(`[Phase 2] Browser launch/session error: ${browserLaunchError}`);
+  } finally {
+    if (context) {
+      await context.close().catch(() => {});
     }
+    await proxy.stop();
+  }
+
+  const metrics = buildTelemetryMetrics({
+    routingController,
+    proxy,
+    browserSessionObserved,
   });
-  page.on("pageerror", (err) => {
-    const evt = {
-      timestamp: new Date().toISOString(),
-      name: err?.name || "Error",
-      message: err?.message || String(err),
-    };
-    pageErrors.push(evt);
-    console.log(`[pageerror] ${evt.name}: ${evt.message}`);
-  });
-
-  await page.goto(policy.entryUrl, { waitUntil: "domcontentloaded" });
-
-  console.log("Browser is open and waiting for manual Phase 2 toolbar click & read-only inspection.");
-  console.log("Close the browser window or press Ctrl+C in this terminal when finished to save session logs.\n");
-
-  await new Promise((resolve) => {
-    let resolved = false;
-    const finish = () => {
-      if (resolved) return;
-      resolved = true;
-      resolve();
-    };
-    context.once("close", finish);
-    process.once("SIGINT", async () => {
-      await context.close().catch(() => {});
-      finish();
-    });
-    process.once("SIGTERM", async () => {
-      await context.close().catch(() => {});
-      finish();
-    });
-  });
-
-  await proxy.stop();
+  const observedEvents = routingController ? routingController.getObservedEvents() : null;
 
   const sessionReportPath = path.join(reportsDir, `phase2-scenario-${scenarioId}-report.json`);
   const sessionReport = {
-    schema: "aud35a-phase2-session-v1",
+    schema: "aud35a-phase2-session-v2",
     scenario: scenarioId,
     policy,
     finishedAt: new Date().toISOString(),
+    browserLaunchError,
     postDetected,
-    routeSummary: routingController.getSummary(),
-    routeLog: routingController.getRouteLog(),
+    networkIsolation: {
+      proxyAddress: proxyAddr.serverUrl,
+      proxyForwardingCodePath: proxy.hasForwardingCodePath,
+      instrumentationScope: INSTRUMENTATION_BOUNDARIES,
+      metrics,
+      observedContextEventCounts: observedEvents
+        ? {
+            requests: observedEvents.requests.length,
+            syntheticResponses: observedEvents.syntheticResponses.length,
+            externalResponses: observedEvents.externalResponses.length,
+            productionResponses: observedEvents.productionResponses.length,
+            failedRequests: observedEvents.failedRequests.length,
+          }
+        : null,
+    },
+    routeLog: routingController ? routingController.getRouteLog() : [],
     proxyHttpLog: proxy.getHttpLog(),
     proxyConnectLog: proxy.getConnectLog(),
     consoleEvents,

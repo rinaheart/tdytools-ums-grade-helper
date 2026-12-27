@@ -1,7 +1,7 @@
 {
-  "schema": "aud35a-phase1-report-v1",
-  "startedAt": "2026-12-27T14:14:47.259Z",
-  "finishedAt": "2026-12-27T14:14:48.182Z",
+  "schema": "aud35a-phase1-report-v2",
+  "startedAt": "2026-12-27T14:57:01.597Z",
+  "finishedAt": "2026-12-27T14:57:02.502Z",
   "overallPhase1Status": "PASS",
   "environment": {
     "nodeVersion": "v22.24.0",
@@ -34,8 +34,15 @@
     }
   },
   "networkIsolation": {
-    "proxyAddress": "http://127.0.0.1:20813",
+    "proxyAddress": "http://127.0.0.1:30218",
     "proxyForwardingCodePath": false,
+    "instrumentationScope": {
+      "playwrightRoute": "Intercepts browser-context HTTP(S) requests via CDP Fetch before network egress; fulfills explicit GET allowlist from memory and aborts everything else (no route.continue()).",
+      "playwrightContextEvents": "Observes BrowserContext request, response, and requestfailed events to verify empirically whether any non-synthetic HTTP(S) response succeeded.",
+      "localDenyAllProxy": "Loopback-only (127.0.0.1) HTTP(S) proxy rejecting all HTTP requests and CONNECT tunnels with 403 Forbidden (zero upstream forwarding code paths).",
+      "proxySelfProbe": "Independent loopback-only TCP probe verifying HTTP and CONNECT rejection against RFC 2606 .invalid hosts without Internet access.",
+      "limitations": "Application-layer instrumentation only. Neither Playwright routing nor the loopback proxy is an OS-level packet firewall, and they cannot prove zero OS-level non-HTTP/non-proxy packets."
+    },
     "proxySelfProbe": {
       "overallStatus": "PASS",
       "httpStatus": "PASS",
@@ -80,13 +87,48 @@
       }
     },
     "metrics": {
-      "successfulExternalHttpRequests": 0,
-      "successfulProductionRequests": 0,
-      "postAttemptCount": 0,
-      "routeFulfilledCount": 2,
-      "routeAbortedCount": 1,
-      "proxyRuntimeHttpCount": 0,
-      "proxyRuntimeConnectCount": 0
+      "syntheticFulfilledCount": {
+        "value": 2,
+        "status": "OBSERVED",
+        "scope": "Playwright context.route()"
+      },
+      "blockedRequestCount": {
+        "value": 1,
+        "status": "OBSERVED",
+        "scope": "Playwright context.route()"
+      },
+      "postAttemptCount": {
+        "value": 0,
+        "status": "OBSERVED",
+        "scope": "Playwright context.route() + context request/response/requestfailed events"
+      },
+      "proxyDeniedHttpCount": {
+        "value": 0,
+        "status": "OBSERVED",
+        "scope": "Local loopback deny-all proxy (127.0.0.1, application-layer HTTP/CONNECT only; not an OS-level firewall)"
+      },
+      "proxyDeniedConnectCount": {
+        "value": 0,
+        "status": "OBSERVED",
+        "scope": "Local loopback deny-all proxy (127.0.0.1, application-layer HTTP/CONNECT only; not an OS-level firewall)"
+      },
+      "successfulExternalHttpRequests": {
+        "value": 0,
+        "status": "OBSERVED",
+        "scope": "Playwright context.route() + context response events + local loopback deny-all proxy (application-layer HTTP(S) only; does not observe OS-level raw sockets or non-proxy traffic)"
+      },
+      "successfulProductionRequests": {
+        "value": 0,
+        "status": "OBSERVED",
+        "scope": "Playwright context.route() + context response events + local loopback deny-all proxy (application-layer HTTP(S) only; does not observe OS-level raw sockets or non-proxy traffic)"
+      }
+    },
+    "observedContextEventCounts": {
+      "requests": 3,
+      "syntheticResponses": 2,
+      "externalResponses": 0,
+      "productionResponses": 0,
+      "failedRequests": 1
     }
   },
   "phase2ManualScope": {
