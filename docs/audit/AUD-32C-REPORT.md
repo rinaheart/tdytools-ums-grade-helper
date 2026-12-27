@@ -21,8 +21,9 @@
 | **AUD-32C.4** — Request Contract Regression (`getUms` / `postUms` trên cả 2 endpoint ghi) | **PASS** | 5/5 test mock-fetch tổng hợp trong `tests/p32-request-ui-contract.test.mjs` PASS: giữ nguyên URL, method, `credentials: "include"`, headers, body, timeout 20s + `AbortController`, phân loại `classifyHttpResponse`, `0` auto-retry POST, chuyển `unknown` khi lỗi mạng/timeout |
 | **AUD-32C.5** — Documentation, Version & Artifact Consistency | **PASS** | Đồng bộ `CHANGELOG.md` (thêm `0554`, giữ nguyên lịch sử `0915`), bổ sung Mục 13 Addendum vào `docs/audit/AUD-31-REPORT.md`, lập `docs/audit/AUD-32C-REPORT.md`; `version.json`, `docs/latest.json`, `README.md`, `CWS_SUBMISSION_GUIDE.md` khớp `v2026.12.27.0554` |
 | **AUD-32C.6** — Full Build, Verify, Parity, Lockfile & Security Checks | **PASS** | `npm ci` (SHA-256 `package-lock.json` bất biến), `npm audit --omit=dev` (0 vulns), `npm test` (`78/78 PASS`), `npm run build`, `npm run verify`, Build #1/#2 byte-for-byte parity, MV3 permissions `["activeTab","scripting"]` |
-| `P0-04 Global AJAX Hooks` | **NOT VERIFIED** | Không chạy trên UMS production |
-| `P0-04 Live POST Write (Wire Capture)` | **NOT VERIFIED** | Không gửi POST ghi dữ liệu lên UMS production |
+| `P0-04 Source + DOM` | **VERIFIED** | Theo `docs/audit/CSRF-CONTRACT.md` (kiểm tra chỉ đọc DOM & JS gốc trên UMS ngày 2026-12-25; chỉ áp dụng phạm vi source/DOM inventory) |
+| `P0-04 Global AJAX Hooks — Source/DOM inventory` | **VERIFIED** | Theo `docs/audit/CSRF-CONTRACT.md` Mục 5 (rà soát 5/5 `<script src>` + inline `<script>` ngày 2026-12-26; 0 global CSRF hook; đính chính từ bản nháp AUD-32C ban đầu ở Mục 8) |
+| `P0-04 Live POST Write — Wire Capture` | **NOT VERIFIED** | Không gửi POST ghi dữ liệu lên UMS production |
 | `CourseList Write` | **NO-GO** | Giữ nguyên cho tới khi có wire capture thực tế |
 | `MiddleCourseMarkInput Write` | **NO-GO** | Giữ nguyên cho tới khi có wire capture thực tế |
 | `Bookmarklet LTS` | **NO-GO** | Giữ nguyên (headroom còn `702` chars dưới trần 64 KB; bị giới hạn bởi `script-src 'self'` & Trusted Types nếu UMS siết CSP) |
@@ -136,8 +137,29 @@
 - **Không sửa đổi:** `src/core/ums-grade-helper.js`, `scripts/bookmarklet-compress.mjs`, `scripts/build.mjs`, `scripts/verify.mjs`, `package.json`, `package-lock.json`, `version.json`, `docs/latest.json`, `docs/NhapDiem_v2026.12.27.0554_Bookmarklet.js` (không có lỗi thực tế nào trong mã nguồn lõi/build cần vá; giữ nguyên 100% hash artifact baseline `0554`).
 
 ### Hạng mục chưa đóng / Giới hạn còn mở (giữ minh bạch)
-1. **`P0-04 Global AJAX Hooks` & `P0-04 Live POST Write (Wire Capture)`:** vẫn **`NOT VERIFIED`** vì không gửi yêu cầu ghi lên UMS production trong quá trình audit.
+1. **`P0-04 Live POST Write — Wire Capture`:** vẫn **`NOT VERIFIED`** vì không gửi yêu cầu ghi lên UMS production trong quá trình audit. *(Ghi chú đính chính AUD-33.1: `P0-04 Source + DOM` và `P0-04 Global AJAX Hooks — Source/DOM inventory` đã đạt **`VERIFIED`** trong `docs/audit/CSRF-CONTRACT.md` Mục 1–5; phạm vi `VERIFIED` chỉ áp dụng cho source/DOM inventory, không nâng Live POST Wire Capture.)*
 2. **Release Gates giữ `NO-GO`:** `CourseList Write`, `MiddleCourseMarkInput Write`, `Bookmarklet LTS`, `Extension v2.0 Write Adapter`.
 3. **Trusted Types (`require-trusted-types-for 'script'`):** ghi nhận trạng thái **`PARTIAL`** — lớp render UI đạt 0 vi phạm, nhưng `javascript:` bootstrap và `DOMParser.parseFromString` bị Chromium chặn nếu trang bật Trusted Types không có default policy.
 4. **Headroom Bookmarklet còn `702` ký tự** dưới trần `65,536` ký tự; mọi thay đổi lớn trong tương lai nên ưu tiên kênh **Chrome Extension MV3**.
-5. **Tồn dư AUD-31 ngoài phạm vi AUD-32C:** `preview/mock-ums.js` (`createDemoXlsxFile()`) chưa có `xl/workbook.xml` + `xl/_rels/workbook.xml.rels`; workspace container không có `.git` nên cần maintainer chạy commit/push & CI Run #10 trên GitHub sau khi duyệt.
+5. **Tồn dư AUD-31 ngoài phạm vi AUD-32C:** `preview/mock-ums.js` (`createDemoXlsxFile()`) chưa có `xl/workbook.xml` + `xl/_rels/workbook.xml.rels`; trạng thái workspace tại thời điểm lập báo cáo gốc không có `.git` (đã đối soát push & CI Run #10 ở Mục 8 Addendum bên dưới).
+
+---
+
+## 8. Addendum — GitHub Closeout & P0-04 Reconciliation (AUD-33.1)
+
+Phần bổ sung này giữ nguyên toàn bộ ghi nhận về trạng thái workspace tại thời điểm lập báo cáo AUD-32C ban đầu và bổ sung kết quả thực tế sau khi đẩy lên nhánh `main` của GitHub:
+
+- **Commit trên `main`:** [`7f81d22c53645f86b04b8fa8675ac5616e0d5796`](https://github.com/rinaheart/tdytools-ums-grade-helper/commit/7f81d22c53645f86b04b8fa8675ac5616e0d5796)
+- **GitHub Actions CI Run #10:** [`52062172842`](https://github.com/rinaheart/tdytools-ums-grade-helper/actions/runs/52062172842) — **`SUCCESS`**
+- **Kết quả kiểm thử trên CI Run #10:** `78/78` tests **PASS**, `0` fail, `0` skip.
+- **Bảo mật dependency (`npm audit --omit=dev`):** `0 vulnerabilities`.
+- **Tính bất biến lockfile (`package-lock.json`):** SHA-256 bất biến (`119108dfcfdf9ed1bcafabccd8254249ca822a74e894baab5fcfcd2101652c82`).
+- **Tính tái lập Build #1 / #2:** SHA-256 trùng khớp byte-for-byte với baseline `v2026.12.27.0554`:
+  - `NhapDiem_v2026.12.27.0554_Bookmarklet.js`: `64,834` chars, SHA-256 `0781ebab0e7c68cf1cf41408c242a2d819bad1c2e3478ee24479b67a0ffd7465`.
+  - `TdyTools-UMS-Grade-Helper-v2026.12.27.0554.zip`: `66,462` bytes, SHA-256 `36796bce58a0afabb4c461478fc82e28bccc830a0e02d184bc882a3bd280b189`.
+- **Đối soát phân loại P0-04 với `docs/audit/CSRF-CONTRACT.md` (Mục 1–5):**
+  - Bản nháp ban đầu của bảng Mục 1 từng gom `P0-04 Global AJAX Hooks` là `NOT VERIFIED`. Căn cứ trực tiếp `docs/audit/CSRF-CONTRACT.md` Mục 1–5 (đã rà soát 5/5 tệp `<script src>` và toàn bộ inline `<script>` trên `CourseList` & `MiddleCourseMarkInput` ngày 2026-12-26), phân loại chính xác là:
+    - `P0-04 Source + DOM`: **`VERIFIED`** (chỉ phạm vi source/DOM inventory)
+    - `P0-04 Global AJAX Hooks — Source/DOM inventory`: **`VERIFIED`** (chỉ phạm vi source/DOM inventory)
+    - `P0-04 Live POST Write — Wire Capture`: **`NOT VERIFIED`** (giữ nguyên; chưa từng bắn POST ghi lên UMS production).
+

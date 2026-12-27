@@ -9,7 +9,7 @@
   - Bổ sung bộ chuyển học kỳ `mkSemesterSwitcher()` trên cả `CourseList` (bật/tắt từ badge học kỳ) và `OTHER PAGES` khi có `#formThietLapHocKy`, đưa `qs`/`qsa` ra phạm vi dùng chung của core (khắc phục triệt để lỗi `ReferenceError: qs is not defined`), và bổ sung quy tắc CSS `.tdy-b-ok` / `.tdy-b-warn`.
 - **Kiểm định đóng gói & closeout AUD-32C**:
   - Bổ sung 2 bộ test hồi quy `tests/p32-bookmarklet-compressor.test.mjs` (10 nhóm biên compressor AST) và `tests/p32-request-ui-contract.test.mjs` (hợp đồng `getUms`/`postUms` + UI helper `qs`/`qsa`/`mkSemesterSwitcher`/CSS), xác minh thực tế Bookmarklet `0554` trên Headless Chromium với CSP không có `'unsafe-eval'` và thử nghiệm riêng Trusted Types (`docs/audit/AUD-32C-REPORT.md`), cùng addendum hậu AUD-31 trong `docs/audit/AUD-31-REPORT.md`.
-  - *(Release gates giữ nguyên: `P0-04 Global AJAX Hooks` & `P0-04 Live POST Write (Wire Capture)` = `NOT VERIFIED`; `CourseList Write`, `MiddleCourseMarkInput Write`, `Bookmarklet LTS`, `Extension v2.0 Write Adapter` = `NO-GO`.)*
+  - *(Release gates đối soát theo `docs/audit/CSRF-CONTRACT.md`: `P0-04 Source + DOM` & `P0-04 Global AJAX Hooks — Source/DOM inventory` = `VERIFIED` [chỉ phạm vi source/DOM inventory]; `P0-04 Live POST Write — Wire Capture` = `NOT VERIFIED`; `CourseList Write`, `MiddleCourseMarkInput Write`, `Bookmarklet LTS`, `Extension v2.0 Write Adapter` = `NO-GO`.)*
 
 ## v2026.12.26.0915 (2026-12-26) *(candidate — Extension PASS, Bookmarklet vượt trần 65,535 ký tự)*
 - **Giải mã UTF-8 nghiêm ngặt trên mọi nhánh đọc XML (`parseXlsxBuffer`, AUD-31.1)**:

@@ -231,6 +231,11 @@ Phần bổ sung này ghi nhận chuỗi cập nhật sau thời điểm lập b
 3. **Phân tách rõ kiểm thử tự động CI vs kiểm thử trình duyệt:**
    - CI Run #9 xác minh tĩnh, cú pháp (`vm.Script`), unit test Node.js và tính tái lập build; CI **không** chạy trình duyệt thực.
    - Kiểm thử thực thi thực tế trên Headless Chromium cho bản `0554` (gồm `javascript:` URI, CSP không `'unsafe-eval'`, Trusted Types riêng biệt, `CourseList` + `OTHER PAGES` + `MiddleCourseMarkInput`) được thực hiện và ghi chi tiết trong **`docs/audit/AUD-32C-REPORT.md`**.
-4. **Trạng thái cổng phát hành (Release Gates):**
-   - Giữ nguyên không nâng cấp khi chưa có bằng chứng thực tế trên UMS thật: `P0-04 Global AJAX Hooks` = `NOT VERIFIED`, `P0-04 Live POST Write (Wire Capture)` = `NOT VERIFIED`; `CourseList Write`, `MiddleCourseMarkInput Write`, `Bookmarklet LTS`, `Extension v2.0 Write Adapter` = `NO-GO`.
+4. **Trạng thái cổng phát hành & đối soát P0-04 (cập nhật AUD-33.1 theo `docs/audit/CSRF-CONTRACT.md` Mục 1–5):**
+   - Commit đóng gói closeout AUD-32C tiếp theo trên `main`: [`7f81d22c53645f86b04b8fa8675ac5616e0d5796`](https://github.com/rinaheart/tdytools-ums-grade-helper/commit/7f81d22c53645f86b04b8fa8675ac5616e0d5796) — GitHub Actions CI Run #10 [`52062172842`](https://github.com/rinaheart/tdytools-ums-grade-helper/actions/runs/52062172842) (`SUCCESS`, `78/78` tests PASS, artifact hashes trùng khớp `0554`).
+   - Giữ nguyên lịch sử ghi nhận gốc tại Mục 11 và đối soát phân loại P0-04 chính xác theo `docs/audit/CSRF-CONTRACT.md`:
+     - `P0-04 Source + DOM`: **`VERIFIED`** (chỉ phạm vi source/DOM inventory).
+     - `P0-04 Global AJAX Hooks — Source/DOM inventory`: **`VERIFIED`** (chỉ phạm vi source/DOM inventory).
+     - `P0-04 Live POST Write — Wire Capture`: **`NOT VERIFIED`** (không gửi POST ghi lên UMS production).
+   - Các cổng phát hành giữ nguyên **`NO-GO`**: `CourseList Write`, `MiddleCourseMarkInput Write`, `Bookmarklet LTS`, `Extension v2.0 Write Adapter`.
 
