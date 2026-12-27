@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import zlib from "node:zlib";
 import { execFileSync } from "node:child_process";
+import { compressBookmarkletUnicodeStrings } from "./bookmarklet-compress.mjs";
 
 const ROOT = process.cwd();
 const pkgVer = JSON.parse(fs.readFileSync(path.join(ROOT, "version.json"), "utf8"));
@@ -161,26 +162,39 @@ bmSrc = bmSrc.replace(/(?<!#)\btdy-([a-z0-9_-]+)|~([a-z0-9_-]+)/g, (full, tSuf, 
   return tSuf ? "t-" + code : "~" + code;
 });
 
-const bmTmpPath = path.join(distDir, "_bookmarklet_src.tmp.js");
-fs.writeFileSync(bmTmpPath, bmSrc, "utf8");
+const bmTmp1Path = path.join(distDir, "_bookmarklet_p1.tmp.js");
+const bmTmp2Path = path.join(distDir, "_bookmarklet_p2.tmp.js");
+fs.writeFileSync(bmTmp1Path, bmSrc, "utf8");
+
+const pass1 = execFileSync(findTerser(), [
+  bmTmp1Path,
+  "--compress",
+  "passes=3,ecma=2020,dead_code=true,drop_console=true,pure_getters=true",
+  "--format",
+  "ascii_only=true,comments=false,semicolons=true,quote_style=2"
+], { encoding: "utf8" });
+fs.unlinkSync(bmTmp1Path);
+
+const compressed = compressBookmarkletUnicodeStrings(pass1);
+fs.writeFileSync(bmTmp2Path, compressed, "utf8");
 
 const minified = execFileSync(findTerser(), [
-  bmTmpPath,
+  bmTmp2Path,
   "--compress",
   "passes=3,ecma=2020,dead_code=true,drop_console=true,pure_getters=true",
   "--mangle",
   "--format",
-  "ascii_only=false,comments=false,semicolons=true"
-], { encoding: "utf8" }).trim();
-fs.unlinkSync(bmTmpPath);
+  "ascii_only=true,comments=false,semicolons=true"
+], { encoding: "utf8" })
+  .replace(/[\r\n]+/g, "")
+  .trim();
+fs.unlinkSync(bmTmp2Path);
 
-const deflatedB64 = zlib.deflateSync(Buffer.from(minified, "utf8"), { level: 9 }).toString("base64");
-const bmFinal = `javascript:(async()=>{try{const b=Uint8Array.from(atob("${deflatedB64}"),c=>c.charCodeAt(0));const s=new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream("deflate")));(new Function(await s.text()))()}catch(e){alert("Loi chay Bookmarklet nen: "+(e&&e.message||e))}})();`;
-
+const bmFinal = "javascript:" + minified;
 const bmName = `NhapDiem_${pkgVer.file_tag}_Bookmarklet.js`;
 const bmPath = path.join(distDir, bmName);
 fs.writeFileSync(bmPath, bmFinal, "utf8");
-console.log(`[BUILD] Bookmarklet (Deflate): dist/${bmName} (${bmFinal.length} chars, headroom ${65536 - bmFinal.length})`);
+console.log(`[BUILD] Bookmarklet: dist/${bmName} (${bmFinal.length} chars, headroom ${65536 - bmFinal.length})`);
 
 // 3. Sync docs/ published Bookmarklet ONLY when explicitly requested via --sync-docs
 if (process.argv.includes("--sync-docs")) {
