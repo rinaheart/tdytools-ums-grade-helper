@@ -16,6 +16,7 @@ import {
   INSTRUMENTATION_BOUNDARIES,
   attachStrictRouteIsolation,
   buildTelemetryMetrics,
+  evaluateEgressSafetyGate,
 } from "./routing.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -227,18 +228,12 @@ export async function runPhase1Verification(options = {}) {
   writeJsonFile(proxyConnectLogPath, proxyConnectLog);
   writeJsonFile(selfProbeLogPath, selfProbe);
 
-  const zeroObservedExternal =
-    metrics.successfulExternalHttpRequests.status === "OBSERVED" &&
-    metrics.successfulExternalHttpRequests.value === 0 &&
-    metrics.successfulProductionRequests.status === "OBSERVED" &&
-    metrics.successfulProductionRequests.value === 0 &&
-    metrics.postAttemptCount.status === "OBSERVED" &&
-    metrics.postAttemptCount.value === 0;
+  const egressSafetyGate = evaluateEgressSafetyGate(metrics);
 
   const browserAllPassed =
     !browserLaunchError &&
     !postDetectedFatal &&
-    zeroObservedExternal &&
+    egressSafetyGate.passed &&
     navigationResults.syntheticUmsHttps.status === "PASS" &&
     navigationResults.syntheticScenarioDHttps.status === "PASS" &&
     navigationResults.connectOrderCheck.status === "PASS" &&
@@ -252,7 +247,7 @@ export async function runPhase1Verification(options = {}) {
         : "FAIL";
 
   const report = {
-    schema: "aud35a-phase1-report-v2",
+    schema: "aud35a-phase1-report-v3",
     startedAt,
     finishedAt: new Date().toISOString(),
     overallPhase1Status,
@@ -279,13 +274,16 @@ export async function runPhase1Verification(options = {}) {
         noForwardingCodePath: selfProbe.sourceAudit.noForwardingCodePath,
       },
       playwrightRouting: navigationResults,
+      egressSafetyGate,
       metrics,
       observedContextEventCounts: observedEvents
         ? {
             requests: observedEvents.requests.length,
             syntheticResponses: observedEvents.syntheticResponses.length,
-            externalResponses: observedEvents.externalResponses.length,
-            productionResponses: observedEvents.productionResponses.length,
+            externalResponsesAllStatuses: observedEvents.externalResponses.length,
+            successfulExternalResponses2xx: observedEvents.successfulExternalResponses.length,
+            productionResponsesAllStatuses: observedEvents.productionResponses.length,
+            successfulProductionResponses2xx: observedEvents.successfulProductionResponses.length,
             failedRequests: observedEvents.failedRequests.length,
           }
         : null,

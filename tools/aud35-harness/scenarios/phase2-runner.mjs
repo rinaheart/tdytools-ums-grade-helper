@@ -11,6 +11,7 @@ import {
   INSTRUMENTATION_BOUNDARIES,
   attachStrictRouteIsolation,
   buildTelemetryMetrics,
+  evaluateEgressSafetyGate,
 } from "./routing.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -151,11 +152,12 @@ export async function runPhase2Interactive(scenarioIdRaw) {
     proxy,
     browserSessionObserved,
   });
+  const egressSafetyGate = evaluateEgressSafetyGate(metrics);
   const observedEvents = routingController ? routingController.getObservedEvents() : null;
 
   const sessionReportPath = path.join(reportsDir, `phase2-scenario-${scenarioId}-report.json`);
   const sessionReport = {
-    schema: "aud35a-phase2-session-v2",
+    schema: "aud35a-phase2-session-v3",
     scenario: scenarioId,
     policy,
     finishedAt: new Date().toISOString(),
@@ -165,13 +167,16 @@ export async function runPhase2Interactive(scenarioIdRaw) {
       proxyAddress: proxyAddr.serverUrl,
       proxyForwardingCodePath: proxy.hasForwardingCodePath,
       instrumentationScope: INSTRUMENTATION_BOUNDARIES,
+      egressSafetyGate,
       metrics,
       observedContextEventCounts: observedEvents
         ? {
             requests: observedEvents.requests.length,
             syntheticResponses: observedEvents.syntheticResponses.length,
-            externalResponses: observedEvents.externalResponses.length,
-            productionResponses: observedEvents.productionResponses.length,
+            externalResponsesAllStatuses: observedEvents.externalResponses.length,
+            successfulExternalResponses2xx: observedEvents.successfulExternalResponses.length,
+            productionResponsesAllStatuses: observedEvents.productionResponses.length,
+            successfulProductionResponses2xx: observedEvents.successfulProductionResponses.length,
             failedRequests: observedEvents.failedRequests.length,
           }
         : null,
