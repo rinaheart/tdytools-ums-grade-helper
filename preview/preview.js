@@ -1,6 +1,8 @@
 import {
   DEFAULT_UI_TOKENS,
   DESKTOP_VIEWPORT,
+  SIDEBAR_STORAGE_KEY,
+  parseStoredBool,
   computeDesktopPreviewScale,
   sanitizeUiTokens,
   buildPreviewCssOverrides,
@@ -21,12 +23,14 @@ const state = {
   desktopHeight: DESKTOP_VIEWPORT.height,
   zoomMode: "fit",
   manualScale: 1,
+  sidebarCollapsed: false,
   ready: false,
 };
 
 const $ = (sel) => document.querySelector(sel);
 const $$ = (sel) => Array.from(document.querySelectorAll(sel));
 
+const workspace = $("#studio-workspace");
 const iframe = $("#sandbox-frame");
 const addressBar = $("#address-bar");
 const browserFrame = $("#browser-frame");
@@ -39,8 +43,51 @@ const zoomVal = $("#zoom-val");
 const statusNote = $("#studio-status");
 const versionBadge = $("#version-badge");
 const drawerToggleBtn = $("#btn-drawer-toggle");
+const sidebarToggleLabel = $("#sidebar-toggle-label");
 const drawerCloseBtn = $("#btn-drawer-close");
 const drawerBackdrop = $("#drawer-backdrop");
+const mobileQuery = window.matchMedia ? window.matchMedia("(max-width: 980px)") : { matches: false };
+
+function isMobileLayout() {
+  return Boolean(mobileQuery.matches);
+}
+
+function readSidebarPreference() {
+  try {
+    return parseStoredBool(localStorage.getItem(SIDEBAR_STORAGE_KEY), false);
+  } catch (_) {
+    return false;
+  }
+}
+
+function writeSidebarPreference(collapsed) {
+  try {
+    localStorage.setItem(SIDEBAR_STORAGE_KEY, String(Boolean(collapsed)));
+  } catch (_) {}
+}
+
+function syncSidebarUi() {
+  const mobile = isMobileLayout();
+  if (workspace) {
+    workspace.classList.toggle("sidebar-collapsed", !mobile && state.sidebarCollapsed);
+  }
+  const expanded = mobile
+    ? document.body.classList.contains("drawer-open")
+    : !state.sidebarCollapsed;
+  if (drawerToggleBtn) {
+    drawerToggleBtn.setAttribute("aria-expanded", String(expanded));
+  }
+  if (sidebarToggleLabel) {
+    sidebarToggleLabel.textContent = mobile ? "Điều khiển" : expanded ? "Thu gọn" : "Điều khiển";
+  }
+}
+
+function setSidebarCollapsed(collapsed) {
+  state.sidebarCollapsed = Boolean(collapsed);
+  writeSidebarPreference(state.sidebarCollapsed);
+  syncSidebarUi();
+  scheduleDesktopScale();
+}
 
 function setStatus(msg) {
   statusNote.textContent = msg;
@@ -53,8 +100,8 @@ function setStatus(msg) {
 
 function setDrawerOpen(open) {
   document.body.classList.toggle("drawer-open", open);
-  if (drawerToggleBtn) drawerToggleBtn.setAttribute("aria-expanded", String(open));
   if (drawerBackdrop) drawerBackdrop.hidden = !open;
+  syncSidebarUi();
 }
 
 function postToSandbox(msg) {
@@ -205,12 +252,44 @@ async function initVersion() {
   }
 }
 
-// Drawer controls on mobile
+// Unified sidebar collapse (desktop) & slide-out drawer (mobile) controls
 drawerToggleBtn?.addEventListener("click", () => {
-  setDrawerOpen(!document.body.classList.contains("drawer-open"));
+  if (isMobileLayout()) {
+    setDrawerOpen(!document.body.classList.contains("drawer-open"));
+  } else {
+    setSidebarCollapsed(!state.sidebarCollapsed);
+  }
 });
 drawerCloseBtn?.addEventListener("click", () => setDrawerOpen(false));
 drawerBackdrop?.addEventListener("click", () => setDrawerOpen(false));
+
+document.addEventListener("keydown", (e) => {
+  const tag = e.target?.tagName;
+  const isTyping = tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || e.target?.isContentEditable;
+  if (e.key === "Escape" && isMobileLayout() && document.body.classList.contains("drawer-open")) {
+    setDrawerOpen(false);
+    return;
+  }
+  if (!isTyping && (e.ctrlKey || e.metaKey) && (e.key === "\\" || e.code === "Backslash")) {
+    e.preventDefault();
+    if (isMobileLayout()) {
+      setDrawerOpen(!document.body.classList.contains("drawer-open"));
+    } else {
+      setSidebarCollapsed(!state.sidebarCollapsed);
+    }
+  }
+});
+
+if (typeof mobileQuery.addEventListener === "function") {
+  mobileQuery.addEventListener("change", () => {
+    if (!isMobileLayout()) {
+      document.body.classList.remove("drawer-open");
+      if (drawerBackdrop) drawerBackdrop.hidden = true;
+    }
+    syncSidebarUi();
+    scheduleDesktopScale();
+  });
+}
 
 // Screen tabs
 $$(".tab-btn").forEach((btn) => {
@@ -370,6 +449,8 @@ if (typeof ResizeObserver !== "undefined" && stage) {
 }
 window.addEventListener("resize", scheduleDesktopScale);
 
+state.sidebarCollapsed = readSidebarPreference();
+syncSidebarUi();
 syncControlsFromTokens();
 initVersion();
 applyDesktopScale();

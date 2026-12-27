@@ -20,7 +20,13 @@
       </div>
 
       <div class="topbar-actions">
-        <button class="btn btn-drawer-toggle" type="button" id="btn-drawer-toggle" aria-expanded="false" aria-controls="studio-sidebar">Điều khiển</button>
+        <button class="btn btn-drawer-toggle" type="button" id="btn-drawer-toggle" aria-expanded="true" aria-controls="studio-sidebar" title="Thu gọn hoặc mở bảng điều khiển (Ctrl+\)">
+          <svg class="btn-icon" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="2" y="2.5" width="12" height="11" rx="1.5"></rect>
+            <line x1="6" y1="2.5" x2="6" y2="13.5"></line>
+          </svg>
+          <span id="sidebar-toggle-label">Thu gọn</span>
+        </button>
         <button class="btn" type="button" id="btn-reset-mock">Reset dữ liệu</button>
         <button class="btn btn-primary" type="button" id="btn-run-tool">Chạy lại tool</button>
       </div>
@@ -36,111 +42,132 @@
 
   <div class="drawer-backdrop" id="drawer-backdrop" hidden></div>
 
-  <main class="workspace">
+  <main class="workspace" id="studio-workspace">
     <aside class="sidebar" id="studio-sidebar" aria-label="Bảng điều khiển UI/UX">
       <div class="sidebar-mobile-head">
         <span class="sidebar-mobile-title">Bảng điều khiển Preview</span>
         <button class="btn btn-sm" type="button" id="btn-drawer-close" aria-label="Đóng bảng điều khiển">Đóng ✕</button>
       </div>
 
-      <section class="panel-section">
-        <h2 class="section-title">Kịch bản nhanh (15 SV demo)</h2>
-        <p class="section-desc">Tải nhanh trạng thái modal UMS thật để kiểm tra trực quan từng bước.</p>
-        <div class="scenario-list">
-          <button class="scenario-btn" type="button" data-scenario="step1-upload">
-            <span>Bước 1 · Chọn nguồn</span>
-            <span class="scenario-hint">Dropzone file + Dán bảng</span>
-          </button>
-          <button class="scenario-btn" type="button" data-scenario="step2-preview-clean">
-            <span>Bước 2 · Hợp lệ</span>
-            <span class="scenario-hint">10 SV khớp hoàn hảo</span>
-          </button>
-          <button class="scenario-btn" type="button" data-scenario="step2-preview-conflicts">
-            <span>Bước 2 · Ghi đè &amp; Lỗi</span>
-            <span class="scenario-hint">Filter pills + Kiểm tra</span>
-          </button>
-          <button class="scenario-btn" type="button" data-scenario="step3-saved">
-            <span>Bước 3 · Đã lưu UMS</span>
-            <span class="scenario-hint">Nhật ký &amp; bảng cập nhật</span>
-          </button>
-        </div>
-      </section>
-
-      <section class="panel-section">
-        <h2 class="section-title">Tinh chỉnh UI Tokens</h2>
-        <p class="section-desc">Mặc định đồng bộ Variant C (TdyTools Hybrid).</p>
-
-        <div class="control-row">
-          <div class="control-head">
-            <label for="tok-primary">Màu chủ đạo</label>
-            <span class="mono-val" id="val-primary">#0b5d56</span>
+      <details class="panel-section" open>
+        <summary class="section-summary">
+          <span class="section-title">Kịch bản nhanh (15 SV demo)</span>
+          <svg class="section-chevron" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="4 6 8 10 12 6"></polyline>
+          </svg>
+        </summary>
+        <div class="panel-body">
+          <p class="section-desc">Tải nhanh trạng thái modal UMS thật để kiểm tra trực quan từng bước.</p>
+          <div class="scenario-list">
+            <button class="scenario-btn" type="button" data-scenario="step1-upload">
+              <span>Bước 1 · Chọn nguồn</span>
+              <span class="scenario-hint">Dropzone file + Dán bảng</span>
+            </button>
+            <button class="scenario-btn" type="button" data-scenario="step2-preview-clean">
+              <span>Bước 2 · Hợp lệ</span>
+              <span class="scenario-hint">10 SV khớp hoàn hảo</span>
+            </button>
+            <button class="scenario-btn" type="button" data-scenario="step2-preview-conflicts">
+              <span>Bước 2 · Ghi đè &amp; Lỗi</span>
+              <span class="scenario-hint">Filter pills + Kiểm tra</span>
+            </button>
+            <button class="scenario-btn" type="button" data-scenario="step3-saved">
+              <span>Bước 3 · Đã lưu UMS</span>
+              <span class="scenario-hint">Nhật ký &amp; bảng cập nhật</span>
+            </button>
           </div>
-          <div class="color-row">
-            <input class="color-input" type="color" id="tok-primary" value="#0b5d56" aria-label="Màu chủ đạo">
-            <div class="swatch-group" role="group" aria-label="Bộ màu gợi ý">
-              <button class="swatch-btn" type="button" data-swatch="#0b5d56" aria-pressed="true">Teal</button>
-              <button class="swatch-btn" type="button" data-swatch="#0f524c" aria-pressed="false">Deep</button>
-              <button class="swatch-btn" type="button" data-swatch="#1e40af" aria-pressed="false">Navy</button>
+        </div>
+      </details>
+
+      <details class="panel-section" open>
+        <summary class="section-summary">
+          <span class="section-title">Tinh chỉnh UI Tokens</span>
+          <svg class="section-chevron" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="4 6 8 10 12 6"></polyline>
+          </svg>
+        </summary>
+        <div class="panel-body">
+          <p class="section-desc">Mặc định đồng bộ Variant C (TdyTools Hybrid).</p>
+
+          <div class="control-row">
+            <div class="control-head">
+              <label for="tok-primary">Màu chủ đạo</label>
+              <span class="mono-val" id="val-primary">#0b5d56</span>
+            </div>
+            <div class="color-row">
+              <input class="color-input" type="color" id="tok-primary" value="#0b5d56" aria-label="Màu chủ đạo">
+              <div class="swatch-group" role="group" aria-label="Bộ màu gợi ý">
+                <button class="swatch-btn" type="button" data-swatch="#0b5d56" aria-pressed="true">Teal</button>
+                <button class="swatch-btn" type="button" data-swatch="#0f524c" aria-pressed="false">Deep</button>
+                <button class="swatch-btn" type="button" data-swatch="#1e40af" aria-pressed="false">Navy</button>
+              </div>
             </div>
           </div>
-        </div>
 
-        <div class="control-row">
-          <div class="control-head">
-            <label for="tok-modal-radius">Bo góc modal</label>
-            <span class="mono-val" id="val-modal-radius">8px</span>
+          <div class="control-row">
+            <div class="control-head">
+              <label for="tok-modal-radius">Bo góc modal</label>
+              <span class="mono-val" id="val-modal-radius">8px</span>
+            </div>
+            <input type="range" id="tok-modal-radius" min="0" max="16" step="1" value="8">
           </div>
-          <input type="range" id="tok-modal-radius" min="0" max="16" step="1" value="8">
-        </div>
 
-        <div class="control-row">
-          <div class="control-head">
-            <label for="tok-btn-radius">Bo góc nút &amp; input</label>
-            <span class="mono-val" id="val-btn-radius">6px</span>
+          <div class="control-row">
+            <div class="control-head">
+              <label for="tok-btn-radius">Bo góc nút &amp; input</label>
+              <span class="mono-val" id="val-btn-radius">6px</span>
+            </div>
+            <input type="range" id="tok-btn-radius" min="0" max="12" step="1" value="6">
           </div>
-          <input type="range" id="tok-btn-radius" min="0" max="12" step="1" value="6">
-        </div>
 
-        <div class="control-row">
-          <div class="control-head">
-            <label for="tok-max-width">Độ rộng modal</label>
-            <span class="mono-val" id="val-max-width">920px</span>
+          <div class="control-row">
+            <div class="control-head">
+              <label for="tok-max-width">Độ rộng modal</label>
+              <span class="mono-val" id="val-max-width">920px</span>
+            </div>
+            <input type="range" id="tok-max-width" min="640" max="1160" step="20" value="920">
           </div>
-          <input type="range" id="tok-max-width" min="640" max="1160" step="20" value="920">
-        </div>
 
-        <div class="control-row">
-          <div class="control-head">
-            <label for="tok-font-size">Cỡ chữ gốc</label>
-            <span class="mono-val" id="val-font-size">13px</span>
+          <div class="control-row">
+            <div class="control-head">
+              <label for="tok-font-size">Cỡ chữ gốc</label>
+              <span class="mono-val" id="val-font-size">13px</span>
+            </div>
+            <input type="range" id="tok-font-size" min="12" max="16" step="0.5" value="13">
           </div>
-          <input type="range" id="tok-font-size" min="12" max="16" step="0.5" value="13">
-        </div>
 
-        <div class="control-row">
-          <div class="control-head">
-            <label for="tok-backdrop">Độ tối lớp phủ</label>
-            <span class="mono-val" id="val-backdrop">0.45</span>
+          <div class="control-row">
+            <div class="control-head">
+              <label for="tok-backdrop">Độ tối lớp phủ</label>
+              <span class="mono-val" id="val-backdrop">0.45</span>
+            </div>
+            <input type="range" id="tok-backdrop" min="0.15" max="0.85" step="0.05" value="0.45">
           </div>
-          <input type="range" id="tok-backdrop" min="0.15" max="0.85" step="0.05" value="0.45">
-        </div>
 
-        <div class="btn-row">
-          <button class="btn" type="button" id="btn-reset-tokens">Mặc định</button>
-          <button class="btn btn-primary" type="button" id="btn-copy-tokens">Copy tokens</button>
+          <div class="btn-row">
+            <button class="btn" type="button" id="btn-reset-tokens">Mặc định</button>
+            <button class="btn btn-primary" type="button" id="btn-copy-tokens">Copy tokens</button>
+          </div>
+          <div class="status-note" id="studio-status" role="status" aria-live="polite"></div>
         </div>
-        <div class="status-note" id="studio-status" role="status" aria-live="polite"></div>
-      </section>
+      </details>
 
-      <section class="panel-section">
-        <h2 class="section-title">Khung Desktop</h2>
-        <div class="segmented" role="group" aria-label="Độ rộng khung giả lập Desktop">
-          <button class="seg-btn" type="button" data-vp="1280" aria-pressed="true">1280</button>
-          <button class="seg-btn" type="button" data-vp="1366" aria-pressed="false">1366</button>
-          <button class="seg-btn" type="button" data-vp="1440" aria-pressed="false">1440</button>
+      <details class="panel-section" open>
+        <summary class="section-summary">
+          <span class="section-title">Khung Desktop</span>
+          <svg class="section-chevron" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="4 6 8 10 12 6"></polyline>
+          </svg>
+        </summary>
+        <div class="panel-body">
+          <div class="segmented" role="group" aria-label="Độ rộng khung giả lập Desktop">
+            <button class="seg-btn" type="button" data-vp="1280" aria-pressed="true">1280</button>
+            <button class="seg-btn" type="button" data-vp="1366" aria-pressed="false">1366</button>
+            <button class="seg-btn" type="button" data-vp="1440" aria-pressed="false">1440</button>
+          </div>
+          <p class="section-desc">Trên mobile, Studio tự thu gọn khung Desktop để xem đúng giao diện chính thức.</p>
         </div>
-        <p class="section-desc">Trên mobile, Studio tự thu gọn khung Desktop để xem đúng giao diện chính thức.</p>
-      </section>
+      </details>
 
       <footer class="sidebar-footer">
         <div>Core thật: <code>src/core/ums-grade-helper.js</code></div>

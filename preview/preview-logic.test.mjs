@@ -228,3 +228,15 @@ test("CourseList Dept Sync expand-all state stays synchronized with individual g
   assert.equal(large.isAllExpanded(), false);
   assert.equal(large.getLabel(), "Mở tất cả");
 });
+
+test("parseStoredBool safely parses persisted sidebar collapse preference", async () => {
+  const { SIDEBAR_STORAGE_KEY, parseStoredBool } = await import("./preview-logic.mjs");
+  assert.equal(SIDEBAR_STORAGE_KEY, "tdy_studio_sidebar_collapsed_v1");
+  assert.equal(parseStoredBool("true"), true);
+  assert.equal(parseStoredBool(true), true);
+  assert.equal(parseStoredBool("false"), false);
+  assert.equal(parseStoredBool(false), false);
+  assert.equal(parseStoredBool(null, false), false);
+  assert.equal(parseStoredBool("invalid", true), true);
+});
+

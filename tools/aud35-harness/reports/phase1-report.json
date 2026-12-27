@@ -1,0 +1,167 @@
+{
+  "schema": "aud35a-phase1-report-v1",
+  "startedAt": "2026-12-27T14:14:47.259Z",
+  "finishedAt": "2026-12-27T14:14:48.182Z",
+  "overallPhase1Status": "PASS",
+  "environment": {
+    "nodeVersion": "v22.24.0",
+    "platform": "linux",
+    "arch": "x64",
+    "display": null,
+    "launchMode": "chromium-headless-new (channel: chromium)",
+    "playwrightVersion": "1.66.1",
+    "chromiumVersion": "161.0.8219.4",
+    "observedServiceWorkersInContext": 1,
+    "browserLaunchError": null
+  },
+  "baselineArtifacts": {
+    "status": "PASS",
+    "version": "v2026.12.27.0554",
+    "extensionDir": "/app/applet/dist/extension",
+    "zipPath": "/app/applet/dist/TdyTools-UMS-Grade-Helper-v2026.12.27.0554.zip",
+    "zipBytes": 66462,
+    "zipSha": "36796bce58a0afabb4c461478fc82e28bccc830a0e02d184bc882a3bd280b189",
+    "bookmarkletPath": "/app/applet/dist/NhapDiem_v2026.12.27.0554_Bookmarklet.js",
+    "bmChars": 64834,
+    "bmSha": "0781ebab0e7c68cf1cf41408c242a2d819bad1c2e3478ee24479b67a0ffd7465",
+    "rootPackageLockSha": "119108dfcfdf9ed1bcafabccd8254249ca822a74e894baab5fcfcd2101652c82",
+    "checks": {
+      "extensionZipSizeMatch": true,
+      "extensionZipShaMatch": true,
+      "bookmarkletLengthMatch": true,
+      "bookmarkletShaMatch": true,
+      "rootPackageLockShaMatch": true
+    }
+  },
+  "networkIsolation": {
+    "proxyAddress": "http://127.0.0.1:20813",
+    "proxyForwardingCodePath": false,
+    "proxySelfProbe": {
+      "overallStatus": "PASS",
+      "httpStatus": "PASS",
+      "connectStatus": "PASS",
+      "noForwardingCodePath": true
+    },
+    "playwrightRouting": {
+      "syntheticUmsHttps": {
+        "url": "https://cd.huemed-univ.edu.vn/giangvien/Teaching/MiddleCourseMarkInput/2026-2027.1.AUD35A.001/",
+        "status": "PASS",
+        "details": {
+          "httpStatus": 200,
+          "title": "AUD-35A Synthetic UMS MarkInput KT1 (Scenario A)",
+          "hasSyntheticForm": true,
+          "fulfilledInRouteLog": true
+        }
+      },
+      "syntheticScenarioDHttps": {
+        "url": "https://example.com/",
+        "status": "PASS",
+        "details": {
+          "httpStatus": 200,
+          "title": "AUD-35A Wrong-Origin Fixture",
+          "fulfilledInRouteLog": true
+        }
+      },
+      "connectOrderCheck": {
+        "status": "PASS",
+        "connectCountDuringFulfill": 0,
+        "httpCountDuringFulfill": 0,
+        "connectEntriesDuringFulfill": [],
+        "httpEntriesDuringFulfill": []
+      },
+      "negativeRouteProbe": {
+        "url": "https://blocked.invalid/",
+        "status": "PASS",
+        "details": {
+          "navigationAborted": true,
+          "abortedInRouteLog": true,
+          "error": "page.goto: net::ERR_BLOCKED_BY_CLIENT at https://blocked.invalid/\nCall log:\n  - navigating to \"https://blocked.invalid/\", waiting until \"domcontentloaded\"\n"
+        }
+      }
+    },
+    "metrics": {
+      "successfulExternalHttpRequests": 0,
+      "successfulProductionRequests": 0,
+      "postAttemptCount": 0,
+      "routeFulfilledCount": 2,
+      "routeAbortedCount": 1,
+      "proxyRuntimeHttpCount": 0,
+      "proxyRuntimeConnectCount": 0
+    }
+  },
+  "phase2ManualScope": {
+    "toolbarClickScenariosABCD": "NOT TESTED",
+    "mv3ServiceWorkerIdleInactiveWakeUp": "NOT TESTED",
+    "domParserInstantiations": [
+      1122,
+      1433,
+      2177,
+      2479,
+      3146
+    ],
+    "domParserCallSites": [
+      {
+        "line": 1170,
+        "mime": "application/xml",
+        "description": "Parse XML from XLSX",
+        "phase1": "NOT TESTED",
+        "phase2Policy": "Read-only observation"
+      },
+      {
+        "line": 1408,
+        "mime": "text/html",
+        "description": "scanSingleClass initial scan/rescan",
+        "phase1": "NOT TESTED",
+        "phase2Policy": "Read-only observation"
+      },
+      {
+        "line": 2479,
+        "mime": "text/html",
+        "description": "Prefetch multi-column",
+        "phase1": "NOT TESTED",
+        "phase2Policy": "Read-only observation"
+      },
+      {
+        "line": 3166,
+        "mime": "text/html",
+        "description": "Pre-save parsing before POST",
+        "phase1": "NOT TESTED",
+        "phase2Policy": "NOT TESTED (0-POST policy)"
+      }
+    ],
+    "trustedTypesByMime": [
+      {
+        "mime": "application/xml",
+        "callSite": 1170,
+        "description": "XLSX XML parsing",
+        "phase1": "NOT TESTED"
+      },
+      {
+        "mime": "text/html",
+        "callSite": 1408,
+        "description": "Initial scan/rescan",
+        "phase1": "NOT TESTED"
+      },
+      {
+        "mime": "text/html",
+        "callSite": 2479,
+        "description": "Prefetch multi-column",
+        "phase1": "NOT TESTED"
+      },
+      {
+        "mime": "text/html",
+        "callSite": 3166,
+        "description": "Pre-save parsing",
+        "phase1": "NOT TESTED"
+      }
+    ],
+    "googleChromeBrandedManualSmoke": "NOT TESTED"
+  },
+  "logPaths": {
+    "report": "tools/aud35-harness/reports/phase1-report.json",
+    "routeLog": "tools/aud35-harness/reports/route.log.json",
+    "proxyHttpLog": "tools/aud35-harness/reports/proxy-http.log.json",
+    "proxyConnectLog": "tools/aud35-harness/reports/proxy-connect.log.json",
+    "proxySelfProbeLog": "tools/aud35-harness/reports/proxy-self-probe.log.json"
+  }
+}

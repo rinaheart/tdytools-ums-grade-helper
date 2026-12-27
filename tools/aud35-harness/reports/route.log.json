@@ -1,0 +1,32 @@
+[
+  {
+    "timestamp": "2026-12-27T14:14:47.851Z",
+    "layer": "playwright-route",
+    "scenario": "Phase1-Automated-Routing",
+    "method": "GET",
+    "url": "https://cd.huemed-univ.edu.vn/giangvien/Teaching/MiddleCourseMarkInput/2026-2027.1.AUD35A.001/",
+    "resourceType": "document",
+    "decision": "FULFILLED",
+    "status": 200
+  },
+  {
+    "timestamp": "2026-12-27T14:14:47.986Z",
+    "layer": "playwright-route",
+    "scenario": "Phase1-Automated-Routing",
+    "method": "GET",
+    "url": "https://example.com/",
+    "resourceType": "document",
+    "decision": "FULFILLED",
+    "status": 200
+  },
+  {
+    "timestamp": "2026-12-27T14:14:48.055Z",
+    "layer": "playwright-route",
+    "scenario": "Phase1-Automated-Routing",
+    "method": "GET",
+    "url": "https://blocked.invalid/",
+    "resourceType": "document",
+    "decision": "ABORTED",
+    "status": null
+  }
+]

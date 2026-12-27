@@ -15,6 +15,14 @@ export const DESKTOP_VIEWPORT = Object.freeze({
   maxScale: 1,
 });
 
+export const SIDEBAR_STORAGE_KEY = "tdy_studio_sidebar_collapsed_v1";
+
+export function parseStoredBool(raw, fallback = false) {
+  if (raw === "true" || raw === true) return true;
+  if (raw === "false" || raw === false) return false;
+  return fallback;
+}
+
 const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 
 export function computeDesktopPreviewScale({

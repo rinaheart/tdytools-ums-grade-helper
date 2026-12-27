@@ -1,0 +1,23 @@
+{
+  "name": "tdytools-aud35-harness",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Isolated Playwright MV3 audit harness (AUD-35A) with two-layer HTTP(S) network isolation for TdyTools UMS Grade Helper v2026.12.27.0554.",
+  "engines": {
+    "node": "22.24.0"
+  },
+  "scripts": {
+    "harness": "node run.mjs --mode=phase1",
+    "probe:proxy": "node proxy/probe-proxy.mjs",
+    "phase2:a": "node run.mjs --mode=phase2 --scenario=A",
+    "phase2:b": "node run.mjs --mode=phase2 --scenario=B",
+    "phase2:c": "node run.mjs --mode=phase2 --scenario=C",
+    "phase2:d": "node run.mjs --mode=phase2 --scenario=D",
+    "install:browser": "npx playwright install chromium",
+    "clean:profile": "node -e \"import('node:fs').then(fs => fs.rmSync('.profile', { recursive: true, force: true }))\""
+  },
+  "dependencies": {
+    "playwright": "1.66.1"
+  }
+}

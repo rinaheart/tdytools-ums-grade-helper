@@ -188,3 +188,63 @@ Sau khi xác nhận Extension ID và Service Worker `background.js` ở trạng 
 | `Bookmarklet LTS` | **NO-GO** |
 | `Extension v2.0 Write Adapter` | **NO-GO** |
 | Full Chrome MV3 E2E (`AUD-34.3`) & Trusted Types Decision (`AUD-34.5`) | **NOT TESTED** / **NOT VERIFIED** (cần chạy trên máy/runner có Full Chrome) |
+
+---
+
+## 8. Addendum: AUD-34.8 — Đóng đối chiếu CI Run #12 & Hiệu chỉnh Môi trường Kiểm thử Chrome
+
+> **Phạm vi**: Tài liệu closeout (`docs/audit/AUD-34-REPORT.md`). AUD-34.8 **không** thay đổi mã nguồn runtime sản phẩm, **không** thay đổi cấu hình root/CI và giữ nguyên bất biến bản phát hành `v2026.12.27.0554`.
+
+### 8.1. Xác nhận CI Run #12 (Baseline AUD-34)
+
+- **Commit**: `db720349c41e91d74055bcf74e97fc67436c8b48`
+- **CI Run**: Run #12 — `52096571811`
+- **Status**: `SUCCESS`
+- **Tests**: `85/85 PASS`, `0` failed, `0` skipped
+- **`npm audit --omit=dev`**: `0 vulnerabilities`
+- **Build & Verify**: Thành công (`npm run build`, `npm run verify`)
+- **Deterministic Build Parity**: Build #1 và Build #2 khớp 100% (deterministic)
+- **Root `package-lock.json`**: Không thay đổi
+- **Product artifacts**: Không thay đổi
+
+| Artifact | Giá trị xác nhận (Baseline `v2026.12.27.0554`) |
+| --- | --- |
+| Bookmarklet (`NhapDiem_v2026.12.27.0554_Bookmarklet.js`) | `64,834` chars |
+| Bookmarklet headroom | `702` chars dưới `65,536` |
+| Bookmarklet SHA-256 | `0781ebab0e7c68cf1cf41408c242a2d819bad1c2e3478ee24479b67a0ffd7465` |
+| Extension ZIP (`TdyTools-UMS-Grade-Helper-v2026.12.27.0554.zip`) | `66,462` bytes |
+| Extension ZIP SHA-256 | `36796bce58a0afabb4c461478fc82e28bccc830a0e02d184bc882a3bd280b189` |
+| Root `package-lock.json` SHA-256 | `119108dfcfdf9ed1bcafabccd8254249ca822a74e894baab5fcfcd2101652c82` |
+
+### 8.2. Hiệu chỉnh mô tả kiểm thử Chrome (Phân tách hai môi trường)
+
+Để tránh nhầm lẫn với lệnh minh họa ở Mục 3.3, kiểm thử trình duyệt MV3 cho các pha tiếp theo (AUD-35+) được phân tách rạch ròi thành hai môi trường:
+
+**A. Automated MV3 E2E — Playwright Chromium**
+
+- Sử dụng **Chromium bundled** đi kèm Playwright (không dùng `chrome-headless-shell`).
+- Khởi chạy bằng `chromium.launchPersistentContext()` với `headless: false`.
+- Nạp unpacked extension từ artifact baseline `0554` bằng cơ chế hỗ trợ của Playwright Chromium.
+- Sử dụng đúng origin synthetic `https://cd.huemed-univ.edu.vn/`.
+- Toàn bộ HTML, headers và responses được fulfill từ fixture trong bộ nhớ; **không** truy cập UMS Production và **không** thực hiện POST.
+- Thao tác kích hoạt toolbar ở Phase 2 phải là **click thật của người dùng** trong cửa sổ headed; không gọi trực tiếp handler nội bộ và không thay thế bằng synthetic event.
+
+**B. Google Chrome branded — Manual Smoke**
+
+- Cài extension thủ công qua `chrome://extensions` → bật **Developer mode** → **Load unpacked** trỏ tới thư mục unpacked của bản `0554`.
+- **Không** dựa vào cờ `--load-extension` để tự động cài extension trên Google Chrome branded.
+- Không nhầm lẫn môi trường Google Chrome branded với Playwright Chromium.
+- Không chạy thử trên UMS Production.
+- Sử dụng trang loopback cục bộ (ví dụ `http://127.0.0.1:<port>/`) để kiểm tra hành vi wrong-origin trong manual smoke test, tránh mở trang external thật.
+
+### 8.3. Bảo toàn kết quả lịch sử AUD-34
+
+Toàn bộ kết quả đã xác minh của AUD-34 được giữ nguyên trạng thái trung thực:
+
+- **Full Chrome availability (`AUD-34.2`)**: **`NOT TESTED`**
+- **Full Chrome MV3 E2E (`AUD-34.3`)**: **`NOT TESTED`** (không nâng thành `PASS` dựa trên CDP `Page.createIsolatedWorld`)
+- **XLSX preview/import & responsive UI trong Blink Isolated World (`AUD-34.4`)**: **`PARTIAL`**
+- **Trusted Types / `DOMParser` architecture decision (`AUD-34.5`)**: **`NOT VERIFIED`**
+- **DOM clobber reproduction & fix proposal (`AUD-34.6`)**: **`PASS`** ở mức tái hiện và đề xuất; product fix chưa được triển khai
+- **CI/build/hash reconciliation (`AUD-34.7`)**: **`PASS`**
+
