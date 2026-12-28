@@ -7,6 +7,7 @@ import {
   HARNESS_ROOT,
   REPO_ROOT,
   assertPathOutsideRepo,
+  cleanExternalRuntimeProfiles,
   createCampaignRuntime,
   resolveRuntimeRoot,
 } from "../runtime-paths.mjs";
@@ -127,6 +128,25 @@ function createMockProxy(opts = {}) {
     boundLoopback = true,
     omitSnapshot = false,
   } = opts;
+  const isActiveOrStopped = state === PROXY_STATES.STARTED || state === PROXY_STATES.STOPPED;
+  const everStarted = Object.prototype.hasOwnProperty.call(opts, "everStarted")
+    ? opts.everStarted
+    : isActiveOrStopped && boundLoopback;
+  const startCount = Object.prototype.hasOwnProperty.call(opts, "startCount")
+    ? opts.startCount
+    : everStarted
+      ? 1
+      : 0;
+  const startedAt = Object.prototype.hasOwnProperty.call(opts, "startedAt")
+    ? opts.startedAt
+    : everStarted
+      ? "2026-12-28T00:00:00.000Z"
+      : null;
+  const stoppedAt = Object.prototype.hasOwnProperty.call(opts, "stoppedAt")
+    ? opts.stoppedAt
+    : state === PROXY_STATES.STOPPED && everStarted
+      ? "2026-12-28T00:01:00.000Z"
+      : null;
   const hasForwardingCodePath = Object.prototype.hasOwnProperty.call(opts, "hasForwardingCodePath")
     ? opts.hasForwardingCodePath
     : false;
@@ -145,6 +165,11 @@ function createMockProxy(opts = {}) {
       boundLoopback,
       hasForwardingCodePath,
       startError: state === PROXY_STATES.START_FAILED ? "EADDRINUSE" : null,
+      everStarted,
+      startCount,
+      startedAt,
+      stoppedAt,
+      lifecycleTransitions: [],
     });
   }
   return base;
@@ -1762,10 +1787,201 @@ await runCase(
   }
 );
 
+// =========================================================================
+// AUD-36: Symlink Confinement, Safe External Cleaner & Proxy Lifecycle Proof
+// =========================================================================
+
+// 45. Multi-level non-existent path through symlink into REPO_ROOT is rejected
+await runCase(
+  "case-45-runtime-rejects-multilevel-symlink-into-repo",
+  "aud36-confinement",
+  "assertPathOutsideRepo and resolveRuntimeRoot reject multi-level non-existent path via symlink pointing into REPO_ROOT",
+  async () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "aud36-sym-multi-"));
+    const savedEnv = process.env.AUD35_RUNTIME_DIR;
+    try {
+      const linkToRepo = path.join(tmpRoot, "link-to-repo");
+      fs.symlinkSync(REPO_ROOT, linkToRepo, "dir");
+      const deepNested = path.join(linkToRepo, "nonexistent-a", "nonexistent-b", "deep");
+      assert.throws(() => assertPathOutsideRepo(deepNested), /Refusing AUD35 runtime path inside repository tree/);
+      process.env.AUD35_RUNTIME_DIR = deepNested;
+      assert.throws(() => resolveRuntimeRoot(), /Refusing AUD35 runtime path inside repository tree/);
+    } finally {
+      if (savedEnv === undefined) delete process.env.AUD35_RUNTIME_DIR;
+      else process.env.AUD35_RUNTIME_DIR = savedEnv;
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  }
+);
+
+// 46. Dangling symlink pointing to non-existent path inside REPO_ROOT is rejected
+await runCase(
+  "case-46-runtime-rejects-dangling-symlink-into-repo",
+  "aud36-confinement",
+  "assertPathOutsideRepo rejects dangling symlink pointing to a non-existent subtree inside REPO_ROOT",
+  async () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "aud36-sym-dangle-"));
+    try {
+      const danglingTarget = path.join(REPO_ROOT, "aud36-nonexistent-dir", "nested-target");
+      const danglingLink = path.join(tmpRoot, "dangling-to-repo");
+      fs.symlinkSync(danglingTarget, danglingLink, "dir");
+      assert.throws(() => assertPathOutsideRepo(danglingLink), /Refusing AUD35 runtime path inside repository tree/);
+      assert.throws(
+        () => assertPathOutsideRepo(path.join(danglingLink, "child", "leaf")),
+        /Refusing AUD35 runtime path inside repository tree/
+      );
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  }
+);
+
+// 47. Symlink loop fails closed
+await runCase(
+  "case-47-runtime-rejects-symlink-loop",
+  "aud36-confinement",
+  "assertPathOutsideRepo fails closed on circular symlink loops",
+  async () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "aud36-sym-loop-"));
+    try {
+      const linkA = path.join(tmpRoot, "a");
+      const linkB = path.join(tmpRoot, "b");
+      fs.symlinkSync(linkB, linkA);
+      fs.symlinkSync(linkA, linkB);
+      assert.throws(() => assertPathOutsideRepo(linkA), /symlink loop/i);
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  }
+);
+
+// 48. Null-byte path fails closed
+await runCase(
+  "case-48-runtime-rejects-null-byte-path",
+  "aud36-confinement",
+  "assertPathOutsideRepo rejects paths containing null bytes",
+  async () => {
+    assert.throws(() => assertPathOutsideRepo("/tmp/aud36\0evil"), /null byte/i);
+  }
+);
+
+// 49. cleanupProfileDir refuses symbolic link inside profilesRoot without deleting target
+await runCase(
+  "case-49-cleanup-refuses-symlink-profile-dir",
+  "aud36-confinement",
+  "cleanupProfileDir() refuses symbolic link inside profilesRoot and leaves target untouched",
+  async () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "aud36-clean-sym-"));
+    const victimDir = fs.mkdtempSync(path.join(os.tmpdir(), "aud36-victim-"));
+    try {
+      const sentinel = path.join(victimDir, "keep.txt");
+      fs.writeFileSync(sentinel, "do-not-delete", "utf8");
+      const rt = createCampaignRuntime({ campaign: "symguard", runtimeDir: tmpRoot });
+      const symProfile = path.join(rt.profilesRoot, "evil-link");
+      fs.symlinkSync(victimDir, symProfile, "dir");
+
+      assert.throws(() => rt.cleanupProfileDir(symProfile), /Refusing to cleanup symbolic link profile path/);
+      assert.equal(fs.existsSync(sentinel), true);
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+      fs.rmSync(victimDir, { recursive: true, force: true });
+    }
+  }
+);
+
+// 50. cleanExternalRuntimeProfiles cleans only external profiles and rejects repo paths
+await runCase(
+  "case-50-clean-external-runtime-profiles",
+  "aud36-confinement",
+  "cleanExternalRuntimeProfiles() removes run profile dirs, preserves reports/fixtures, and refuses repo-internal AUD35_RUNTIME_DIR",
+  async () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "aud36-ext-clean-"));
+    try {
+      const rt = createCampaignRuntime({ campaign: "extclean", runtimeDir: tmpRoot });
+      const pDir = rt.paths.phase1ProfileDir();
+      const reportFile = rt.getReportPath("summary.json");
+      const fixtureFile = rt.getFixturePath("data.xlsx");
+      fs.writeFileSync(path.join(pDir, "Preferences"), "{}", "utf8");
+      fs.writeFileSync(reportFile, '{"ok":true}\n', "utf8");
+      fs.writeFileSync(fixtureFile, "PK", "utf8");
+
+      const cleaned = cleanExternalRuntimeProfiles({ runtimeDir: tmpRoot });
+      assert.equal(cleaned.removedProfileDirs.length, 1);
+      assert.equal(fs.existsSync(pDir), false);
+      assert.equal(fs.existsSync(reportFile), true);
+      assert.equal(fs.existsSync(fixtureFile), true);
+      assert.ok(cleaned.preservedRuns.includes(rt.runId));
+
+      assert.throws(
+        () => cleanExternalRuntimeProfiles({ runtimeDir: path.join(HARNESS_ROOT, ".profile") }),
+        /Refusing AUD35 runtime path inside repository tree/
+      );
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  }
+);
+
+// 51. Forged STOPPED proxy missing lifecycle proof fails inspectProxyRuntimeState & egress gate
+await runCase(
+  "case-51-forged-stopped-proxy-rejected",
+  "aud36-proxy-lifecycle",
+  "Forged STOPPED proxy without everStarted/startCount/startedAt fails startupVerified and egress gate",
+  async () => {
+    const forgedProxy = createMockProxy({
+      state: PROXY_STATES.STOPPED,
+      boundLoopback: true,
+      everStarted: false,
+      startCount: 0,
+      startedAt: null,
+    });
+    const info = inspectProxyRuntimeState(forgedProxy);
+    assert.equal(info.proxyLifecycleVerified, false);
+    assert.equal(info.startupVerified, false);
+    assert.match(info.reason || "", /lifecycle proof missing/i);
+
+    const ctx = createMockContext();
+    const rc = await attachStrictRouteIsolation(ctx, {
+      scenarioLabel: "AUD36-ForgedStoppedProxy",
+      allowlist: new Map(),
+    });
+    const metrics = buildTelemetryMetrics({
+      routingController: rc,
+      proxy: forgedProxy,
+      browserSessionObserved: true,
+    });
+    assert.equal(metrics.proxyDeniedHttpCount.status, "NOT OBSERVED");
+    assert.equal(metrics.proxyDeniedConnectCount.status, "NOT OBSERVED");
+    const gate = evaluateEgressSafetyGate(metrics, { proxyForwardingCodePath: false });
+    assert.equal(gate.passed, false);
+    assert.equal(gate.checks.proxyLayerObserved, false);
+  }
+);
+
+// 52. Real createDenyAllProxy() calling stop() before start() stays NOT_STARTED
+await runCase(
+  "case-52-real-proxy-stop-before-start-stays-unstarted",
+  "aud36-proxy-lifecycle",
+  "Real createDenyAllProxy() calling stop() before start() remains NOT_STARTED with everStarted=false and fails inspection",
+  async () => {
+    const proxy = createDenyAllProxy();
+    await proxy.stop();
+    const snap = proxy.getRuntimeSnapshot();
+    assert.equal(snap.state, PROXY_STATES.NOT_STARTED);
+    assert.equal(snap.everStarted, false);
+    assert.equal(snap.startCount, 0);
+    assert.equal(snap.startedAt, null);
+    assert.equal(snap.stoppedAt, null);
+    const info = inspectProxyRuntimeState(proxy);
+    assert.equal(info.proxyLifecycleVerified, false);
+    assert.equal(info.startupVerified, false);
+  }
+);
+
 console.log(
   JSON.stringify(
     {
-      schema: "aud35a-telemetry-selfcheck-v4",
+      schema: "aud36-telemetry-selfcheck-v5",
       overallStatus: "PASS",
       totalCases: results.length,
       passedCases: results.length,

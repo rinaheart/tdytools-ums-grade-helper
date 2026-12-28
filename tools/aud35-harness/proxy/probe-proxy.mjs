@@ -135,7 +135,12 @@ export async function runProxySelfProbe(existingProxy = null) {
       Boolean(runtimeSnapshot) &&
       runtimeSnapshot.state === "STARTED" &&
       runtimeSnapshot.boundLoopback === true &&
-      runtimeSnapshot.hasForwardingCodePath === false;
+      runtimeSnapshot.hasForwardingCodePath === false &&
+      runtimeSnapshot.everStarted === true &&
+      Number.isInteger(runtimeSnapshot.startCount) &&
+      runtimeSnapshot.startCount >= 1 &&
+      typeof runtimeSnapshot.startedAt === "string" &&
+      runtimeSnapshot.startedAt.length > 0;
 
     const sourceAudit = inspectProxySourceForForwarding();
 

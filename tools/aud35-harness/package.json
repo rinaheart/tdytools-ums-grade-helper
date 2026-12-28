@@ -21,7 +21,7 @@
     "phase2:c": "node run.mjs --mode=phase2 --scenario=C",
     "phase2:d": "node run.mjs --mode=phase2 --scenario=D",
     "install:browser": "npx playwright install chromium",
-    "clean:profile": "node -e \"import('node:fs').then(fs => fs.rmSync('.profile', { recursive: true, force: true }))\""
+    "clean:profile": "node clean-runtime-profiles.mjs"
   },
   "dependencies": {
     "playwright": "1.66.1"

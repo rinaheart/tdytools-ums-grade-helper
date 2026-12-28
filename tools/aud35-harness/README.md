@@ -110,19 +110,19 @@ npm run harness
 Lệnh này thực hiện tuần tự:
 1. Xác minh SHA-256 artifact `0554` tại root `dist/`.
 2. Khởi động local deny-all proxy và chạy Proxy Self-Probe (HTTP + CONNECT).
-3. Chuẩn bị profile sạch trong `.profile/phase1-chromium/` với `net.network_prediction_options = 2` (`NETWORK_PREDICTION_NEVER`) và tắt `AutofillServerCommunication` (nhằm tắt speculative preconnect/background telemetry của Chromium mà **không** nới lỏng hay tắt deny-all proxy).
+3. Chuẩn bị profile sạch **ngoài repository** qua `runtime-paths.mjs` (`<os.tmpdir()>/tdytools-aud35-runtime/runs/<runId>/profiles/phase1/` hoặc `AUD35_RUNTIME_DIR` đã kiểm định nằm ngoài `REPO_ROOT`, giải quyết cả multi-level & dangling symlink) với `net.network_prediction_options = 2` (`NETWORK_PREDICTION_NEVER`) và tắt `AutofillServerCommunication` (nhằm tắt speculative preconnect/background telemetry của Chromium mà **không** nới lỏng hay tắt deny-all proxy).
 4. Khởi chạy Playwright bundled Chromium (`161.0.8219.4`) với `chromium.launchPersistentContext()` (`headless: false`), cấu hình proxy trỏ tới `127.0.0.1:<port>`, nạp unpacked extension `dist/extension/`.
 5. Đăng ký `context.route("**/*")` trước navigation.
 6. Điều hướng synthetic HTTPS tới `https://cd.huemed-univ.edu.vn/giangvien/Teaching/MiddleCourseMarkInput/2026-2027.1.AUD35A.001/` và `https://example.com/`.
 7. Đối chiếu route log với proxy CONNECT/HTTP log: xác nhận cả hai trang được fulfill từ bộ nhớ và **không phát sinh `CONNECT` tới proxy**.
 8. Chạy Negative route probe tới `https://blocked.invalid/` và xác nhận bị `context.route()` abort.
-9. Xuất báo cáo và log tách biệt vào `tools/aud35-harness/reports/` (bị ignore bởi `tools/aud35-harness/.gitignore`).
+9. Xuất báo cáo và log tách biệt vào `<runtimeRoot>/runs/<runId>/reports/` ngoài repository (tuyệt đối không ghi vào `tools/aud35-harness/reports/` hay `.profile/`).
 
 ---
 
 ## 7. Đọc Route Log, Proxy Log và Report
 
-Tất cả output runtime được lưu trong `tools/aud35-harness/reports/` (không bao giờ commit vào Git):
+Tất cả output runtime được lưu **ngoài repository** trong `<runtimeRoot>/runs/<runId>/reports/` (mặc định `<os.tmpdir()>/tdytools-aud35-runtime`, tùy biến bằng `AUD35_RUNTIME_DIR`, không bao giờ commit vào Git):
 
 | File | Nội dung |
 | --- | --- |
@@ -171,7 +171,7 @@ npm run phase2:d   # Scenario D — Wrong-Origin (GET https://example.com/ blank
 2. Quay về tab fixture và **click thật vào biểu tượng TdyTools trên thanh toolbar** (không gọi handler nội bộ hay synthetic event).
 3. **Quan sát theo từng kịch bản (chỉ read-only, TUYỆT ĐỐI KHÔNG bấm Lưu / Save)**:
    - **Scenario A/B/C — Call site `1170` (`application/xml`) & `2479` (`text/html`)**:
-     - Trên trang synthetic `MiddleCourseMarkInput`, sau khi modal TdyTools mở ra, kéo thả file synthetic được harness tạo sẵn tại `tools/aud35-harness/reports/synthetic-aud35-read-only.xlsx` vào vùng dropzone.
+     - Trên trang synthetic `MiddleCourseMarkInput`, sau khi modal TdyTools mở ra, kéo thả file synthetic được harness tạo sẵn trong `<runtimeRoot>/runs/<runId>/fixtures/synthetic-aud35-read-only.xlsx` (đường dẫn chính xác được in khi khởi chạy) vào vùng dropzone.
      - Quan sát việc phân tích OOXML (`1170`, `application/xml`) và xem trước đa cột `KT1` + `KT2` kích hoạt `prefetchColumn("2")` (`2479`, `text/html`).
      - **Dừng ở bước Xem trước (Preview). KHÔNG bấm nút Lưu.**
    - **Scenario A/B/C — Call site `1408` (`text/html`)**:
@@ -244,12 +244,13 @@ Khi thực hiện ở Phase 2 trong cửa sổ Playwright Chromium headed:
 
 ## 13. Dừng Harness & Xóa Profile Tạm
 
-- Để dừng harness đang chạy ở chế độ Phase 2: đóng cửa sổ trình duyệt hoặc nhấn `Ctrl+C` trong terminal (harness sẽ tự đóng local proxy và lưu log vào `reports/`).
-- Để xóa Chromium profile tạm:
+- Để dừng harness đang chạy ở chế độ Phase 2: đóng cửa sổ trình duyệt hoặc nhấn `Ctrl+C` trong terminal (harness sẽ tự đóng local proxy và lưu log vào `<runtimeRoot>/runs/<runId>/reports/` ngoài repository).
+- Để xóa Chromium profile tạm trong thư mục runtime ngoài repository (bảo toàn toàn bộ `reports/`, `fixtures/`, `traces/` và từ chối mọi đường dẫn nằm trong repo hoặc symlink):
 
 ```bash
 cd tools/aud35-harness
 npm run clean:profile
 ```
 
-- Các thư mục `node_modules/`, `reports/`, `.profile/` và `*.log` đều nằm trong `tools/aud35-harness/.gitignore` nên sẽ không làm bẩn working tree.
+- Lệnh trên gọi `clean-runtime-profiles.mjs` (đã thay thế inline `rmSync('.profile')` cũ ở AUD-36).
+- Các thư mục `node_modules/`, `reports/`, `.profile/` và `*.log` đều nằm trong `tools/aud35-harness/.gitignore` và không được track trong Git. Lưu ý: nếu bạn vẫn muốn giữ bản sao vật lý cũ của `.profile/` trên máy cục bộ khi pull commit gỡ tracking (`git rm -r --cached`), hãy sao lưu ra ngoài repo trước khi `git pull`.

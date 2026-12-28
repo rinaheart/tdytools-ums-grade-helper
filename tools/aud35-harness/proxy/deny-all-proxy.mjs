@@ -36,6 +36,11 @@ export function createDenyAllProxy(options = {}) {
   let state = PROXY_STATES.NOT_STARTED;
   let startError = null;
   let reqSeq = 0;
+  let everStarted = false;
+  let startCount = 0;
+  let startedAt = null;
+  let stoppedAt = null;
+  const lifecycleTransitions = [];
 
   function nextRequestId(kind) {
     reqSeq += 1;
@@ -113,6 +118,14 @@ export function createDenyAllProxy(options = {}) {
           lastBoundPort = boundPort;
           state = PROXY_STATES.STARTED;
           startError = null;
+          everStarted = true;
+          startCount += 1;
+          startedAt = new Date().toISOString();
+          lifecycleTransitions.push({
+            state: PROXY_STATES.STARTED,
+            port: boundPort,
+            timestamp: startedAt,
+          });
           resolve();
         });
       });
@@ -121,6 +134,11 @@ export function createDenyAllProxy(options = {}) {
       startError = err?.message || String(err);
       server = null;
       boundPort = null;
+      lifecycleTransitions.push({
+        state: PROXY_STATES.START_FAILED,
+        error: startError,
+        timestamp: new Date().toISOString(),
+      });
       throw err;
     }
 
@@ -131,6 +149,11 @@ export function createDenyAllProxy(options = {}) {
     if (!server) {
       if (state === PROXY_STATES.STARTED) {
         state = PROXY_STATES.STOPPED;
+        stoppedAt = new Date().toISOString();
+        lifecycleTransitions.push({
+          state: PROXY_STATES.STOPPED,
+          timestamp: stoppedAt,
+        });
       }
       return;
     }
@@ -143,7 +166,14 @@ export function createDenyAllProxy(options = {}) {
         srv.closeAllConnections();
       }
     });
-    state = PROXY_STATES.STOPPED;
+    if (everStarted) {
+      state = PROXY_STATES.STOPPED;
+      stoppedAt = new Date().toISOString();
+      lifecycleTransitions.push({
+        state: PROXY_STATES.STOPPED,
+        timestamp: stoppedAt,
+      });
+    }
   }
 
   function getAddress() {
@@ -171,6 +201,11 @@ export function createDenyAllProxy(options = {}) {
       boundLoopback: host === "127.0.0.1" && Number.isInteger(port) && port > 0,
       hasForwardingCodePath: false,
       startError,
+      everStarted,
+      startCount,
+      startedAt,
+      stoppedAt,
+      lifecycleTransitions: lifecycleTransitions.map((t) => ({ ...t })),
     };
   }
 

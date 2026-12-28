@@ -8,38 +8,79 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const HARNESS_ROOT = path.resolve(__dirname);
 export const REPO_ROOT = path.resolve(HARNESS_ROOT, "..", "..");
 
-function normalizeRealOrResolved(targetPath) {
-  const resolved = path.resolve(targetPath);
-  if (fs.existsSync(resolved)) {
-    try {
-      return fs.realpathSync(resolved);
-    } catch (_) {
-      return resolved;
-    }
+function resolveConfinementPath(targetPath, maxHops = 40) {
+  if (typeof targetPath !== "string" || !targetPath.trim()) {
+    throw new Error("AUD35 runtime directory path must be a non-empty string.");
   }
-  // Walk up to deepest existing ancestor to resolve symlinks cleanly
-  const parent = path.dirname(resolved);
-  if (parent && parent !== resolved && fs.existsSync(parent)) {
-    try {
-      return path.join(fs.realpathSync(parent), path.basename(resolved));
-    } catch (_) {
-      return resolved;
-    }
+  if (targetPath.includes("\0")) {
+    throw new Error("Refusing AUD35 runtime path containing null byte.");
   }
-  return resolved;
+
+  let cur = path.resolve(targetPath);
+  const tail = [];
+
+  while (true) {
+    let stat;
+    try {
+      stat = fs.lstatSync(cur);
+    } catch (err) {
+      if (err && err.code === "ENOENT") {
+        const parent = path.dirname(cur);
+        if (parent === cur) {
+          return path.resolve(cur, ...tail);
+        }
+        tail.unshift(path.basename(cur));
+        cur = parent;
+        continue;
+      }
+      throw new Error(`Unable to inspect AUD35 runtime path "${cur}": ${err?.message || String(err)}`);
+    }
+
+    if (stat.isSymbolicLink()) {
+      if (maxHops <= 0) {
+        throw new Error(`Refusing AUD35 runtime path due to symlink loop or excessive indirection: "${targetPath}"`);
+      }
+      let nextBase;
+      try {
+        nextBase = fs.realpathSync(cur);
+      } catch (err) {
+        if (err && err.code === "ENOENT") {
+          // Dangling symlink: resolve its link target lexically relative to the symlink's directory
+          const linkTarget = fs.readlinkSync(cur);
+          if (linkTarget.includes("\0")) {
+            throw new Error(`Refusing AUD35 symlink target containing null byte: "${cur}"`);
+          }
+          nextBase = path.resolve(path.dirname(cur), linkTarget);
+        } else if (err && err.code === "ELOOP") {
+          throw new Error(`Refusing AUD35 runtime path due to symlink loop: "${cur}"`);
+        } else {
+          throw new Error(`Unable to resolve symlink "${cur}": ${err?.message || String(err)}`);
+        }
+      }
+      const nextFull = tail.length > 0 ? path.join(nextBase, ...tail) : nextBase;
+      return resolveConfinementPath(nextFull, maxHops - 1);
+    }
+
+    const realBase = fs.realpathSync(cur);
+    return tail.length > 0 ? path.resolve(realBase, ...tail) : realBase;
+  }
 }
 
 /**
  * Verifies that `candidatePath` is strictly OUTSIDE `repoRoot`.
- * Throws an explicit error if the path equals or resides inside the repository tree.
- * Never silently falls back to tracked `.profile/` or `reports/` directories.
+ * Throws an explicit error if the path equals or resides inside the repository tree,
+ * including multi-level non-existent paths through symlinks or dangling symlinks.
+ * Never silently falls back to legacy `.profile/` or `reports/` directories.
  */
 export function assertPathOutsideRepo(candidatePath, repoRoot = REPO_ROOT) {
   if (typeof candidatePath !== "string" || !candidatePath.trim()) {
     throw new Error("AUD35 runtime directory path must be a non-empty string.");
   }
-  const normalizedRepo = normalizeRealOrResolved(repoRoot);
-  const normalizedCandidate = normalizeRealOrResolved(candidatePath);
+  if (candidatePath.includes("\0")) {
+    throw new Error("Refusing AUD35 runtime path containing null byte.");
+  }
+  const normalizedRepo = resolveConfinementPath(repoRoot);
+  const normalizedCandidate = resolveConfinementPath(candidatePath);
   const rel = path.relative(normalizedRepo, normalizedCandidate);
   const isInsideOrSame = rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel));
   if (isInsideOrSame) {
@@ -122,12 +163,28 @@ export function createCampaignRuntime(options = {}) {
 
   /**
    * Removes ONLY a closed browser profile directory inside `profilesRoot`.
-   * Never deletes `reportsDir` or `fixturesDir`.
+   * Refuses symbolic links and never deletes `reportsDir`, `fixturesDir`, or `tracesDir`.
    */
   const cleanupProfileDir = (profileDir) => {
     if (!profileDir) return false;
-    const normalized = assertPathOutsideRepo(profileDir, repoRoot);
-    const rel = path.relative(profilesRoot, normalized);
+    const rawResolved = path.resolve(profileDir);
+    if (rawResolved.includes("\0")) {
+      throw new Error("Refusing to cleanup profile path containing null byte.");
+    }
+    try {
+      const lstat = fs.lstatSync(rawResolved);
+      if (lstat.isSymbolicLink()) {
+        throw new Error(`Refusing to cleanup symbolic link profile path: ${rawResolved}`);
+      }
+    } catch (err) {
+      if (!err || err.code !== "ENOENT") {
+        throw err;
+      }
+    }
+
+    const normalizedProfilesRoot = resolveConfinementPath(profilesRoot);
+    const normalized = assertPathOutsideRepo(rawResolved, repoRoot);
+    const rel = path.relative(normalizedProfilesRoot, normalized);
     if (!rel || rel.startsWith("..") || path.isAbsolute(rel)) {
       throw new Error(`Refusing to cleanup directory outside campaign profilesRoot: ${normalized}`);
     }
@@ -156,4 +213,79 @@ export function createCampaignRuntime(options = {}) {
     getTracePath,
     cleanupProfileDir,
   };
+}
+
+/**
+ * Safely removes only Chromium `profiles/` subdirectories under `<runtimeRoot>/runs/<runId>/profiles`.
+ * Strictly refuses any path inside the repository (including legacy `.profile/`), refuses symlinks,
+ * and preserves all `reports/`, `fixtures/`, and `traces/` directories.
+ */
+export function cleanExternalRuntimeProfiles(options = {}) {
+  const repoRoot = options.repoRoot ? path.resolve(options.repoRoot) : REPO_ROOT;
+  const runtimeRoot = resolveRuntimeRoot({
+    repoRoot,
+    runtimeDir: options.runtimeDir,
+  });
+  const runsDir = path.join(runtimeRoot, "runs");
+  const removedProfileDirs = [];
+  const preservedRuns = [];
+
+  if (!fs.existsSync(runsDir)) {
+    return { runtimeRoot, removedProfileDirs, preservedRuns };
+  }
+
+  const runsLstat = fs.lstatSync(runsDir);
+  if (runsLstat.isSymbolicLink() || !runsLstat.isDirectory()) {
+    throw new Error(`Refusing to clean profiles: "${runsDir}" is not a regular directory.`);
+  }
+
+  const normalizedRuntimeRoot = resolveConfinementPath(runtimeRoot);
+  for (const entry of fs.readdirSync(runsDir).sort()) {
+    const runPath = path.join(runsDir, entry);
+    let runStat;
+    try {
+      runStat = fs.lstatSync(runPath);
+    } catch (_) {
+      continue;
+    }
+    if (runStat.isSymbolicLink() || !runStat.isDirectory()) {
+      continue;
+    }
+    preservedRuns.push(entry);
+
+    const profilesDir = path.join(runPath, "profiles");
+    let profStat;
+    try {
+      profStat = fs.lstatSync(profilesDir);
+    } catch (err) {
+      if (err && err.code === "ENOENT") continue;
+      throw err;
+    }
+    if (profStat.isSymbolicLink() || !profStat.isDirectory()) {
+      throw new Error(`Refusing to clean profiles: "${profilesDir}" is not a regular directory.`);
+    }
+
+    const normalizedProfilesDir = assertPathOutsideRepo(profilesDir, repoRoot);
+    const relToRuntime = path.relative(normalizedRuntimeRoot, normalizedProfilesDir);
+    if (!relToRuntime || relToRuntime.startsWith("..") || path.isAbsolute(relToRuntime)) {
+      throw new Error(`Refusing to clean profiles outside runtimeRoot: "${normalizedProfilesDir}"`);
+    }
+
+    for (const child of fs.readdirSync(normalizedProfilesDir).sort()) {
+      const childPath = path.join(normalizedProfilesDir, child);
+      const childStat = fs.lstatSync(childPath);
+      if (childStat.isSymbolicLink()) {
+        throw new Error(`Refusing to delete symbolic link inside profiles dir: "${childPath}"`);
+      }
+      const normalizedChild = assertPathOutsideRepo(childPath, repoRoot);
+      const relToProfiles = path.relative(normalizedProfilesDir, normalizedChild);
+      if (!relToProfiles || relToProfiles.startsWith("..") || path.isAbsolute(relToProfiles)) {
+        throw new Error(`Refusing to delete entry outside profiles dir: "${normalizedChild}"`);
+      }
+      fs.rmSync(normalizedChild, { recursive: true, force: true });
+      removedProfileDirs.push(normalizedChild);
+    }
+  }
+
+  return { runtimeRoot, removedProfileDirs, preservedRuns };
 }

@@ -222,11 +222,21 @@ export function inspectProxyRuntimeState(proxy) {
   const httpLog = typeof proxy.getHttpLog === "function" ? proxy.getHttpLog() : null;
   const connectLog = typeof proxy.getConnectLog === "function" ? proxy.getConnectLog() : null;
   const logsAvailable = Array.isArray(httpLog) && Array.isArray(connectLog);
-  const startupVerified = VALID_ACTIVE_OR_COMPLETED_PROXY_STATES.has(state) && boundLoopback;
+  const everStarted = snapshot?.everStarted === true;
+  const startCount = Number.isInteger(snapshot?.startCount) ? snapshot.startCount : 0;
+  const startedAt = typeof snapshot?.startedAt === "string" && snapshot.startedAt.length > 0 ? snapshot.startedAt : null;
+  const stoppedAt = typeof snapshot?.stoppedAt === "string" && snapshot.stoppedAt.length > 0 ? snapshot.stoppedAt : null;
+  const proxyLifecycleVerified = everStarted && startCount >= 1 && Boolean(startedAt);
+  const startupVerified =
+    VALID_ACTIVE_OR_COMPLETED_PROXY_STATES.has(state) && boundLoopback && proxyLifecycleVerified;
 
   let reason = null;
-  if (!startupVerified) {
+  if (!VALID_ACTIVE_OR_COMPLETED_PROXY_STATES.has(state) || !boundLoopback) {
     reason = `Layer 2 proxy runtime state is "${state}" (boundLoopback=${boundLoopback}); empty logs cannot prove active proxy`;
+  } else if (!proxyLifecycleVerified) {
+    reason =
+      `Layer 2 proxy lifecycle proof missing for state "${state}" ` +
+      `(everStarted=${everStarted}, startCount=${startCount}, startedAt=${Boolean(startedAt)}); forged/unstarted state rejected`;
   } else if (!logsAvailable) {
     reason = "Layer 2 proxy HTTP or CONNECT runtime logs unavailable";
   } else if (forwardingStatus === "NOT_VERIFIED") {
@@ -239,6 +249,11 @@ export function inspectProxyRuntimeState(proxy) {
     proxyPresent: true,
     state,
     boundLoopback,
+    everStarted,
+    startCount,
+    startedAt,
+    stoppedAt,
+    proxyLifecycleVerified,
     forwardingStatus,
     hasForwardingCodePath: rawForwarding,
     httpLog,
