@@ -19,6 +19,7 @@ import {
   createBrowserSessionTracker,
   evaluateEgressSafetyGate,
 } from "./routing.mjs";
+import { createCampaignContextLifecycle } from "./session-lifecycle.mjs";
 
 const FAIL_CLOSED_HOST_RESOLVER_RULE = "MAP * ~NOTFOUND, EXCLUDE 127.0.0.1";
 
@@ -158,7 +159,7 @@ function createIsolatedWorldProbeExtension(extDir) {
   return extDir;
 }
 
-async function runScenarioMatrix({ scenarioId, xlsxEntries, probeExtDir, runtime, headlessNew, cleanupProfile }) {
+async function runScenarioMatrix({ scenarioId, xlsxEntries, probeExtDir, runtime, campaignLifecycle, headlessNew }) {
   const policy = SCENARIO_POLICIES[scenarioId];
   const profileDir = runtime.paths.customProfileDir("domparser-tt", scenarioId);
   prepareHardenedProfile(profileDir, { clean: true });
@@ -177,6 +178,12 @@ async function runScenarioMatrix({ scenarioId, xlsxEntries, probeExtDir, runtime
   const cspViolations = [];
 
   const sessionTracker = createBrowserSessionTracker(proxy);
+  const session = campaignLifecycle.createSession({
+    label: `domparser-tt-${scenarioId}`,
+    profileDir,
+    sessionTracker,
+  });
+  let closeOutcome = null;
 
   try {
     const launchOpts = buildChromiumLaunchOptions({
@@ -188,6 +195,7 @@ async function runScenarioMatrix({ scenarioId, xlsxEntries, probeExtDir, runtime
 
     sessionTracker.markStart();
     context = await chromium.launchPersistentContext(profileDir, launchOpts);
+    session.attachContext(context);
     browserVersion = context.browser()?.version() || "unknown";
 
     routingController = await attachStrictRouteIsolation(context, {
@@ -523,16 +531,12 @@ async function runScenarioMatrix({ scenarioId, xlsxEntries, probeExtDir, runtime
     domClobberingResult = evalResult.clobbering;
   } catch (err) {
     launchError = err?.message || String(err);
+    if (!context) {
+      session.markNoContextCreated(launchError);
+    }
   } finally {
-    let contextClosed = !context;
-    if (context) {
-      await context.close().then(() => { contextClosed = true; }).catch(() => {});
-    }
-    sessionTracker.markEnd({ closed: contextClosed });
+    closeOutcome = await session.closeContext();
     await proxy.stop();
-    if (cleanupProfile) {
-      runtime.cleanupProfileDir(profileDir);
-    }
   }
 
   const browserSession = sessionTracker.getEvidence();
@@ -564,11 +568,12 @@ async function runScenarioMatrix({ scenarioId, xlsxEntries, probeExtDir, runtime
     expectedCsp: policy.csp,
     status: launchError
       ? "BLOCKED"
-      : egressSafetyGate.passed && inertSubresourceLeakAttempts.length === 0
+      : egressSafetyGate.passed && inertSubresourceLeakAttempts.length === 0 && closeOutcome.contextClosed
         ? "PASS"
         : "FAIL",
     launchError,
     browserVersion,
+    contextLifecycle: closeOutcome,
     inertSubresourceLeakAttemptCount: inertSubresourceLeakAttempts.length,
     cspViolationCount: cspViolations.length,
     cspViolations,
@@ -590,6 +595,9 @@ export async function runDomParserAndTrustedTypesMatrix(options = {}) {
     runtimeDir: options.runtimeDir,
     runId: options.runId,
   });
+  const campaignLifecycle = createCampaignContextLifecycle(runtime, {
+    cleanupProfiles: cleanupProfile,
+  });
 
   // Generate & unpack synthetic XLSX XML entries strictly outside REPO_ROOT
   const xlsxPath = runtime.getFixturePath("domparser-matrix-read-only.xlsx");
@@ -607,13 +615,15 @@ export async function runDomParserAndTrustedTypesMatrix(options = {}) {
       xlsxEntries,
       probeExtDir,
       runtime,
+      campaignLifecycle,
       headlessNew,
-      cleanupProfile,
     });
   }
-  runtime.markCompleted({ browserContextClosed: true });
+  const lifecycleSummary = campaignLifecycle.finalize();
 
-  const allPassed = Object.values(scenarios).every((s) => s.status === "PASS");
+  const allPassed =
+    lifecycleSummary.runStatus === "COMPLETED" &&
+    Object.values(scenarios).every((s) => s.status === "PASS");
   const anyBlocked = Object.values(scenarios).some((s) => s.status === "BLOCKED");
   const overallStatus = allPassed ? "PASS" : anyBlocked ? "BLOCKED" : "FAIL";
 
@@ -631,7 +641,8 @@ export async function runDomParserAndTrustedTypesMatrix(options = {}) {
       runRoot: runtime.runRoot,
       reportsDir: runtime.reportsDir,
       reportPath,
-      profileCleanedAfterClose: cleanupProfile,
+      profileCleanedAfterClose: Boolean(lifecycleSummary.cleanedProfileDirs.length > 0),
+      lifecycle: lifecycleSummary,
     },
     environment: {
       nodeVersion: process.version,

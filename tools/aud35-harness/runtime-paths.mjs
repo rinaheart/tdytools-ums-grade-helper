@@ -11,6 +11,18 @@ export const REPO_ROOT = path.resolve(HARNESS_ROOT, "..", "..");
 export const RUN_LIFECYCLE_STATES = {
   ACTIVE: "ACTIVE",
   COMPLETED: "COMPLETED",
+  INCOMPLETE: "INCOMPLETE",
+};
+export const CONTEXT_CLOSURE_STATES = {
+  CONTEXT_CLOSED: "CONTEXT_CLOSED",
+  CLOSE_FAILED: "CLOSE_FAILED",
+  NO_CONTEXT_CREATED: "NO_CONTEXT_CREATED",
+  UNKNOWN: "UNKNOWN",
+};
+export const PROFILE_DISPOSITIONS = {
+  ACTIVE: "ACTIVE",
+  PROFILE_PRESERVED: "PROFILE_PRESERVED",
+  CLEANED_AFTER_COMPLETION: "CLEANED_AFTER_COMPLETION",
 };
 export const RUN_LIFECYCLE_FILENAME = "run-state.json";
 export const RUN_LIFECYCLE_SCHEMA = "aud36-run-lifecycle-v1";
@@ -232,7 +244,7 @@ function readLifecycleStateFile(lifecycleFile, expectedRunId) {
   if (parsed.schema !== RUN_LIFECYCLE_SCHEMA || parsed.runId !== expectedRunId) {
     return { valid: false, reason: "INVALID_LIFECYCLE_LOCK", state: parsed };
   }
-  if (parsed.status !== RUN_LIFECYCLE_STATES.ACTIVE && parsed.status !== RUN_LIFECYCLE_STATES.COMPLETED) {
+  if (!Object.values(RUN_LIFECYCLE_STATES).includes(parsed.status)) {
     return { valid: false, reason: "INVALID_LIFECYCLE_LOCK", state: parsed };
   }
   return { valid: true, reason: null, state: parsed };
@@ -266,47 +278,118 @@ export function createCampaignRuntime(options = {}) {
     label: "runRoot",
   });
   assertPathOutsideRepo(runRootPre, repoRoot);
-  fs.mkdirSync(runRootPre, { recursive: true });
-  const runRoot = assertPathWithin(runsRoot, runRootPre, { allowEqual: false, label: "runRoot" });
-  assertPathOutsideRepo(runRoot, repoRoot);
 
-  const makeContainedSubdir = (name, createNow) => {
-    assertSafeRelativeInput(name, { allowNested: false, label: "runtime subdir" });
-    const pre = assertPathWithin(runRoot, path.join(runRoot, name), {
-      allowEqual: false,
-      label: name,
-    });
-    assertPathOutsideRepo(pre, repoRoot);
-    if (createNow) {
-      fs.mkdirSync(pre, { recursive: true });
-      const post = assertPathWithin(runRoot, pre, { allowEqual: false, label: name });
-      assertPathOutsideRepo(post, repoRoot);
-      return post;
+  let runDirCreatedByThisCall = false;
+  try {
+    fs.mkdirSync(runRootPre);
+    runDirCreatedByThisCall = true;
+  } catch (err) {
+    if (err && err.code === "EEXIST") {
+      throw new Error(
+        `Refusing duplicate runId "${runId}": run directory already exists at "${runRootPre}". ` +
+          `Existing run data and lifecycle marker were preserved untouched.`
+      );
     }
-    return pre;
-  };
+    throw err;
+  }
 
-  const profilesRoot = makeContainedSubdir("profiles", true);
-  const reportsDir = makeContainedSubdir("reports", true);
-  const fixturesDir = makeContainedSubdir("fixtures", true);
-  let tracesDir = makeContainedSubdir("traces", false);
+  let runRoot;
+  let profilesRoot;
+  let reportsDir;
+  let fixturesDir;
+  let tracesDir;
+  let lifecycleFile;
+  let makeContainedSubdir;
 
-  const lifecycleFile = assertPathWithin(runRoot, path.join(runRoot, RUN_LIFECYCLE_FILENAME), {
-    allowEqual: false,
-    label: "lifecycleFile",
-  });
-  assertPathOutsideRepo(lifecycleFile, repoRoot);
-  const initialLifecycle = {
-    schema: RUN_LIFECYCLE_SCHEMA,
-    runId,
-    campaign: String(options.campaign || "aud35"),
-    status: RUN_LIFECYCLE_STATES.ACTIVE,
-    pid: process.pid,
-    startedAt: new Date().toISOString(),
-    completedAt: null,
-    browserContextClosed: false,
-  };
-  fs.writeFileSync(lifecycleFile, `${JSON.stringify(initialLifecycle, null, 2)}\n`, "utf8");
+  try {
+    runRoot = assertPathWithin(runsRoot, runRootPre, { allowEqual: false, label: "runRoot" });
+    assertPathOutsideRepo(runRoot, repoRoot);
+
+    makeContainedSubdir = (name, createNow) => {
+      assertSafeRelativeInput(name, { allowNested: false, label: "runtime subdir" });
+      const pre = assertPathWithin(runRoot, path.join(runRoot, name), {
+        allowEqual: false,
+        label: name,
+      });
+      assertPathOutsideRepo(pre, repoRoot);
+      if (createNow) {
+        fs.mkdirSync(pre, { recursive: true });
+        const post = assertPathWithin(runRoot, pre, { allowEqual: false, label: name });
+        assertPathOutsideRepo(post, repoRoot);
+        return post;
+      }
+      return pre;
+    };
+
+    profilesRoot = makeContainedSubdir("profiles", true);
+    reportsDir = makeContainedSubdir("reports", true);
+    fixturesDir = makeContainedSubdir("fixtures", true);
+    tracesDir = makeContainedSubdir("traces", false);
+
+    lifecycleFile = assertPathWithin(runRoot, path.join(runRoot, RUN_LIFECYCLE_FILENAME), {
+      allowEqual: false,
+      label: "lifecycleFile",
+    });
+    assertPathOutsideRepo(lifecycleFile, repoRoot);
+    const initialLifecycle = {
+      schema: RUN_LIFECYCLE_SCHEMA,
+      runId,
+      campaign: String(options.campaign || "aud35"),
+      status: RUN_LIFECYCLE_STATES.ACTIVE,
+      pid: process.pid,
+      startedAt: new Date().toISOString(),
+      completedAt: null,
+      incompleteAt: null,
+      browserContextClosed: false,
+      closureStatus: CONTEXT_CLOSURE_STATES.UNKNOWN,
+      profileDisposition: PROFILE_DISPOSITIONS.ACTIVE,
+      closeErrors: [],
+      contextSummary: {
+        createdCount: 0,
+        closedCount: 0,
+        closeFailedCount: 0,
+        noContextCreatedCount: 0,
+        unclosedCount: 0,
+      },
+    };
+    let lifecycleCreatedByThisCall = false;
+    try {
+      fs.writeFileSync(lifecycleFile, `${JSON.stringify(initialLifecycle, null, 2)}\n`, {
+        encoding: "utf8",
+        flag: "wx",
+      });
+      lifecycleCreatedByThisCall = true;
+    } catch (err) {
+      if (err && err.code === "EEXIST") {
+        const collisionErr = new Error(
+          `Refusing duplicate runId "${runId}": lifecycle marker already exists at "${lifecycleFile}". ` +
+            `Existing run data and lifecycle marker were preserved untouched.`
+        );
+        collisionErr.code = "EEXIST";
+        throw collisionErr;
+      }
+      throw err;
+    }
+    void lifecycleCreatedByThisCall;
+  } catch (err) {
+    const isCollision = Boolean(err && err.code === "EEXIST");
+    if (runDirCreatedByThisCall && !isCollision) {
+      try {
+        const lstat = fs.lstatSync(runRootPre);
+        if (!lstat.isSymbolicLink() && lstat.isDirectory()) {
+          const safePartial = assertPathWithin(runsRoot, runRootPre, {
+            allowEqual: false,
+            label: "partialRunRoot",
+          });
+          assertPathOutsideRepo(safePartial, repoRoot);
+          fs.rmSync(safePartial, { recursive: true, force: true });
+        }
+      } catch (_) {
+        // Fail closed: do not mask original allocation error
+      }
+    }
+    throw err;
+  }
 
   const resolveChildUnderBase = (baseDir, rawParts, label) => {
     if (!Array.isArray(rawParts) || rawParts.length === 0) {
@@ -358,8 +441,12 @@ export function createCampaignRuntime(options = {}) {
   };
 
   /**
-   * Removes ONLY a closed browser profile directory strictly inside `profilesRoot`.
-   * Refuses symbolic links and never deletes `reportsDir`, `fixturesDir`, or `tracesDir`.
+   * Removes ONLY a closed browser profile directory strictly inside `profilesRoot`
+   * AND only after this run's `run-state.json` is verified `COMPLETED` with
+   * `browserContextClosed === true`, `closureStatus === "CONTEXT_CLOSED"`, valid `completedAt`,
+   * and zero `closeErrors`.
+   * Refuses symbolic links, paths from other runs, ACTIVE/INCOMPLETE/invalid runs, and
+   * never deletes `reportsDir`, `fixturesDir`, or `tracesDir`.
    */
   const cleanupProfileDir = (profileDir) => {
     if (!profileDir) return false;
@@ -384,6 +471,49 @@ export function createCampaignRuntime(options = {}) {
       label: "cleanupProfileDir",
     });
     assertPathOutsideRepo(normalized, repoRoot);
+
+    // Fail-closed lifecycle gate: NEVER delete a profile while run is ACTIVE, INCOMPLETE,
+    // missing/invalid/symlinked lock, or lacking verified CONTEXT_CLOSED evidence.
+    // Check containment on lifecycleFile AND run lstatSync via readLifecycleStateFile(lifecycleFile)
+    // on the unresolved path so even intra-runRoot symlinks are strictly rejected.
+    assertPathWithin(runRoot, lifecycleFile, {
+      allowEqual: false,
+      label: "lifecycleFile",
+    });
+    assertPathOutsideRepo(lifecycleFile, repoRoot);
+    const lockCheck = readLifecycleStateFile(lifecycleFile, runId);
+    if (!lockCheck.valid) {
+      throw new Error(
+        `Refusing cleanupProfileDir for run "${runId}": invalid lifecycle marker (${lockCheck.reason}).`
+      );
+    }
+    if (lockCheck.state.status === RUN_LIFECYCLE_STATES.ACTIVE) {
+      throw new Error(
+        `Refusing cleanupProfileDir while run "${runId}" is still ACTIVE (confirm BrowserContext closure and markCompleted first).`
+      );
+    }
+    if (lockCheck.state.status !== RUN_LIFECYCLE_STATES.COMPLETED) {
+      throw new Error(
+        `Refusing cleanupProfileDir while run "${runId}" status is "${lockCheck.state.status}" ` +
+          `(closureStatus=${lockCheck.state.closureStatus || CONTEXT_CLOSURE_STATES.UNKNOWN}; profile preserved).`
+      );
+    }
+    const hasCloseErrors =
+      Array.isArray(lockCheck.state.closeErrors) && lockCheck.state.closeErrors.length > 0;
+    const hasValidCompletedAt =
+      typeof lockCheck.state.completedAt === "string" && lockCheck.state.completedAt.trim().length > 0;
+    if (
+      lockCheck.state.browserContextClosed !== true ||
+      lockCheck.state.closureStatus !== CONTEXT_CLOSURE_STATES.CONTEXT_CLOSED ||
+      !hasValidCompletedAt ||
+      hasCloseErrors
+    ) {
+      throw new Error(
+        `Refusing cleanupProfileDir for run "${runId}": BrowserContext closure not verified ` +
+          `(closureStatus=${lockCheck.state.closureStatus || CONTEXT_CLOSURE_STATES.UNKNOWN}).`
+      );
+    }
+
     fs.rmSync(normalized, { recursive: true, force: true });
     return true;
   };
@@ -397,30 +527,111 @@ export function createCampaignRuntime(options = {}) {
   };
 
   /**
-   * Marks the campaign run COMPLETED only after BrowserContext/process closure is confirmed.
+   * Marks the campaign run COMPLETED only after ALL created BrowserContexts are confirmed closed.
+   * Rejects NO_CONTEXT_CREATED, CLOSE_FAILED, UNKNOWN, missing closure proof, or INCOMPLETE runs.
    */
-  const markCompleted = ({ browserContextClosed = false } = {}) => {
+  const markCompleted = ({
+    browserContextClosed = false,
+    closureStatus = CONTEXT_CLOSURE_STATES.CONTEXT_CLOSED,
+    contextSummary = null,
+  } = {}) => {
     if (browserContextClosed !== true) {
       throw new Error(
         `Refusing to mark run "${runId}" COMPLETED before browserContextClosed is confirmed true.`
       );
     }
-    const verifiedFile = assertPathWithin(runRoot, lifecycleFile, {
+    if (closureStatus !== CONTEXT_CLOSURE_STATES.CONTEXT_CLOSED) {
+      throw new Error(
+        `Refusing to mark run "${runId}" COMPLETED with closureStatus="${closureStatus}" (expected CONTEXT_CLOSED).`
+      );
+    }
+    if (contextSummary && typeof contextSummary === "object") {
+      if ((contextSummary.closeFailedCount || 0) > 0) {
+        throw new Error(
+          `Refusing to mark run "${runId}" COMPLETED when closeFailedCount=${contextSummary.closeFailedCount}.`
+        );
+      }
+      if ((contextSummary.closedCount || 0) < (contextSummary.createdCount || 0)) {
+        throw new Error(
+          `Refusing to mark run "${runId}" COMPLETED when closedCount=${contextSummary.closedCount} < createdCount=${contextSummary.createdCount}.`
+        );
+      }
+    }
+    assertPathWithin(runRoot, lifecycleFile, {
       allowEqual: false,
       label: "lifecycleFile",
     });
-    assertPathOutsideRepo(verifiedFile, repoRoot);
-    const current = readLifecycleStateFile(verifiedFile, runId);
+    assertPathOutsideRepo(lifecycleFile, repoRoot);
+    const current = readLifecycleStateFile(lifecycleFile, runId);
     if (!current.valid) {
       throw new Error(`Refusing to overwrite invalid lifecycle marker for "${runId}": ${current.reason}`);
+    }
+    if (current.state.status === RUN_LIFECYCLE_STATES.INCOMPLETE) {
+      throw new Error(
+        `Refusing to mark INCOMPLETE run "${runId}" as COMPLETED (closureStatus=${current.state.closureStatus || CONTEXT_CLOSURE_STATES.UNKNOWN}).`
+      );
     }
     const updated = {
       ...current.state,
       status: RUN_LIFECYCLE_STATES.COMPLETED,
       completedAt: current.state.completedAt || new Date().toISOString(),
+      incompleteAt: null,
       browserContextClosed: true,
+      closureStatus: CONTEXT_CLOSURE_STATES.CONTEXT_CLOSED,
+      closeErrors: [],
+      contextSummary: contextSummary ? { ...contextSummary } : current.state.contextSummary,
     };
-    fs.writeFileSync(verifiedFile, `${JSON.stringify(updated, null, 2)}\n`, "utf8");
+    fs.writeFileSync(lifecycleFile, `${JSON.stringify(updated, null, 2)}\n`, "utf8");
+    return updated;
+  };
+
+  /**
+   * Marks the campaign run INCOMPLETE and records PROFILE_PRESERVED when BrowserContext
+   * closure failed, is unknown, or no BrowserContext was created.
+   */
+  const markIncomplete = ({
+    closureStatus = CONTEXT_CLOSURE_STATES.UNKNOWN,
+    reason = null,
+    closeErrors = [],
+    contextSummary = null,
+    profileDisposition = PROFILE_DISPOSITIONS.PROFILE_PRESERVED,
+  } = {}) => {
+    const allowedIncompleteClosure = new Set([
+      CONTEXT_CLOSURE_STATES.CLOSE_FAILED,
+      CONTEXT_CLOSURE_STATES.NO_CONTEXT_CREATED,
+      CONTEXT_CLOSURE_STATES.UNKNOWN,
+    ]);
+    if (!allowedIncompleteClosure.has(closureStatus)) {
+      throw new Error(
+        `Refusing to mark run "${runId}" INCOMPLETE with invalid closureStatus="${closureStatus}".`
+      );
+    }
+    assertPathWithin(runRoot, lifecycleFile, {
+      allowEqual: false,
+      label: "lifecycleFile",
+    });
+    assertPathOutsideRepo(lifecycleFile, repoRoot);
+    const current = readLifecycleStateFile(lifecycleFile, runId);
+    if (!current.valid) {
+      throw new Error(`Refusing to overwrite invalid lifecycle marker for "${runId}": ${current.reason}`);
+    }
+    const normalizedErrors = Array.isArray(closeErrors)
+      ? closeErrors.map((e) => (typeof e === "string" ? { error: e } : { ...e }))
+      : [];
+    const updated = {
+      ...current.state,
+      status: RUN_LIFECYCLE_STATES.INCOMPLETE,
+      completedAt: null,
+      incompleteAt: new Date().toISOString(),
+      browserContextClosed: false,
+      closureStatus,
+      profileDisposition: PROFILE_DISPOSITIONS.PROFILE_PRESERVED,
+      requestedProfileDisposition: profileDisposition,
+      reason: reason !== null && reason !== undefined ? String(reason) : null,
+      closeErrors: normalizedErrors,
+      contextSummary: contextSummary ? { ...contextSummary } : current.state.contextSummary,
+    };
+    fs.writeFileSync(lifecycleFile, `${JSON.stringify(updated, null, 2)}\n`, "utf8");
     return updated;
   };
 
@@ -448,6 +659,7 @@ export function createCampaignRuntime(options = {}) {
     cleanupProfileDir,
     getLifecycleState,
     markCompleted,
+    markIncomplete,
   };
 }
 
@@ -522,9 +734,13 @@ export function cleanExternalRuntimeProfiles(options = {}) {
       skippedRuns.push({ runId: entry, reason: "ACTIVE_RUN" });
       continue;
     }
+    const hasCloseErrors =
+      Array.isArray(lockCheck.state.closeErrors) && lockCheck.state.closeErrors.length > 0;
     if (
       lockCheck.state.status !== RUN_LIFECYCLE_STATES.COMPLETED ||
       lockCheck.state.browserContextClosed !== true ||
+      lockCheck.state.closureStatus !== CONTEXT_CLOSURE_STATES.CONTEXT_CLOSED ||
+      hasCloseErrors ||
       typeof lockCheck.state.completedAt !== "string" ||
       !lockCheck.state.completedAt.trim()
     ) {

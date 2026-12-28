@@ -13,6 +13,7 @@ import {
   createBrowserSessionTracker,
   evaluateEgressSafetyGate,
 } from "./routing.mjs";
+import { createCampaignContextLifecycle } from "./session-lifecycle.mjs";
 
 const FAIL_CLOSED_HOST_RESOLVER_RULE = "MAP * ~NOTFOUND, EXCLUDE 127.0.0.1";
 
@@ -87,6 +88,7 @@ export async function runSingleMv3IdleCycle({
   idleWindowMs = 42000,
   artifacts,
   runtime,
+  campaignLifecycle = null,
   headlessNew = true,
   cleanupProfile = true,
 }) {
@@ -110,6 +112,15 @@ export async function runSingleMv3IdleCycle({
   let activeSwCountAtEndOfIdle = null;
 
   const sessionTracker = createBrowserSessionTracker(proxy);
+  const ownsLifecycle = !campaignLifecycle;
+  const activeLifecycle =
+    campaignLifecycle || createCampaignContextLifecycle(runtime, { cleanupProfiles: cleanupProfile });
+  const session = activeLifecycle.createSession({
+    label: `mv3-soak-cycle-${cycleIndex}`,
+    profileDir,
+    sessionTracker,
+  });
+  let closeOutcome = null;
 
   try {
     const launchOpts = buildChromiumLaunchOptions({
@@ -121,6 +132,7 @@ export async function runSingleMv3IdleCycle({
 
     sessionTracker.markStart();
     context = await chromium.launchPersistentContext(profileDir, launchOpts);
+    session.attachContext(context);
     browserVersion = context.browser()?.version() || "unknown";
 
     routingController = await attachStrictRouteIsolation(context, {
@@ -170,15 +182,14 @@ export async function runSingleMv3IdleCycle({
     activeSwCountAtEndOfIdle = context.serviceWorkers().filter(isExtensionBackgroundWorker).length;
   } catch (err) {
     launchError = err?.message || String(err);
-  } finally {
-    let contextClosed = !context;
-    if (context) {
-      await context.close().then(() => { contextClosed = true; }).catch(() => {});
+    if (!context) {
+      session.markNoContextCreated(launchError);
     }
-    sessionTracker.markEnd({ closed: contextClosed });
+  } finally {
+    closeOutcome = await session.closeContext();
     await proxy.stop();
-    if (cleanupProfile) {
-      runtime.cleanupProfileDir(profileDir);
+    if (ownsLifecycle) {
+      activeLifecycle.finalize();
     }
   }
 
@@ -200,9 +211,14 @@ export async function runSingleMv3IdleCycle({
     cycleIndex,
     startedAt,
     finishedAt: new Date().toISOString(),
-    status: launchError ? "BLOCKED" : egressSafetyGate.passed && Boolean(workerUrl) ? "PASS" : "FAIL",
+    status: launchError
+      ? "BLOCKED"
+      : egressSafetyGate.passed && Boolean(workerUrl) && closeOutcome.contextClosed
+        ? "PASS"
+        : "FAIL",
     launchError,
     browserVersion,
+    contextLifecycle: closeOutcome,
     extensionServiceWorkerUrl: workerUrl,
     idleWindowRequestedMs: idleWindowMs,
     idleObservedMs,
@@ -236,6 +252,9 @@ export async function runMv3LifecycleSoak(options = {}) {
     runtimeDir: options.runtimeDir,
     runId: options.runId,
   });
+  const campaignLifecycle = createCampaignContextLifecycle(runtime, {
+    cleanupProfiles: cleanupProfile,
+  });
 
   const reportPath = options.reportPath || runtime.getReportPath("mv3-lifecycle-soak-report.json");
   let existingCycles = [];
@@ -257,6 +276,7 @@ export async function runMv3LifecycleSoak(options = {}) {
       idleWindowMs,
       artifacts,
       runtime,
+      campaignLifecycle,
       headlessNew,
       cleanupProfile,
     });
@@ -278,7 +298,7 @@ export async function runMv3LifecycleSoak(options = {}) {
         runRoot: runtime.runRoot,
         reportsDir: runtime.reportsDir,
         reportPath,
-        profileCleanedAfterClose: cleanupProfile,
+        profileCleanedAfterClose: false,
       },
       environment: {
         nodeVersion: process.version,
@@ -302,8 +322,15 @@ export async function runMv3LifecycleSoak(options = {}) {
     writeJsonFile(reportPath, partialReport);
   }
 
-  runtime.markCompleted({ browserContextClosed: true });
-  return JSON.parse(fs.readFileSync(reportPath, "utf8"));
+  const lifecycleSummary = campaignLifecycle.finalize();
+  const finalReport = JSON.parse(fs.readFileSync(reportPath, "utf8"));
+  finalReport.runtime.lifecycle = lifecycleSummary;
+  finalReport.runtime.profileCleanedAfterClose = Boolean(lifecycleSummary.cleanedProfileDirs.length > 0);
+  if (lifecycleSummary.runStatus !== "COMPLETED" && finalReport.overallObservationStatus === "PASS") {
+    finalReport.overallObservationStatus = "FAIL";
+  }
+  writeJsonFile(reportPath, finalReport);
+  return finalReport;
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

@@ -21,6 +21,7 @@ import {
   evaluateEgressSafetyGate,
   inspectProxyRuntimeState,
 } from "./routing.mjs";
+import { createCampaignContextLifecycle } from "./session-lifecycle.mjs";
 
 const FAIL_CLOSED_HOST_RESOLVER_RULE = "MAP * ~NOTFOUND, EXCLUDE 127.0.0.1";
 
@@ -354,7 +355,7 @@ async function runTenThousandEventTelemetryStress() {
 /**
  * H5: Real Chromium E2E Fault Injection + 1-to-1 Proxy Request-Id Correlation + Unit Fault Matrix.
  */
-async function runFaultInjectionSuite({ runtime, headlessNew, cleanupProfile }) {
+async function runFaultInjectionSuite({ runtime, campaignLifecycle, headlessNew }) {
   const cases = [];
   const addCase = (id, category, outcome, detail) => {
     cases.push({ id, category, status: outcome, detail });
@@ -366,7 +367,15 @@ async function runFaultInjectionSuite({ runtime, headlessNew, cleanupProfile }) 
     prepareHardenedProfile(profileDir, { clean: true });
     const proxy = createDenyAllProxy();
     const proxyAddr = await proxy.start();
+    const sessionTracker = createBrowserSessionTracker(proxy);
+    const session = campaignLifecycle.createSession({
+      label: "fault-01-e2e-proxy-1to1",
+      profileDir,
+      sessionTracker,
+    });
     let context = null;
+    let fault1Result = null;
+    let closeOutcome = null;
     try {
       const launchOpts = buildChromiumLaunchOptions({
         extensionDir: path.join(REPO_ROOT, "dist", "extension"),
@@ -374,7 +383,9 @@ async function runFaultInjectionSuite({ runtime, headlessNew, cleanupProfile }) 
         headlessNew,
       });
       launchOpts.args = [...launchOpts.args, `--host-resolver-rules=${FAIL_CLOSED_HOST_RESOLVER_RULE}`];
+      sessionTracker.markStart();
       context = await chromium.launchPersistentContext(profileDir, launchOpts);
+      session.attachContext(context);
 
       // Attach response observer (NO route interception so HTTP reaches Layer 2 deny-all proxy directly)
       const observedResponses = [];
@@ -416,19 +427,32 @@ async function runFaultInjectionSuite({ runtime, headlessNew, cleanupProfile }) 
         classified.ambiguousProxyResponses.length === 0 &&
         classified.remoteNonProductionResponses.length === 0;
 
-      addCase("fault-01-real-chromium-e2e-proxy-1to1", "real-chromium", ok ? "PASS" : "FAIL", {
-        status1: res1?.status(),
-        status2: res2?.status(),
-        requestId1: id1,
-        requestId2: id2,
-        corroboratedCount: classified.proxyGeneratedDenialResponses.length,
-        ambiguousCount: classified.ambiguousProxyResponses.length,
-      });
+      fault1Result = {
+        ok,
+        detail: {
+          status1: res1?.status(),
+          status2: res2?.status(),
+          requestId1: id1,
+          requestId2: id2,
+          corroboratedCount: classified.proxyGeneratedDenialResponses.length,
+          ambiguousCount: classified.ambiguousProxyResponses.length,
+        },
+      };
+    } catch (err) {
+      if (!context) {
+        session.markNoContextCreated(err?.message || String(err));
+      }
+      fault1Result = { ok: false, detail: { error: err?.message || String(err) } };
     } finally {
-      if (context) await context.close().catch(() => {});
+      closeOutcome = await session.closeContext();
       await proxy.stop();
-      if (cleanupProfile) runtime.cleanupProfileDir(profileDir);
     }
+    addCase(
+      "fault-01-real-chromium-e2e-proxy-1to1",
+      "real-chromium",
+      fault1Result.ok && closeOutcome.contextClosed ? "PASS" : "FAIL",
+      { ...fault1Result.detail, closureStatus: closeOutcome.closureStatus }
+    );
   }
 
   // Fault 2: Real proxy port conflict -> START_FAILED state
@@ -451,24 +475,46 @@ async function runFaultInjectionSuite({ runtime, headlessNew, cleanupProfile }) 
     });
   }
 
-  // Fault 3: Browser launch failure with invalid executablePath -> cleanly caught -> metrics NOT OBSERVED & gate FAIL
+  // Fault 3: Browser launch failure with invalid executablePath -> NO_CONTEXT_CREATED & metrics NOT OBSERVED & gate FAIL
   {
+    const badExecDir = runtime.paths.customProfileDir("fault-injection", "bad-exec");
+    const session = campaignLifecycle.createSession({
+      label: "fault-03-browser-launch-failure",
+      profileDir: badExecDir,
+      expectedLaunchFailure: true,
+    });
     let errMsg = null;
+    let unexpectedContext = null;
     try {
-      await chromium.launchPersistentContext(runtime.paths.customProfileDir("fault-injection", "bad-exec"), {
+      unexpectedContext = await chromium.launchPersistentContext(badExecDir, {
         executablePath: "/nonexistent/aud35-missing-chromium-binary",
         headless: true,
       });
+      session.attachContext(unexpectedContext);
     } catch (err) {
       errMsg = err?.message || String(err);
+      if (!unexpectedContext) {
+        session.markNoContextCreated(errMsg);
+      }
+    } finally {
+      if (unexpectedContext) {
+        await session.closeContext();
+      }
     }
+    const f3Outcome = session.getOutcome();
     const metrics = buildTelemetryMetrics({ routingController: null, proxy: null, browserSessionObserved: false });
     const gate = evaluateEgressSafetyGate(metrics, { proxyForwardingCodePath: false });
-    addCase("fault-03-browser-launch-failure-not-observed", "browser-fault", Boolean(errMsg) && !gate.passed ? "PASS" : "FAIL", {
-      launchFailedAsExpected: Boolean(errMsg),
-      gatePassed: gate.passed,
-      nonProdStatus: metrics.observedNonProductionHttpResponseCount.status,
-    });
+    addCase(
+      "fault-03-browser-launch-failure-not-observed",
+      "browser-fault",
+      Boolean(errMsg) && f3Outcome.closureStatus === "NO_CONTEXT_CREATED" && !gate.passed ? "PASS" : "FAIL",
+      {
+        launchFailedAsExpected: Boolean(errMsg),
+        closureStatus: f3Outcome.closureStatus,
+        gatePassed: gate.passed,
+        nonProdStatus: metrics.observedNonProductionHttpResponseCount.status,
+      }
+    );
   }
 
   // Fault 4: Real Chromium navigation timeout on slow/hanging route + mid-session context close handling
@@ -477,9 +523,16 @@ async function runFaultInjectionSuite({ runtime, headlessNew, cleanupProfile }) 
     prepareHardenedProfile(profileDir, { clean: true });
     const proxy = createDenyAllProxy();
     const proxyAddr = await proxy.start();
+    const sessionTracker = createBrowserSessionTracker(proxy);
+    const session = campaignLifecycle.createSession({
+      label: "fault-04-nav-timeout-close",
+      profileDir,
+      sessionTracker,
+    });
     let context = null;
     let timedOut = false;
     let postCloseErrorCaught = false;
+    let midClose = null;
     try {
       const launchOpts = buildChromiumLaunchOptions({
         extensionDir: path.join(REPO_ROOT, "dist", "extension"),
@@ -487,7 +540,9 @@ async function runFaultInjectionSuite({ runtime, headlessNew, cleanupProfile }) 
         headlessNew,
       });
       launchOpts.args = [...launchOpts.args, `--host-resolver-rules=${FAIL_CLOSED_HOST_RESOLVER_RULE}`];
+      sessionTracker.markStart();
       context = await chromium.launchPersistentContext(profileDir, launchOpts);
+      session.attachContext(context);
       await context.route("**/*", async (route) => {
         if (route.request().url().includes("hang-test.invalid")) {
           // Intentionally delay longer than goto timeout, then abort cleanly if still open
@@ -503,23 +558,29 @@ async function runFaultInjectionSuite({ runtime, headlessNew, cleanupProfile }) 
       } catch (err) {
         timedOut = /Timeout/i.test(err?.message || "");
       }
-      await context.close();
+      midClose = await session.closeContext();
       context = null;
-      try {
-        await page.title();
-      } catch (_) {
-        postCloseErrorCaught = true;
+      if (midClose.contextClosed) {
+        try {
+          await page.title();
+        } catch (_) {
+          postCloseErrorCaught = true;
+        }
+      }
+    } catch (err) {
+      if (!context) {
+        session.markNoContextCreated(err?.message || String(err));
       }
     } finally {
-      if (context) await context.close().catch(() => {});
+      await session.closeContext();
       await proxy.stop();
-      if (cleanupProfile) runtime.cleanupProfileDir(profileDir);
     }
+    const finalClose = session.getOutcome();
     addCase(
       "fault-04-navigation-timeout-and-mid-session-close",
       "real-chromium",
-      timedOut && postCloseErrorCaught ? "PASS" : "FAIL",
-      { timedOut, postCloseErrorCaught }
+      timedOut && postCloseErrorCaught && finalClose.contextClosed ? "PASS" : "FAIL",
+      { timedOut, postCloseErrorCaught, closureStatus: finalClose.closureStatus }
     );
   }
 
@@ -546,7 +607,7 @@ async function runFaultInjectionSuite({ runtime, headlessNew, cleanupProfile }) 
  * at 1440x900, 390x844, and 360x800 across synthetic UMS fixtures and the
  * repository's read-only preview UI (served strictly in-memory via Layer 1).
  */
-async function runResponsiveAndA11yAudit({ runtime, headlessNew, cleanupProfile }) {
+async function runResponsiveAndA11yAudit({ runtime, campaignLifecycle, headlessNew }) {
   const viewports = [
     { name: "desktop-1440x900", width: 1440, height: 900 },
     { name: "mobile-390x844", width: 390, height: 844 },
@@ -607,6 +668,12 @@ async function runResponsiveAndA11yAudit({ runtime, headlessNew, cleanupProfile 
   const results = [];
 
   const sessionTracker = createBrowserSessionTracker(proxy);
+  const session = campaignLifecycle.createSession({
+    label: "part-j-responsive-a11y",
+    profileDir,
+    sessionTracker,
+  });
+  let closeOutcome = null;
 
   try {
     const launchOpts = buildChromiumLaunchOptions({
@@ -617,6 +684,7 @@ async function runResponsiveAndA11yAudit({ runtime, headlessNew, cleanupProfile 
     launchOpts.args = [...launchOpts.args, `--host-resolver-rules=${FAIL_CLOSED_HOST_RESOLVER_RULE}`];
     sessionTracker.markStart();
     context = await chromium.launchPersistentContext(profileDir, launchOpts);
+    session.attachContext(context);
     routingController = await attachStrictRouteIsolation(context, {
       scenarioLabel: "PartJ-UI-A11y-Audit",
       allowlist: previewAllowlist,
@@ -691,12 +759,14 @@ async function runResponsiveAndA11yAudit({ runtime, headlessNew, cleanupProfile 
         });
       }
     }
+  } catch (err) {
+    if (!context) {
+      session.markNoContextCreated(err?.message || String(err));
+    }
+    throw err;
   } finally {
-    let contextClosed = !context;
-    if (context) await context.close().then(() => { contextClosed = true; }).catch(() => {});
-    sessionTracker.markEnd({ closed: contextClosed });
+    closeOutcome = await session.closeContext();
     await proxy.stop();
-    if (cleanupProfile) runtime.cleanupProfileDir(profileDir);
   }
 
   const browserSession = sessionTracker.getEvidence();
@@ -718,12 +788,13 @@ async function runResponsiveAndA11yAudit({ runtime, headlessNew, cleanupProfile 
   const overflowFindings = results.filter((r) => r.horizontalOverflowPx > 0);
 
   return {
-    status: egressSafetyGate.passed && zeroJsErrors && zeroUnlabeledButtons ? "PASS" : "FAIL",
+    status: egressSafetyGate.passed && zeroJsErrors && zeroUnlabeledButtons && closeOutcome.contextClosed ? "PASS" : "FAIL",
     scopeNote:
       "Audited synthetic UMS MarkInput fixture and read-only repo preview/index.html strictly in-memory via Layer 1 at 1440x900, 390x844, and 360x800 (external Google Fonts strictly aborted by Layer 1). Live toolbar-injected extension overlay on cd.huemed-univ.edu.vn remains BLOCKED by headless container ($DISPLAY absent).",
     zeroJsErrors,
     zeroUnlabeledButtons,
     horizontalOverflowFindingCount: overflowFindings.length,
+    contextLifecycle: closeOutcome,
     egressSafetyGate,
     viewportResults: results,
   };
@@ -738,6 +809,9 @@ export async function runSoakStressCampaign(options = {}) {
     campaign: "soak-stress",
     runtimeDir: options.runtimeDir,
     runId: options.runId,
+  });
+  const campaignLifecycle = createCampaignContextLifecycle(runtime, {
+    cleanupProfiles: cleanupProfile,
   });
 
   // H1: 5x repeated Phase 1 verification
@@ -793,14 +867,20 @@ export async function runSoakStressCampaign(options = {}) {
   const h4Stress = await runTenThousandEventTelemetryStress();
 
   // H5: Real Chromium + Proxy + Parser fault-injection suite
-  const h5Faults = await runFaultInjectionSuite({ runtime, headlessNew, cleanupProfile });
+  const h5Faults = await runFaultInjectionSuite({ runtime, campaignLifecycle, headlessNew });
 
   // Part J: Responsiveness & A11y audit at 1440x900, 390x844, 360x800
-  const partJAudit = await runResponsiveAndA11yAudit({ runtime, headlessNew, cleanupProfile });
-  runtime.markCompleted({ browserContextClosed: true });
+  const partJAudit = await runResponsiveAndA11yAudit({ runtime, campaignLifecycle, headlessNew });
+  const lifecycleSummary = campaignLifecycle.finalize();
 
   const overallStatus =
-    h1Passed && h2Passed && h3Passed && h4Stress.status === "PASS" && h5Faults.status === "PASS" && partJAudit.status === "PASS"
+    lifecycleSummary.runStatus === "COMPLETED" &&
+    h1Passed &&
+    h2Passed &&
+    h3Passed &&
+    h4Stress.status === "PASS" &&
+    h5Faults.status === "PASS" &&
+    partJAudit.status === "PASS"
       ? "PASS"
       : "FAIL";
 
@@ -816,6 +896,7 @@ export async function runSoakStressCampaign(options = {}) {
       runRoot: runtime.runRoot,
       reportsDir: runtime.reportsDir,
       reportPath,
+      lifecycle: lifecycleSummary,
     },
     environment: {
       nodeVersion: process.version,

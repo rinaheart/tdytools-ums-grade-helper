@@ -17,6 +17,7 @@ import {
   createBrowserSessionTracker,
   evaluateEgressSafetyGate,
 } from "./routing.mjs";
+import { createCampaignContextLifecycle } from "./session-lifecycle.mjs";
 
 function writeJsonFile(filePath, data) {
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
@@ -78,6 +79,15 @@ export async function runPhase2Interactive(scenarioIdRaw, options = {}) {
   console.log(`0-POST Policy      : ACTIVE — Do NOT click Save; any POST is aborted immediately.\n`);
 
   const sessionTracker = createBrowserSessionTracker(proxy);
+  const campaignLifecycle = createCampaignContextLifecycle(runtime, {
+    cleanupProfiles: false,
+  });
+  const session = campaignLifecycle.createSession({
+    label: `phase2-${scenarioId}`,
+    profileDir,
+    sessionTracker,
+  });
+  let lifecycleSummary = null;
 
   try {
     sessionTracker.markStart();
@@ -89,6 +99,7 @@ export async function runPhase2Interactive(scenarioIdRaw, options = {}) {
         headlessNew: false,
       })
     );
+    session.attachContext(context);
 
     for (const sw of context.serviceWorkers()) {
       observedServiceWorkerUrls.add(sw.url());
@@ -143,30 +154,30 @@ export async function runPhase2Interactive(scenarioIdRaw, options = {}) {
       };
       context.once("close", finish);
       process.once("SIGINT", async () => {
-        await context.close().catch(() => {});
+        await session.closeContext();
         finish();
       });
       process.once("SIGTERM", async () => {
-        await context.close().catch(() => {});
+        await session.closeContext();
         finish();
       });
     });
   } catch (err) {
     browserLaunchError = err?.message || String(err);
+    if (!context) {
+      session.markNoContextCreated(browserLaunchError);
+    }
     console.error(`[Phase 2] Browser launch/session error: ${browserLaunchError}`);
   } finally {
-    let contextClosed = !context;
-    if (context) {
-      for (const sw of context.serviceWorkers()) {
-        observedServiceWorkerUrls.add(sw.url());
-      }
-      await context.close().then(() => { contextClosed = true; }).catch(() => {});
-    }
-    sessionTracker.markEnd({ closed: contextClosed });
+    await session.closeContext({
+      beforeClose: (ctx) => {
+        for (const sw of ctx.serviceWorkers()) {
+          observedServiceWorkerUrls.add(sw.url());
+        }
+      },
+    });
     await proxy.stop();
-    if (contextClosed) {
-      runtime.markCompleted({ browserContextClosed: true });
-    }
+    lifecycleSummary = campaignLifecycle.finalize();
   }
 
   const browserSession = sessionTracker.getEvidence();
@@ -207,6 +218,7 @@ export async function runPhase2Interactive(scenarioIdRaw, options = {}) {
       fixturesDir: runtime.fixturesDir,
       profileDir,
       reportPath: sessionReportPath,
+      lifecycle: lifecycleSummary,
     },
     finishedAt: new Date().toISOString(),
     browserLaunchError,

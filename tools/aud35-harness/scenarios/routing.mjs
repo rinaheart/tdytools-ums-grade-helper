@@ -215,6 +215,8 @@ export function createBrowserSessionTracker(proxy) {
   let proxyStateAtStart = null;
   let proxyStateAtEnd = null;
   let contextClosed = false;
+  let closureStatus = "UNKNOWN";
+  let closeError = null;
 
   const readListeningState = () => {
     const snap = proxy && typeof proxy.getRuntimeSnapshot === "function" ? proxy.getRuntimeSnapshot() : null;
@@ -230,12 +232,23 @@ export function createBrowserSessionTracker(proxy) {
       proxyListeningAtStart = st.listening;
       proxyStateAtStart = st.rawState;
     },
-    markEnd({ closed = true } = {}) {
+    markEnd({ closed = false, closureStatus: rawStatus = null, closeError: rawError = null } = {}) {
       const st = readListeningState();
       browserSessionEndedAt = new Date().toISOString();
       proxyListeningAtEnd = st.listening;
       proxyStateAtEnd = st.rawState;
-      contextClosed = Boolean(closed);
+      const resolvedStatus =
+        typeof rawStatus === "string" && rawStatus.trim()
+          ? rawStatus.trim()
+          : closed === true
+            ? "CONTEXT_CLOSED"
+            : "UNKNOWN";
+      closureStatus = resolvedStatus;
+      closeError = rawError !== null && rawError !== undefined ? String(rawError) : null;
+      contextClosed =
+        closed === true &&
+        closureStatus !== "NO_CONTEXT_CREATED" &&
+        closureStatus !== "CLOSE_FAILED";
     },
     getEvidence() {
       return {
@@ -246,6 +259,8 @@ export function createBrowserSessionTracker(proxy) {
         proxyStateAtStart,
         proxyStateAtEnd,
         contextClosed,
+        closureStatus,
+        closeError,
       };
     },
   };

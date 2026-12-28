@@ -245,7 +245,11 @@ Khi thực hiện ở Phase 2 trong cửa sổ Playwright Chromium headed:
 ## 13. Dừng Harness & Xóa Profile Tạm
 
 - Để dừng harness đang chạy ở chế độ Phase 2: đóng cửa sổ trình duyệt hoặc nhấn `Ctrl+C` trong terminal (harness sẽ đóng BrowserContext trước, ghi nhận `browserSessionEndedAt`, rồi mới dừng local proxy và lưu log vào `<runtimeRoot>/runs/<runId>/reports/` ngoài repository).
-- Mỗi lần chạy `createCampaignRuntime()` đều kiểm định `assertPathWithin()` (giải quyết symlink thật/dangling, chặn `..`, absolute path, null byte, Windows drive/UNC/backslash, kiểm tra lại canonical path sau `mkdirSync`) và tạo marker vòng đời **`run-state.json`** ở trạng thái `ACTIVE`. Harness chỉ gọi `markCompleted({ browserContextClosed: true })` sau khi BrowserContext đã đóng.
+- Mỗi lần chạy `createCampaignRuntime()` đều kiểm định `assertPathWithin()` (giải quyết symlink thật/dangling, chặn `..`, absolute path, null byte, Windows drive/UNC/backslash, kiểm tra lại canonical path sau `mkdirSync`) và **cấp phát độc quyền** thư mục run (`fs.mkdirSync(runRoot)` không `recursive: true`) cùng marker vòng đời **`run-state.json`** (`fs.writeFileSync(..., { flag: "wx" })`) ở trạng thái `ACTIVE`. Nếu `runId` bị trùng (`EEXIST`), harness từ chối ngay và **bảo toàn nguyên vẹn** toàn bộ dữ liệu/marker của run hiện hữu.
+- Toàn bộ 7 scenario runner quản lý BrowserContext thông qua helper dùng chung **`scenarios/session-lifecycle.mjs`** (`createCampaignContextLifecycle()`):
+  - **`ACTIVE`**: campaign đang chạy; `cleanupProfileDir()` **luôn bị từ chối**.
+  - **`COMPLETED`**: chỉ được ghi khi có ít nhất 1 BrowserContext được tạo và **tất cả** BrowserContext đã xác nhận `await context.close()` thành công (`closureStatus: "CONTEXT_CLOSED"`, `closeFailedCount: 0`, `unclosedCount: 0`). Chỉ sau khi `markCompleted()` thành công mới được gọi `cleanupProfileDir()`.
+  - **`INCOMPLETE` (`CLOSE_FAILED` / `UNKNOWN` / `NO_CONTEXT_CREATED`)**: nếu bất kỳ `context.close()` nào lỗi (không nuốt lỗi) hoặc không xác minh được đóng context, hoặc browser launch thất bại trước khi tạo context (`NO_CONTEXT_CREATED`, phân biệt rạch ròi với `CONTEXT_CLOSED`), run được ghi `INCOMPLETE` với `browserContextClosed: false` và **`profileDisposition: "PROFILE_PRESERVED"`** — không xóa profile để phục vụ điều tra.
 - Để xóa Chromium profile tạm trong thư mục runtime ngoài repository:
 
 ```bash
@@ -254,8 +258,8 @@ npm run clean:profile
 ```
 
 - Lệnh trên gọi `clean-runtime-profiles.mjs` (đã thay thế inline `rmSync('.profile')` cũ ở AUD-36) với cơ chế **fail-closed**:
-  - **Chỉ** xóa thư mục con trong `<runtimeRoot>/runs/<runId>/profiles/` của các run có `run-state.json` hợp lệ (`schema: "aud36-run-lifecycle-v1"`, `runId` khớp, `status: "COMPLETED"`, `browserContextClosed: true`, có `completedAt`).
-  - **Bỏ qua (không xóa)** các run đang `ACTIVE`, thiếu `run-state.json` (`MISSING_LIFECYCLE_LOCK`), hoặc có lock lỗi/giả mạo/symlink (`INVALID_LIFECYCLE_LOCK*`). Không bao giờ tự động xóa lock không hợp lệ.
-  - Từ chối mọi symlink và đường dẫn nằm trong repository.
+  - **Chỉ** xóa thư mục con trong `<runtimeRoot>/runs/<runId>/profiles/` của các run có `run-state.json` hợp lệ (`schema: "aud36-run-lifecycle-v1"`, `runId` khớp, `status: "COMPLETED"`, `browserContextClosed: true`, `closureStatus: "CONTEXT_CLOSED"`, `closeErrors: []`, có `completedAt`).
+  - **Bỏ qua (không xóa)** các run đang `ACTIVE`, `INCOMPLETE` (bao gồm `CLOSE_FAILED` và `NO_CONTEXT_CREATED`), thiếu `run-state.json` (`MISSING_LIFECYCLE_LOCK`), hoặc có lock lỗi/giả mạo/symlink (`INVALID_LIFECYCLE_LOCK*`). Không bao giờ tự động xóa lock không hợp lệ.
+  - Kiểm tra containment trước khi xóa và từ chối mọi symlink (bao gồm symlink nội bộ bên trong `runRoot`) và đường dẫn nằm trong repository.
   - Bảo toàn nguyên vẹn `reports/`, `fixtures/`, `traces/` và `run-state.json`.
 - Các thư mục `node_modules/`, `reports/`, `.profile/` và `*.log` đều nằm trong `tools/aud35-harness/.gitignore` và không được track trong Git. Lưu ý: nếu bạn vẫn muốn giữ bản sao vật lý cũ của `.profile/` trên máy cục bộ khi pull commit gỡ tracking (`git rm -r --cached`), hãy sao lưu ra ngoài repo trước khi `git pull`.
