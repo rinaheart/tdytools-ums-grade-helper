@@ -16,6 +16,7 @@ import { HARNESS_ROOT, createCampaignRuntime } from "../runtime-paths.mjs";
 import {
   attachStrictRouteIsolation,
   buildTelemetryMetrics,
+  createBrowserSessionTracker,
   evaluateEgressSafetyGate,
 } from "./routing.mjs";
 
@@ -175,6 +176,8 @@ async function runScenarioMatrix({ scenarioId, xlsxEntries, probeExtDir, runtime
   let domClobberingResult = null;
   const cspViolations = [];
 
+  const sessionTracker = createBrowserSessionTracker(proxy);
+
   try {
     const launchOpts = buildChromiumLaunchOptions({
       extensionDir: probeExtDir,
@@ -183,6 +186,7 @@ async function runScenarioMatrix({ scenarioId, xlsxEntries, probeExtDir, runtime
     });
     launchOpts.args = [...launchOpts.args, `--host-resolver-rules=${FAIL_CLOSED_HOST_RESOLVER_RULE}`];
 
+    sessionTracker.markStart();
     context = await chromium.launchPersistentContext(profileDir, launchOpts);
     browserVersion = context.browser()?.version() || "unknown";
 
@@ -520,19 +524,29 @@ async function runScenarioMatrix({ scenarioId, xlsxEntries, probeExtDir, runtime
   } catch (err) {
     launchError = err?.message || String(err);
   } finally {
+    let contextClosed = !context;
     if (context) {
-      await context.close().catch(() => {});
+      await context.close().then(() => { contextClosed = true; }).catch(() => {});
     }
+    sessionTracker.markEnd({ closed: contextClosed });
     await proxy.stop();
     if (cleanupProfile) {
       runtime.cleanupProfileDir(profileDir);
     }
   }
 
+  const browserSession = sessionTracker.getEvidence();
   const proxySnapshot = proxy.getRuntimeSnapshot();
-  const metrics = buildTelemetryMetrics({ routingController, proxy, browserSessionObserved });
+  const metrics = buildTelemetryMetrics({
+    routingController,
+    proxy,
+    browserSessionObserved,
+    browserSession,
+  });
   const egressSafetyGate = evaluateEgressSafetyGate(metrics, {
     proxyForwardingCodePath: proxySnapshot.hasForwardingCodePath,
+    proxy,
+    browserSession,
   });
 
   // Verify zero subresource leak attempts from DOMParser inert HTML/XML parsing
@@ -597,6 +611,7 @@ export async function runDomParserAndTrustedTypesMatrix(options = {}) {
       cleanupProfile,
     });
   }
+  runtime.markCompleted({ browserContextClosed: true });
 
   const allPassed = Object.values(scenarios).every((s) => s.status === "PASS");
   const anyBlocked = Object.values(scenarios).some((s) => s.status === "BLOCKED");

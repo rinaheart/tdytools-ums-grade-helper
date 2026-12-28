@@ -244,13 +244,18 @@ Khi thực hiện ở Phase 2 trong cửa sổ Playwright Chromium headed:
 
 ## 13. Dừng Harness & Xóa Profile Tạm
 
-- Để dừng harness đang chạy ở chế độ Phase 2: đóng cửa sổ trình duyệt hoặc nhấn `Ctrl+C` trong terminal (harness sẽ tự đóng local proxy và lưu log vào `<runtimeRoot>/runs/<runId>/reports/` ngoài repository).
-- Để xóa Chromium profile tạm trong thư mục runtime ngoài repository (bảo toàn toàn bộ `reports/`, `fixtures/`, `traces/` và từ chối mọi đường dẫn nằm trong repo hoặc symlink):
+- Để dừng harness đang chạy ở chế độ Phase 2: đóng cửa sổ trình duyệt hoặc nhấn `Ctrl+C` trong terminal (harness sẽ đóng BrowserContext trước, ghi nhận `browserSessionEndedAt`, rồi mới dừng local proxy và lưu log vào `<runtimeRoot>/runs/<runId>/reports/` ngoài repository).
+- Mỗi lần chạy `createCampaignRuntime()` đều kiểm định `assertPathWithin()` (giải quyết symlink thật/dangling, chặn `..`, absolute path, null byte, Windows drive/UNC/backslash, kiểm tra lại canonical path sau `mkdirSync`) và tạo marker vòng đời **`run-state.json`** ở trạng thái `ACTIVE`. Harness chỉ gọi `markCompleted({ browserContextClosed: true })` sau khi BrowserContext đã đóng.
+- Để xóa Chromium profile tạm trong thư mục runtime ngoài repository:
 
 ```bash
 cd tools/aud35-harness
 npm run clean:profile
 ```
 
-- Lệnh trên gọi `clean-runtime-profiles.mjs` (đã thay thế inline `rmSync('.profile')` cũ ở AUD-36).
+- Lệnh trên gọi `clean-runtime-profiles.mjs` (đã thay thế inline `rmSync('.profile')` cũ ở AUD-36) với cơ chế **fail-closed**:
+  - **Chỉ** xóa thư mục con trong `<runtimeRoot>/runs/<runId>/profiles/` của các run có `run-state.json` hợp lệ (`schema: "aud36-run-lifecycle-v1"`, `runId` khớp, `status: "COMPLETED"`, `browserContextClosed: true`, có `completedAt`).
+  - **Bỏ qua (không xóa)** các run đang `ACTIVE`, thiếu `run-state.json` (`MISSING_LIFECYCLE_LOCK`), hoặc có lock lỗi/giả mạo/symlink (`INVALID_LIFECYCLE_LOCK*`). Không bao giờ tự động xóa lock không hợp lệ.
+  - Từ chối mọi symlink và đường dẫn nằm trong repository.
+  - Bảo toàn nguyên vẹn `reports/`, `fixtures/`, `traces/` và `run-state.json`.
 - Các thư mục `node_modules/`, `reports/`, `.profile/` và `*.log` đều nằm trong `tools/aud35-harness/.gitignore` và không được track trong Git. Lưu ý: nếu bạn vẫn muốn giữ bản sao vật lý cũ của `.profile/` trên máy cục bộ khi pull commit gỡ tracking (`git rm -r --cached`), hãy sao lưu ra ngoài repo trước khi `git pull`.

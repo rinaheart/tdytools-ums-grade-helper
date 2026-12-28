@@ -17,6 +17,7 @@ import {
   attachStrictRouteIsolation,
   buildTelemetryMetrics,
   classifyNonSyntheticResponses,
+  createBrowserSessionTracker,
   evaluateEgressSafetyGate,
   inspectProxyRuntimeState,
 } from "./routing.mjs";
@@ -96,6 +97,9 @@ function createMockProxy(opts = {}) {
     state = PROXY_STATES.STARTED,
     boundLoopback = true,
   } = opts;
+  const isActive = state === PROXY_STATES.STARTED && boundLoopback;
+  const isStopped = state === PROXY_STATES.STOPPED;
+  const everStarted = (isActive || isStopped) && boundLoopback;
   const hasForwardingCodePath = Object.prototype.hasOwnProperty.call(opts, "hasForwardingCodePath")
     ? opts.hasForwardingCodePath
     : false;
@@ -108,10 +112,21 @@ function createMockProxy(opts = {}) {
       instanceId: "stress-proxy",
       state,
       host: "127.0.0.1",
-      port: boundLoopback ? 44444 : null,
-      boundLoopback,
+      port: isActive ? 44444 : null,
+      currentPort: isActive ? 44444 : null,
+      lastBoundPort: everStarted ? 44444 : null,
+      currentlyListening: isActive,
+      currentlyBoundLoopback: isActive,
+      lastBoundLoopback: everStarted,
+      boundLoopback: isActive,
       hasForwardingCodePath,
       startError: state === PROXY_STATES.START_FAILED ? "EADDRINUSE" : null,
+      everStarted,
+      startCount: everStarted ? 1 : 0,
+      startedAt: everStarted ? "2026-12-28T00:00:00.000Z" : null,
+      stoppedAt: isStopped && everStarted ? "2026-12-28T00:01:00.000Z" : null,
+      unexpectedClose: false,
+      lifecycleTransitions: [],
     }),
   };
 }
@@ -256,7 +271,19 @@ async function runTenThousandEventTelemetryStress() {
   }
 
   const proxy = createMockProxy({ httpLog: proxyHttpLog, connectLog: [] });
-  const metrics = buildTelemetryMetrics({ routingController: controller, proxy, browserSessionObserved: true });
+  const browserSession = {
+    browserSessionStartedAt: "2026-12-28T00:00:01.000Z",
+    browserSessionEndedAt: "2026-12-28T00:00:30.000Z",
+    proxyListeningAtStart: true,
+    proxyListeningAtEnd: true,
+    contextClosed: true,
+  };
+  const metrics = buildTelemetryMetrics({
+    routingController: controller,
+    proxy,
+    browserSessionObserved: true,
+    browserSession,
+  });
   const classified = classifyNonSyntheticResponses({
     nonSyntheticResponses: controller.getObservedEvents().nonSyntheticResponses,
     proxyHttpLog,
@@ -579,6 +606,8 @@ async function runResponsiveAndA11yAudit({ runtime, headlessNew, cleanupProfile 
   let browserSessionObserved = false;
   const results = [];
 
+  const sessionTracker = createBrowserSessionTracker(proxy);
+
   try {
     const launchOpts = buildChromiumLaunchOptions({
       extensionDir: path.join(REPO_ROOT, "dist", "extension"),
@@ -586,6 +615,7 @@ async function runResponsiveAndA11yAudit({ runtime, headlessNew, cleanupProfile 
       headlessNew,
     });
     launchOpts.args = [...launchOpts.args, `--host-resolver-rules=${FAIL_CLOSED_HOST_RESOLVER_RULE}`];
+    sessionTracker.markStart();
     context = await chromium.launchPersistentContext(profileDir, launchOpts);
     routingController = await attachStrictRouteIsolation(context, {
       scenarioLabel: "PartJ-UI-A11y-Audit",
@@ -662,15 +692,25 @@ async function runResponsiveAndA11yAudit({ runtime, headlessNew, cleanupProfile 
       }
     }
   } finally {
-    if (context) await context.close().catch(() => {});
+    let contextClosed = !context;
+    if (context) await context.close().then(() => { contextClosed = true; }).catch(() => {});
+    sessionTracker.markEnd({ closed: contextClosed });
     await proxy.stop();
     if (cleanupProfile) runtime.cleanupProfileDir(profileDir);
   }
 
+  const browserSession = sessionTracker.getEvidence();
   const proxySnapshot = proxy.getRuntimeSnapshot();
-  const metrics = buildTelemetryMetrics({ routingController, proxy, browserSessionObserved });
+  const metrics = buildTelemetryMetrics({
+    routingController,
+    proxy,
+    browserSessionObserved,
+    browserSession,
+  });
   const egressSafetyGate = evaluateEgressSafetyGate(metrics, {
     proxyForwardingCodePath: proxySnapshot.hasForwardingCodePath,
+    proxy,
+    browserSession,
   });
 
   const zeroJsErrors = results.every((r) => r.jsConsoleErrorCount === 0 && r.pageErrorCount === 0);
@@ -757,6 +797,7 @@ export async function runSoakStressCampaign(options = {}) {
 
   // Part J: Responsiveness & A11y audit at 1440x900, 390x844, 360x800
   const partJAudit = await runResponsiveAndA11yAudit({ runtime, headlessNew, cleanupProfile });
+  runtime.markCompleted({ browserContextClosed: true });
 
   const overallStatus =
     h1Passed && h2Passed && h3Passed && h4Stress.status === "PASS" && h5Faults.status === "PASS" && partJAudit.status === "PASS"

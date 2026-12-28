@@ -20,6 +20,7 @@ import {
   attachStrictRouteIsolation,
   buildEgressBreakdown,
   buildTelemetryMetrics,
+  createBrowserSessionTracker,
   evaluateEgressSafetyGate,
 } from "./routing.mjs";
 
@@ -100,6 +101,8 @@ async function runSingleScenarioPreflight({ scenarioId, artifacts, runtime, head
   let subfetchResults = [];
   let negativeProbeDetails = null;
 
+  const sessionTracker = createBrowserSessionTracker(proxy);
+
   try {
     const launchOpts = buildChromiumLaunchOptions({
       extensionDir: artifacts.extensionDir,
@@ -108,6 +111,7 @@ async function runSingleScenarioPreflight({ scenarioId, artifacts, runtime, head
     });
     launchOpts.args = [...launchOpts.args, `--host-resolver-rules=${FAIL_CLOSED_HOST_RESOLVER_RULE}`];
 
+    sessionTracker.markStart();
     context = await chromium.launchPersistentContext(profileDir, launchOpts);
     browserVersion = context.browser()?.version() || "unknown";
     checks.browserLaunched = true;
@@ -231,19 +235,29 @@ async function runSingleScenarioPreflight({ scenarioId, artifacts, runtime, head
   } catch (err) {
     launchError = err?.message || String(err);
   } finally {
+    let contextClosed = !context;
     if (context) {
-      await context.close().catch(() => {});
+      await context.close().then(() => { contextClosed = true; }).catch(() => {});
     }
+    sessionTracker.markEnd({ closed: contextClosed });
     await proxy.stop();
     if (cleanupProfile) {
       runtime.cleanupProfileDir(profileDir);
     }
   }
 
+  const browserSession = sessionTracker.getEvidence();
   const proxySnapshot = proxy.getRuntimeSnapshot();
-  const metrics = buildTelemetryMetrics({ routingController, proxy, browserSessionObserved });
+  const metrics = buildTelemetryMetrics({
+    routingController,
+    proxy,
+    browserSessionObserved,
+    browserSession,
+  });
   const egressSafetyGate = evaluateEgressSafetyGate(metrics, {
     proxyForwardingCodePath: proxySnapshot.hasForwardingCodePath,
+    proxy,
+    browserSession,
   });
 
   checks.zeroConsoleErrors = consoleErrors.length === 0;
@@ -311,6 +325,7 @@ export async function runPhase2PreflightCampaign(options = {}) {
       cleanupProfile,
     });
   }
+  runtime.markCompleted({ browserContextClosed: true });
 
   const allPassed = xlsxFixtureValid && Object.values(scenarios).every((s) => s.preflightStatus === "PASS");
   const anyBlocked = Object.values(scenarios).some((s) => s.preflightStatus === "BLOCKED");

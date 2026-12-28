@@ -14,6 +14,7 @@ import {
   buildEgressBreakdown,
   buildTelemetryMetrics,
   classifyNonSyntheticResponses,
+  createBrowserSessionTracker,
   evaluateEgressSafetyGate,
 } from "./routing.mjs";
 
@@ -76,7 +77,10 @@ export async function runPhase2Interactive(scenarioIdRaw, options = {}) {
   console.log(`Synthetic XLSX     : ${xlsxMeta.outPath} (${xlsxMeta.bytes} bytes, read-only)`);
   console.log(`0-POST Policy      : ACTIVE — Do NOT click Save; any POST is aborted immediately.\n`);
 
+  const sessionTracker = createBrowserSessionTracker(proxy);
+
   try {
+    sessionTracker.markStart();
     context = await chromium.launchPersistentContext(
       profileDir,
       buildChromiumLaunchOptions({
@@ -151,23 +155,32 @@ export async function runPhase2Interactive(scenarioIdRaw, options = {}) {
     browserLaunchError = err?.message || String(err);
     console.error(`[Phase 2] Browser launch/session error: ${browserLaunchError}`);
   } finally {
+    let contextClosed = !context;
     if (context) {
       for (const sw of context.serviceWorkers()) {
         observedServiceWorkerUrls.add(sw.url());
       }
-      await context.close().catch(() => {});
+      await context.close().then(() => { contextClosed = true; }).catch(() => {});
     }
+    sessionTracker.markEnd({ closed: contextClosed });
     await proxy.stop();
+    if (contextClosed) {
+      runtime.markCompleted({ browserContextClosed: true });
+    }
   }
 
+  const browserSession = sessionTracker.getEvidence();
   const proxySnapshot = proxy.getRuntimeSnapshot();
   const metrics = buildTelemetryMetrics({
     routingController,
     proxy,
     browserSessionObserved,
+    browserSession,
   });
   const egressSafetyGate = evaluateEgressSafetyGate(metrics, {
     proxyForwardingCodePath: proxySnapshot.hasForwardingCodePath,
+    proxy,
+    browserSession,
   });
   const egressBreakdown = buildEgressBreakdown(metrics);
   const observedEvents = routingController ? routingController.getObservedEvents() : null;

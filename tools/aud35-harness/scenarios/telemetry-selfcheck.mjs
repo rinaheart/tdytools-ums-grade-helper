@@ -6,10 +6,14 @@ import { createDenyAllProxy, PROXY_STATES } from "../proxy/deny-all-proxy.mjs";
 import {
   HARNESS_ROOT,
   REPO_ROOT,
+  RUN_LIFECYCLE_FILENAME,
+  RUN_LIFECYCLE_STATES,
   assertPathOutsideRepo,
+  assertPathWithin,
   cleanExternalRuntimeProfiles,
   createCampaignRuntime,
   resolveRuntimeRoot,
+  validateRunId,
 } from "../runtime-paths.mjs";
 import {
   attachStrictRouteIsolation,
@@ -17,6 +21,7 @@ import {
   buildTelemetryMetrics,
   classifyInitiator,
   classifyNonSyntheticResponses,
+  createBrowserSessionTracker,
   evaluateEgressSafetyGate,
   inspectProxyRuntimeState,
   isProductionHostUrl,
@@ -120,6 +125,17 @@ function createMockResponse({ request, url, status, headers = {} }) {
   };
 }
 
+function createMockBrowserSession(overrides = {}) {
+  return {
+    browserSessionStartedAt: "2026-12-28T00:00:01.000Z",
+    browserSessionEndedAt: "2026-12-28T00:00:30.000Z",
+    proxyListeningAtStart: true,
+    proxyListeningAtEnd: true,
+    contextClosed: true,
+    ...overrides,
+  };
+}
+
 function createMockProxy(opts = {}) {
   const {
     httpLog = [],
@@ -127,8 +143,10 @@ function createMockProxy(opts = {}) {
     state = PROXY_STATES.STARTED,
     boundLoopback = true,
     omitSnapshot = false,
+    unexpectedClose = false,
   } = opts;
   const isActiveOrStopped = state === PROXY_STATES.STARTED || state === PROXY_STATES.STOPPED;
+  const isActive = state === PROXY_STATES.STARTED && boundLoopback;
   const everStarted = Object.prototype.hasOwnProperty.call(opts, "everStarted")
     ? opts.everStarted
     : isActiveOrStopped && boundLoopback;
@@ -147,6 +165,15 @@ function createMockProxy(opts = {}) {
     : state === PROXY_STATES.STOPPED && everStarted
       ? "2026-12-28T00:01:00.000Z"
       : null;
+  const currentlyListening = Object.prototype.hasOwnProperty.call(opts, "currentlyListening")
+    ? opts.currentlyListening
+    : isActive;
+  const currentlyBoundLoopback = Object.prototype.hasOwnProperty.call(opts, "currentlyBoundLoopback")
+    ? opts.currentlyBoundLoopback
+    : isActive;
+  const lastBoundLoopback = Object.prototype.hasOwnProperty.call(opts, "lastBoundLoopback")
+    ? opts.lastBoundLoopback
+    : everStarted;
   const hasForwardingCodePath = Object.prototype.hasOwnProperty.call(opts, "hasForwardingCodePath")
     ? opts.hasForwardingCodePath
     : false;
@@ -161,14 +188,20 @@ function createMockProxy(opts = {}) {
       instanceId: "mock-proxy",
       state,
       host: "127.0.0.1",
-      port: boundLoopback ? 43210 : null,
-      boundLoopback,
+      port: currentlyBoundLoopback ? 43210 : null,
+      currentPort: currentlyBoundLoopback ? 43210 : null,
+      lastBoundPort: lastBoundLoopback ? 43210 : null,
+      currentlyListening,
+      currentlyBoundLoopback,
+      lastBoundLoopback,
+      boundLoopback: currentlyBoundLoopback,
       hasForwardingCodePath,
       startError: state === PROXY_STATES.START_FAILED ? "EADDRINUSE" : null,
       everStarted,
       startCount,
       startedAt,
       stoppedAt,
+      unexpectedClose,
       lifecycleTransitions: [],
     });
   }
@@ -231,6 +264,7 @@ await runCase(
       postAttemptZero: false,
       proxyLayerObserved: false,
       noProxyForwardingPath: true,
+      proxySessionIntervalVerified: false,
     });
   }
 );
@@ -278,6 +312,7 @@ await runCase(
       routingController: controller,
       proxy: createMockProxy(),
       browserSessionObserved: true,
+          browserSession: createMockBrowserSession(),
     });
 
     assert.equal(metrics.syntheticFulfilledCount.value, 1);
@@ -318,6 +353,7 @@ await runCase(
       routingController: controller,
       proxy: createMockProxy(),
       browserSessionObserved: true,
+          browserSession: createMockBrowserSession(),
     });
 
     assert.equal(controller.getObservedEvents().syntheticResponses.length, 0);
@@ -363,6 +399,7 @@ await runCase(
       routingController: controller,
       proxy: createMockProxy(),
       browserSessionObserved: true,
+          browserSession: createMockBrowserSession(),
     });
 
     assert.equal(controller.getObservedEvents().syntheticResponses.length, 0);
@@ -393,6 +430,7 @@ await runCase(
       routingController: controller,
       proxy: createMockProxy(),
       browserSessionObserved: true,
+          browserSession: createMockBrowserSession(),
     });
 
     assert.equal(metrics.observedNonProductionHttpResponseCount.value, 1);
@@ -423,6 +461,7 @@ await runCase(
       routingController: controller,
       proxy: createMockProxy(),
       browserSessionObserved: true,
+          browserSession: createMockBrowserSession(),
     });
 
     assert.equal(metrics.observedNonProductionHttpResponseCount.value, 1);
@@ -455,6 +494,7 @@ await runCase(
       routingController: controller,
       proxy: createMockProxy(),
       browserSessionObserved: true,
+          browserSession: createMockBrowserSession(),
     });
 
     assert.equal(metrics.observedNonProductionHttpResponseCount.value, 2);
@@ -484,6 +524,7 @@ await runCase(
       routingController: controller,
       proxy: createMockProxy(),
       browserSessionObserved: true,
+          browserSession: createMockBrowserSession(),
     });
 
     assert.equal(metrics.observedNonProductionHttpResponseCount.value, 1);
@@ -513,6 +554,7 @@ await runCase(
       routingController: controller,
       proxy: createMockProxy(),
       browserSessionObserved: true,
+          browserSession: createMockBrowserSession(),
     });
 
     assert.equal(metrics.observedNonProductionHttpResponseCount.value, 1);
@@ -544,6 +586,7 @@ await runCase(
       routingController: controller,
       proxy: createMockProxy(),
       browserSessionObserved: true,
+          browserSession: createMockBrowserSession(),
     });
 
     assert.equal(metrics.observedNonProductionHttpResponseCount.value, 0);
@@ -578,6 +621,7 @@ await runCase(
       routingController: controller,
       proxy: createMockProxy(),
       browserSessionObserved: true,
+          browserSession: createMockBrowserSession(),
     });
 
     assert.equal(metrics.observedNonProductionHttpResponseCount.value, 0);
@@ -610,6 +654,7 @@ await runCase(
       routingController: controller,
       proxy: createMockProxy(),
       browserSessionObserved: true,
+          browserSession: createMockBrowserSession(),
     });
 
     assert.equal(metrics.observedNonProductionHttpResponseCount.value, 0);
@@ -654,6 +699,7 @@ await runCase(
       routingController: controller,
       proxy: createMockProxy(),
       browserSessionObserved: true,
+          browserSession: createMockBrowserSession(),
     });
 
     assert.equal(metrics.observedNonProductionHttpResponseCount.value, 2);
@@ -720,6 +766,7 @@ await runCase(
       routingController: controller,
       proxy: createMockProxy(),
       browserSessionObserved: true,
+          browserSession: createMockBrowserSession(),
     });
 
     assert.equal(observed.requests.length, 2);
@@ -780,6 +827,7 @@ await runCase(
       routingController: controller,
       proxy: createMockProxy(),
       browserSessionObserved: true,
+          browserSession: createMockBrowserSession(),
     });
 
     assert.equal(controller.getObservedEvents().requests.length, 2);
@@ -827,6 +875,7 @@ await runCase(
       routingController: controller,
       proxy: createMockProxy(),
       browserSessionObserved: true,
+          browserSession: createMockBrowserSession(),
     });
 
     assert.equal(metrics.postAttemptCount.value, 1);
@@ -851,6 +900,7 @@ await runCase(
       routingController: controller,
       proxy: null,
       browserSessionObserved: true,
+          browserSession: createMockBrowserSession(),
     });
 
     assert.equal(metricsNoTraffic.proxyDeniedHttpCount.status, "NOT OBSERVED");
@@ -876,6 +926,7 @@ await runCase(
       routingController: controller,
       proxy: null,
       browserSessionObserved: true,
+          browserSession: createMockBrowserSession(),
     });
     assert.equal(metricsWithLeak.observedNonProductionHttpResponseCount.status, "NOT VERIFIED");
     assert.equal(metricsWithLeak.observedNonProductionHttpResponseCount.value, 1);
@@ -942,6 +993,7 @@ await runCase(
       routingController: controller,
       proxy,
       browserSessionObserved: true,
+          browserSession: createMockBrowserSession(),
     });
 
     assert.equal(metrics.proxyDeniedHttpCount.value, 1);
@@ -997,6 +1049,7 @@ await runCase(
       routingController: controller,
       proxy: proxyWithEmptyLog,
       browserSessionObserved: true,
+          browserSession: createMockBrowserSession(),
     });
 
     assert.equal(metrics.observedNonProductionHttpResponseCount.status, "NOT VERIFIED");
@@ -1030,6 +1083,7 @@ await runCase(
       routingController: controller,
       proxy: cleanProxy,
       browserSessionObserved: true,
+          browserSession: createMockBrowserSession(),
     });
 
     assert.equal(metrics.proxyDeniedConnectCount.value, 2);
@@ -1046,6 +1100,7 @@ await runCase(
       routingController: controller,
       proxy: forwardingProxy,
       browserSessionObserved: true,
+          browserSession: createMockBrowserSession(),
     });
     assert.equal(metricsForwarding.observedNonProductionHttpResponseCount.status, "NOT VERIFIED");
     const gateForwarding = evaluateEgressSafetyGate(metricsForwarding, { proxyForwardingCodePath: true });
@@ -1062,6 +1117,7 @@ await runCase(
       routingController: controller,
       proxy: anomalousProxy,
       browserSessionObserved: true,
+          browserSession: createMockBrowserSession(),
     });
     assert.equal(metricsAnomalous.observedNonProductionHttpResponseCount.status, "NOT VERIFIED");
     assert.equal(evaluateEgressSafetyGate(metricsAnomalous, { proxyForwardingCodePath: false }).passed, false);
@@ -1137,6 +1193,18 @@ function createCleanObservedMetrics() {
     observedProductionHttpResponseCount: { value: 0, status: "OBSERVED", scope: "test" },
     successfulNonProductionHttpResponseCount: { value: 0, status: "OBSERVED", scope: "test" },
     successfulProductionHttpResponseCount: { value: 0, status: "OBSERVED", scope: "test" },
+    proxySessionEvidence: {
+      state: "STARTED",
+      currentlyBoundLoopback: true,
+      currentlyListening: true,
+      lastBoundLoopback: true,
+      proxyStartedAt: "2026-12-28T00:00:00.000Z",
+      proxyStoppedAt: null,
+      browserSessionStartedAt: "2026-12-28T00:00:01.000Z",
+      browserSessionEndedAt: "2026-12-28T00:00:30.000Z",
+      sessionCoverageVerified: true,
+      reason: null,
+    },
   };
 }
 
@@ -1195,7 +1263,7 @@ await runCase(
     const info = inspectProxyRuntimeState(proxy);
     assert.equal(info.startupVerified, false);
 
-    const metrics = buildTelemetryMetrics({ routingController: controller, proxy, browserSessionObserved: true });
+    const metrics = buildTelemetryMetrics({ routingController: controller, proxy, browserSessionObserved: true, browserSession: createMockBrowserSession() });
     assert.equal(metrics.proxyDeniedHttpCount.status, "NOT OBSERVED");
     assert.equal(metrics.proxyDeniedConnectCount.status, "NOT OBSERVED");
     assert.equal(metrics.observedNonProductionHttpResponseCount.status, "NOT VERIFIED");
@@ -1221,7 +1289,7 @@ await runCase(
       httpLog: [],
       connectLog: [],
     });
-    const metrics = buildTelemetryMetrics({ routingController: controller, proxy, browserSessionObserved: true });
+    const metrics = buildTelemetryMetrics({ routingController: controller, proxy, browserSessionObserved: true, browserSession: createMockBrowserSession() });
     assert.equal(metrics.proxyDeniedHttpCount.status, "NOT OBSERVED");
     assert.equal(metrics.observedNonProductionHttpResponseCount.status, "NOT VERIFIED");
     assert.equal(evaluateEgressSafetyGate(metrics, { proxyForwardingCodePath: false }).passed, false);
@@ -1240,7 +1308,7 @@ await runCase(
       allowlist: new Map(),
     });
     const proxy = createMockProxy({ httpLog: null, connectLog: [] });
-    const metrics = buildTelemetryMetrics({ routingController: controller, proxy, browserSessionObserved: true });
+    const metrics = buildTelemetryMetrics({ routingController: controller, proxy, browserSessionObserved: true, browserSession: createMockBrowserSession() });
     assert.equal(metrics.proxyDeniedHttpCount.status, "NOT OBSERVED");
     assert.equal(metrics.observedNonProductionHttpResponseCount.status, "NOT VERIFIED");
     assert.equal(evaluateEgressSafetyGate(metrics, { proxyForwardingCodePath: false }).passed, false);
@@ -1259,7 +1327,7 @@ await runCase(
       allowlist: new Map(),
     });
     const proxy = createMockProxy({ httpLog: [], connectLog: null });
-    const metrics = buildTelemetryMetrics({ routingController: controller, proxy, browserSessionObserved: true });
+    const metrics = buildTelemetryMetrics({ routingController: controller, proxy, browserSessionObserved: true, browserSession: createMockBrowserSession() });
     assert.equal(metrics.proxyDeniedConnectCount.status, "NOT OBSERVED");
     assert.equal(metrics.observedNonProductionHttpResponseCount.status, "NOT VERIFIED");
     assert.equal(evaluateEgressSafetyGate(metrics, { proxyForwardingCodePath: false }).passed, false);
@@ -1282,7 +1350,7 @@ await runCase(
     assert.equal(info.forwardingStatus, "NOT_VERIFIED");
     assert.equal(info.hasForwardingCodePath, null);
 
-    const metrics = buildTelemetryMetrics({ routingController: controller, proxy, browserSessionObserved: true });
+    const metrics = buildTelemetryMetrics({ routingController: controller, proxy, browserSessionObserved: true, browserSession: createMockBrowserSession() });
     assert.equal(metrics.observedNonProductionHttpResponseCount.status, "NOT VERIFIED");
     assert.equal(evaluateEgressSafetyGate(metrics, { proxyForwardingCodePath: info.hasForwardingCodePath }).passed, false);
   }
@@ -1335,7 +1403,7 @@ await runCase(
     assert.equal(classified.proxyGeneratedDenialResponses.length, 1);
     assert.equal(classified.ambiguousProxyResponses.length, 1);
 
-    const metrics = buildTelemetryMetrics({ routingController: controller, proxy, browserSessionObserved: true });
+    const metrics = buildTelemetryMetrics({ routingController: controller, proxy, browserSessionObserved: true, browserSession: createMockBrowserSession() });
     assert.equal(metrics.observedNonProductionHttpResponseCount.status, "NOT VERIFIED");
     assert.equal(evaluateEgressSafetyGate(metrics, { proxyForwardingCodePath: false }).passed, false);
   }
@@ -1385,7 +1453,7 @@ await runCase(
     assert.equal(classified.proxyGeneratedDenialResponses.length, 2);
     assert.equal(classified.ambiguousProxyResponses.length, 0);
 
-    const metrics = buildTelemetryMetrics({ routingController: controller, proxy, browserSessionObserved: true });
+    const metrics = buildTelemetryMetrics({ routingController: controller, proxy, browserSessionObserved: true, browserSession: createMockBrowserSession() });
     assert.equal(metrics.proxyDeniedHttpCount.value, 2);
     assert.equal(metrics.observedNonProductionHttpResponseCount.value, 0);
     assert.equal(metrics.observedNonProductionHttpResponseCount.status, "OBSERVED");
@@ -1432,7 +1500,7 @@ await runCase(
     });
     assert.equal(classified.proxyGeneratedDenialResponses.length, 0);
     assert.equal(classified.ambiguousProxyResponses.length, 1);
-    const metrics = buildTelemetryMetrics({ routingController: controller, proxy, browserSessionObserved: true });
+    const metrics = buildTelemetryMetrics({ routingController: controller, proxy, browserSessionObserved: true, browserSession: createMockBrowserSession() });
     assert.equal(evaluateEgressSafetyGate(metrics, { proxyForwardingCodePath: false }).passed, false);
   }
 );
@@ -1464,7 +1532,7 @@ await runCase(
       httpLog: [{ requestId: "aud35-real-1", type: "HTTP", method: "GET", url, host: "missing-id.invalid", decision: "DENIED_403" }],
       connectLog: [],
     });
-    const metrics = buildTelemetryMetrics({ routingController: controller, proxy, browserSessionObserved: true });
+    const metrics = buildTelemetryMetrics({ routingController: controller, proxy, browserSessionObserved: true, browserSession: createMockBrowserSession() });
     assert.equal(metrics.observedNonProductionHttpResponseCount.status, "NOT VERIFIED");
     assert.equal(evaluateEgressSafetyGate(metrics, { proxyForwardingCodePath: false }).passed, false);
   }
@@ -1496,7 +1564,7 @@ await runCase(
       httpLog: [{ requestId: "aud35-real-1", type: "HTTP", method: "GET", url, host: "mismatch-id.invalid", decision: "DENIED_403" }],
       connectLog: [],
     });
-    const metrics = buildTelemetryMetrics({ routingController: controller, proxy, browserSessionObserved: true });
+    const metrics = buildTelemetryMetrics({ routingController: controller, proxy, browserSessionObserved: true, browserSession: createMockBrowserSession() });
     assert.equal(metrics.observedNonProductionHttpResponseCount.status, "NOT VERIFIED");
     assert.equal(evaluateEgressSafetyGate(metrics, { proxyForwardingCodePath: false }).passed, false);
   }
@@ -1537,7 +1605,7 @@ await runCase(
       ],
       connectLog: [],
     });
-    const metrics = buildTelemetryMetrics({ routingController: controller, proxy, browserSessionObserved: true });
+    const metrics = buildTelemetryMetrics({ routingController: controller, proxy, browserSessionObserved: true, browserSession: createMockBrowserSession() });
     assert.equal(metrics.observedNonProductionHttpResponseCount.status, "NOT VERIFIED");
     assert.equal(evaluateEgressSafetyGate(metrics, { proxyForwardingCodePath: false }).passed, false);
   }
@@ -1570,7 +1638,7 @@ await runCase(
       httpLog: [{ requestId: id, type: "HTTP", method: "GET", url, host: "method-check.invalid", decision: "DENIED_403" }],
       connectLog: [],
     });
-    const metrics = buildTelemetryMetrics({ routingController: controller, proxy, browserSessionObserved: true });
+    const metrics = buildTelemetryMetrics({ routingController: controller, proxy, browserSessionObserved: true, browserSession: createMockBrowserSession() });
     assert.equal(metrics.observedNonProductionHttpResponseCount.status, "NOT VERIFIED");
     assert.equal(evaluateEgressSafetyGate(metrics, { proxyForwardingCodePath: false }).passed, false);
   }
@@ -1603,34 +1671,57 @@ await runCase(
       httpLog: [{ requestId: id, type: "HTTP", method: "GET", url, host: "spoof-200.invalid", decision: "DENIED_403" }],
       connectLog: [],
     });
-    const metrics = buildTelemetryMetrics({ routingController: controller, proxy, browserSessionObserved: true });
+    const metrics = buildTelemetryMetrics({ routingController: controller, proxy, browserSessionObserved: true, browserSession: createMockBrowserSession() });
     assert.equal(metrics.observedNonProductionHttpResponseCount.status, "NOT VERIFIED");
     assert.equal(evaluateEgressSafetyGate(metrics, { proxyForwardingCodePath: false }).passed, false);
   }
 );
 
-// 37. Real deny-all proxy lifecycle state transitions (NOT_STARTED -> STARTED -> STOPPED)
+// 37. Real deny-all proxy lifecycle state transitions & strict currentlyBoundLoopback vs lastBoundLoopback
 await runCase(
   "case-37-real-proxy-lifecycle-transitions",
   "proxy-lifecycle",
-  "Real createDenyAllProxy transitions NOT_STARTED -> STARTED (loopback) -> STOPPED and preserves boundLoopback snapshot after stop",
+  "Real createDenyAllProxy transitions NOT_STARTED -> STARTED (currentlyBoundLoopback) -> STOPPED (lastBoundLoopback only; requires completed browser session to verify)",
   async () => {
     const proxy = createDenyAllProxy();
     assert.equal(proxy.getState(), PROXY_STATES.NOT_STARTED);
     assert.equal(inspectProxyRuntimeState(proxy).startupVerified, false);
+    assert.equal(proxy.getRuntimeSnapshot().currentlyBoundLoopback, false);
+    assert.equal(proxy.getRuntimeSnapshot().lastBoundLoopback, false);
 
     const addr = await proxy.start();
     assert.equal(addr.host, "127.0.0.1");
     assert.equal(proxy.getState(), PROXY_STATES.STARTED);
+    const startedSnap = proxy.getRuntimeSnapshot();
+    assert.equal(startedSnap.currentlyBoundLoopback, true);
+    assert.equal(startedSnap.currentlyListening, true);
+    assert.equal(startedSnap.lastBoundLoopback, true);
     const startedInfo = inspectProxyRuntimeState(proxy);
     assert.equal(startedInfo.startupVerified, true);
     assert.equal(startedInfo.forwardingStatus, "NO_FORWARDING");
 
+    const tracker = createBrowserSessionTracker(proxy);
+    tracker.markStart();
+    tracker.markEnd({ closed: true });
     await proxy.stop();
+
     assert.equal(proxy.getState(), PROXY_STATES.STOPPED);
-    const stoppedInfo = inspectProxyRuntimeState(proxy);
-    assert.equal(stoppedInfo.startupVerified, true);
-    assert.equal(stoppedInfo.forwardingStatus, "NO_FORWARDING");
+    const stoppedSnap = proxy.getRuntimeSnapshot();
+    assert.equal(stoppedSnap.currentlyBoundLoopback, false);
+    assert.equal(stoppedSnap.currentlyListening, false);
+    assert.equal(stoppedSnap.boundLoopback, false);
+    assert.equal(stoppedSnap.lastBoundLoopback, true);
+
+    // STOPPED WITHOUT a completed browser session must FAIL verification
+    const unverifiedStopped = inspectProxyRuntimeState(proxy);
+    assert.equal(unverifiedStopped.startupVerified, false);
+    assert.equal(unverifiedStopped.sessionCoverageVerified, false);
+
+    // STOPPED WITH a valid completed browser session interval PASSES verification
+    const verifiedStopped = inspectProxyRuntimeState(proxy, tracker.getEvidence());
+    assert.equal(verifiedStopped.sessionCoverageVerified, true);
+    assert.equal(verifiedStopped.startupVerified, true);
+    assert.equal(verifiedStopped.forwardingStatus, "NO_FORWARDING");
   }
 );
 
@@ -1779,7 +1870,10 @@ await runCase(
     try {
       const rt = createCampaignRuntime({ campaign: "guard", runtimeDir: tmpRoot });
       for (const forbidden of [rt.reportsDir, rt.fixturesDir, rt.runRoot, rt.profilesRoot]) {
-        assert.throws(() => rt.cleanupProfileDir(forbidden), /Refusing to cleanup directory outside campaign profilesRoot/);
+        assert.throws(
+          () => rt.cleanupProfileDir(forbidden),
+          /Refusing cleanupProfileDir (?:escaping base directory|equal to base directory)/
+        );
       }
     } finally {
       fs.rmSync(tmpRoot, { recursive: true, force: true });
@@ -1905,12 +1999,21 @@ await runCase(
       fs.writeFileSync(reportFile, '{"ok":true}\n', "utf8");
       fs.writeFileSync(fixtureFile, "PK", "utf8");
 
+      // While ACTIVE, cleaner must skip and preserve profile directory
+      const skipped = cleanExternalRuntimeProfiles({ runtimeDir: tmpRoot });
+      assert.equal(skipped.removedProfileDirs.length, 0);
+      assert.equal(fs.existsSync(pDir), true);
+      assert.ok(skipped.skippedRuns.some((s) => s.runId === rt.runId && s.reason === "ACTIVE_RUN"));
+
+      // After browserContextClosed is confirmed, cleaner removes profile and preserves reports/fixtures
+      rt.markCompleted({ browserContextClosed: true });
       const cleaned = cleanExternalRuntimeProfiles({ runtimeDir: tmpRoot });
       assert.equal(cleaned.removedProfileDirs.length, 1);
       assert.equal(fs.existsSync(pDir), false);
       assert.equal(fs.existsSync(reportFile), true);
       assert.equal(fs.existsSync(fixtureFile), true);
       assert.ok(cleaned.preservedRuns.includes(rt.runId));
+      assert.ok(cleaned.cleanedRuns.includes(rt.runId));
 
       assert.throws(
         () => cleanExternalRuntimeProfiles({ runtimeDir: path.join(HARNESS_ROOT, ".profile") }),
@@ -1949,6 +2052,7 @@ await runCase(
       routingController: rc,
       proxy: forgedProxy,
       browserSessionObserved: true,
+          browserSession: createMockBrowserSession(),
     });
     assert.equal(metrics.proxyDeniedHttpCount.status, "NOT OBSERVED");
     assert.equal(metrics.proxyDeniedConnectCount.status, "NOT OBSERVED");
@@ -1978,10 +2082,591 @@ await runCase(
   }
 );
 
+// =========================================================================
+// AUD-36 Review Fix: Path Containment, Temporal Proxy Interval & Active Run Lock
+// =========================================================================
+
+// 53. runId rejects traversal, multi-level traversal, ".", "..", and absolute paths
+await runCase(
+  "case-53-runid-rejects-traversal-and-absolute",
+  "aud36-containment",
+  "runId rejects '../', '../../escape', '.', '..', and absolute paths without creating any directories outside runs/",
+  async () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "aud36-runid-"));
+    try {
+      const badRunIds = ["../escape", "../../deep-escape", ".", "..", "/tmp/abs-run", "a/b", "a\\b", "-bad", "ok/../bad", "bad\0id"];
+      for (const bad of badRunIds) {
+        assert.throws(() => validateRunId(bad));
+        assert.throws(() => createCampaignRuntime({ campaign: "test", runtimeDir: tmpRoot, runId: bad }));
+      }
+      assert.equal(fs.existsSync(path.join(tmpRoot, "escape")), false);
+      assert.equal(fs.existsSync(path.join(os.tmpdir(), "deep-escape")), false);
+      assert.equal(fs.existsSync("/tmp/abs-run"), false);
+      // Valid single-component runId works
+      const okRt = createCampaignRuntime({ campaign: "test", runtimeDir: tmpRoot, runId: "valid_run-01.a" });
+      assert.equal(okRt.runId, "valid_run-01.a");
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  }
+);
+
+// 54. getProfileDir rejects traversal segments and creates nothing outside profilesRoot
+await runCase(
+  "case-54-profile-dir-rejects-traversal",
+  "aud36-containment",
+  "getProfileDir() rejects traversal segments and absolute paths without creating directories outside profilesRoot",
+  async () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "aud36-prof-trav-"));
+    try {
+      const rt = createCampaignRuntime({ campaign: "proftrav", runtimeDir: tmpRoot });
+      const badCalls = [
+        ["../escape"],
+        ["a", "../../escape"],
+        ["../../reports/evil"],
+        ["/tmp/evil-prof"],
+        ["."],
+        [".."],
+      ];
+      for (const segs of badCalls) {
+        assert.throws(() => rt.getProfileDir(...segs));
+      }
+      assert.equal(fs.existsSync(path.join(rt.runRoot, "escape")), false);
+      assert.equal(fs.existsSync(path.join(rt.reportsDir, "evil")), false);
+      assert.equal(fs.existsSync("/tmp/evil-prof"), false);
+      // Valid nested relative profile dir works and stays inside profilesRoot
+      const nested = rt.getProfileDir("phase2", "nested-a");
+      assert.doesNotThrow(() => assertPathWithin(rt.profilesRoot, nested));
+      assert.equal(fs.existsSync(nested), true);
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  }
+);
+
+// 55. getReportPath / getFixturePath / getTracePath reject traversal & allow safe nested paths
+await runCase(
+  "case-55-artifact-helpers-reject-traversal-allow-nested",
+  "aud36-containment",
+  "getReportPath(), getFixturePath(), and getTracePath() reject traversal/absolute paths (creating nothing outside base) and allow safe nested relative paths",
+  async () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "aud36-art-trav-"));
+    try {
+      const rt = createCampaignRuntime({ campaign: "arttrav", runtimeDir: tmpRoot });
+      const badFiles = ["../leak.json", "sub/../../leak.xlsx", "/tmp/evil-file.txt", "./same.json", "a//b.json", "dir/"];
+      for (const bad of badFiles) {
+        assert.throws(() => rt.getReportPath(bad));
+        assert.throws(() => rt.getFixturePath(bad));
+        assert.throws(() => rt.getTracePath(bad));
+      }
+      assert.equal(fs.existsSync(path.join(rt.runRoot, "leak.json")), false);
+      assert.equal(fs.existsSync(path.join(rt.runRoot, "leak.xlsx")), false);
+      assert.equal(fs.existsSync("/tmp/evil-file.txt"), false);
+
+      // Valid nested relative paths succeed inside their respective base directories
+      const rNested = rt.getReportPath("sub/summary.json");
+      const fNested = rt.getFixturePath("nested/book.xlsx");
+      const tNested = rt.getTracePath("deep/trace.zip");
+      assert.doesNotThrow(() => assertPathWithin(rt.reportsDir, rNested));
+      assert.doesNotThrow(() => assertPathWithin(rt.fixturesDir, fNested));
+      assert.doesNotThrow(() => assertPathWithin(rt.tracesDir, tNested));
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  }
+);
+
+// 56. assertPathWithin equal-to-base & separator-aware sibling prefix collision
+await runCase(
+  "case-56-assert-path-within-separator-and-equal",
+  "aud36-containment",
+  "assertPathWithin rejects target === base (unless allowEqual) and rejects sibling dirs sharing string prefix (/base vs /base-evil)",
+  async () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "aud36-within-"));
+    try {
+      const base = path.join(tmpRoot, "base");
+      const sibling = path.join(tmpRoot, "base-evil");
+      const child = path.join(base, "child");
+      fs.mkdirSync(base);
+      fs.mkdirSync(sibling);
+      fs.mkdirSync(child);
+
+      assert.throws(() => assertPathWithin(base, base), /equal to base/i);
+      assert.doesNotThrow(() => assertPathWithin(base, base, { allowEqual: true }));
+      assert.throws(() => assertPathWithin(base, sibling), /escaping base/i);
+      assert.throws(() => assertPathWithin(base, path.join(sibling, "nested")), /escaping base/i);
+      assert.doesNotThrow(() => assertPathWithin(base, child));
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  }
+);
+
+// 57. Symlinks inside runtime subdirectories pointing outside base are rejected before mkdirSync
+await runCase(
+  "case-57-subdir-symlinks-escaping-base-rejected",
+  "aud36-containment",
+  "Symlinks inside profilesRoot, reportsDir, fixturesDir, and tracesDir pointing outside base are rejected without creating target subdirs",
+  async () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "aud36-subsym-"));
+    const outsideDir = fs.mkdtempSync(path.join(os.tmpdir(), "aud36-outside-"));
+    try {
+      const rt = createCampaignRuntime({ campaign: "subsym", runtimeDir: tmpRoot });
+      fs.mkdirSync(rt.tracesDir, { recursive: true });
+      fs.symlinkSync(outsideDir, path.join(rt.profilesRoot, "link-out"), "dir");
+      fs.symlinkSync(outsideDir, path.join(rt.reportsDir, "link-out"), "dir");
+      fs.symlinkSync(outsideDir, path.join(rt.fixturesDir, "link-out"), "dir");
+      fs.symlinkSync(outsideDir, path.join(rt.tracesDir, "link-out"), "dir");
+
+      assert.throws(() => rt.getProfileDir("link-out", "created-p"), /escaping base/i);
+      assert.throws(() => rt.getReportPath("link-out/created-r/out.json"), /escaping base/i);
+      assert.throws(() => rt.getFixturePath("link-out/created-f/in.xlsx"), /escaping base/i);
+      assert.throws(() => rt.getTracePath("link-out/created-t/tr.zip"), /escaping base/i);
+
+      for (const name of ["created-p", "created-r", "created-f", "created-t"]) {
+        assert.equal(fs.existsSync(path.join(outsideDir, name)), false, `${name} must not be created`);
+      }
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+      fs.rmSync(outsideDir, { recursive: true, force: true });
+    }
+  }
+);
+
+// 58. Symlink inside runtime subdirectories pointing into REPO_ROOT is rejected
+await runCase(
+  "case-58-subdir-symlink-into-repo-rejected",
+  "aud36-containment",
+  "Symlinks inside runtime subdirs pointing into REPO_ROOT are rejected with zero directories created in repo",
+  async () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "aud36-reposym-"));
+    try {
+      const rt = createCampaignRuntime({ campaign: "reposym", runtimeDir: tmpRoot });
+      fs.symlinkSync(REPO_ROOT, path.join(rt.profilesRoot, "to-repo"), "dir");
+      fs.symlinkSync(path.join(REPO_ROOT, "dist"), path.join(rt.reportsDir, "to-repo-dist"), "dir");
+
+      assert.throws(() => rt.getProfileDir("to-repo", "should-never-exist-aud36"), /escaping base|inside repository/i);
+      assert.throws(() => rt.getReportPath("to-repo-dist/should-never-exist/a.json"), /escaping base|inside repository/i);
+      assert.equal(fs.existsSync(path.join(REPO_ROOT, "should-never-exist-aud36")), false);
+      assert.equal(fs.existsSync(path.join(REPO_ROOT, "dist", "should-never-exist")), false);
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  }
+);
+
+// 59. Windows drive paths, UNC paths, and POSIX absolute paths rejected across helpers
+await runCase(
+  "case-59-windows-drive-unc-and-backslash-paths-rejected",
+  "aud36-containment",
+  "Windows drive paths, UNC paths, backslash traversal, and POSIX absolute paths are rejected across assertPathWithin, runId, and runtime helpers",
+  async () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "aud36-winunc-"));
+    try {
+      const rt = createCampaignRuntime({ campaign: "winunc", runtimeDir: tmpRoot });
+      const badPaths = [
+        "C:\\Windows\\System32",
+        "C:/Users/admin/file.json",
+        "D:relative",
+        "\\\\server\\share\\file",
+        "//server/share/file",
+        "..\\escape\\dir",
+        "/etc/passwd",
+      ];
+      for (const bad of badPaths) {
+        assert.throws(() => assertPathWithin(rt.profilesRoot, bad));
+        assert.throws(() => validateRunId(bad));
+        assert.throws(() => rt.getProfileDir(bad));
+        assert.throws(() => rt.getReportPath(bad));
+        assert.throws(() => rt.getFixturePath(bad));
+        assert.throws(() => rt.getTracePath(bad));
+      }
+      assert.equal(fs.readdirSync(rt.profilesRoot).length, 0);
+      assert.equal(fs.readdirSync(rt.reportsDir).length, 0);
+      assert.equal(fs.readdirSync(rt.fixturesDir).length, 0);
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  }
+);
+
+// 60. Fault injection: Proxy stopped BEFORE browser session started
+await runCase(
+  "case-60-proxy-stopped-before-browser-session-starts",
+  "aud36-proxy-temporal",
+  "Proxy stopped BEFORE browserSessionStartedAt fails sessionCoverageVerified, metrics, and egress gate",
+  async () => {
+    const ctx = createMockContext();
+    const controller = await attachStrictRouteIsolation(ctx, {
+      scenarioLabel: "AUD36-StoppedBeforeStart",
+      allowlist: new Map(),
+    });
+    const proxy = createMockProxy({
+      state: PROXY_STATES.STOPPED,
+      startedAt: "2026-12-28T00:00:00.000Z",
+      stoppedAt: "2026-12-28T00:00:05.000Z",
+    });
+    const session = createMockBrowserSession({
+      browserSessionStartedAt: "2026-12-28T00:00:10.000Z",
+      browserSessionEndedAt: "2026-12-28T00:00:30.000Z",
+    });
+    const info = inspectProxyRuntimeState(proxy, session);
+    assert.equal(info.sessionCoverageVerified, false);
+    assert.match(info.reason || "", /BEFORE browser session started/i);
+
+    const metrics = buildTelemetryMetrics({
+      routingController: controller,
+      proxy,
+      browserSessionObserved: true,
+      browserSession: session,
+    });
+    assert.equal(metrics.proxyDeniedHttpCount.status, "NOT OBSERVED");
+    assert.equal(metrics.observedNonProductionHttpResponseCount.status, "NOT VERIFIED");
+    const gate = evaluateEgressSafetyGate(metrics, { proxyForwardingCodePath: false, proxy, browserSession: session });
+    assert.equal(gate.passed, false);
+    assert.equal(gate.checks.proxySessionIntervalVerified, false);
+  }
+);
+
+// 61. Fault injection: Proxy stopped MID browser session (before BrowserContext closed)
+await runCase(
+  "case-61-proxy-stopped-mid-browser-session",
+  "aud36-proxy-temporal",
+  "Proxy stopped MID browser session (startedAt < stoppedAt < browserSessionEndedAt) fails sessionCoverageVerified and egress gate",
+  async () => {
+    const ctx = createMockContext();
+    const controller = await attachStrictRouteIsolation(ctx, {
+      scenarioLabel: "AUD36-StoppedMidSession",
+      allowlist: new Map(),
+    });
+    const proxy = createMockProxy({
+      state: PROXY_STATES.STOPPED,
+      startedAt: "2026-12-28T00:00:00.000Z",
+      stoppedAt: "2026-12-28T00:00:15.000Z",
+    });
+    const session = createMockBrowserSession({
+      browserSessionStartedAt: "2026-12-28T00:00:05.000Z",
+      browserSessionEndedAt: "2026-12-28T00:00:30.000Z",
+    });
+    const info = inspectProxyRuntimeState(proxy, session);
+    assert.equal(info.sessionCoverageVerified, false);
+    assert.match(info.reason || "", /MID browser session/i);
+
+    const metrics = buildTelemetryMetrics({
+      routingController: controller,
+      proxy,
+      browserSessionObserved: true,
+      browserSession: session,
+    });
+    assert.equal(metrics.proxyDeniedHttpCount.status, "NOT OBSERVED");
+    const gate = evaluateEgressSafetyGate(metrics, { proxyForwardingCodePath: false, proxy, browserSession: session });
+    assert.equal(gate.passed, false);
+    assert.equal(gate.checks.proxySessionIntervalVerified, false);
+  }
+);
+
+// 62. Fault injection: Proxy missing startedAt timestamp
+await runCase(
+  "case-62-proxy-missing-started-at-fails-closed",
+  "aud36-proxy-temporal",
+  "Proxy missing startedAt timestamp fails lifecycle proof, sessionCoverageVerified, and egress gate",
+  async () => {
+    const proxy = createMockProxy({
+      state: PROXY_STATES.STARTED,
+      everStarted: true,
+      startCount: 1,
+      startedAt: null,
+    });
+    const info = inspectProxyRuntimeState(proxy, createMockBrowserSession());
+    assert.equal(info.proxyLifecycleVerified, false);
+    assert.equal(info.startupVerified, false);
+    assert.equal(info.sessionCoverageVerified, false);
+    assert.equal(evaluateEgressSafetyGate(createCleanObservedMetrics(), {
+      proxyForwardingCodePath: false,
+      proxy,
+      browserSession: createMockBrowserSession(),
+    }).passed, false);
+  }
+);
+
+// 63. Fault injection: Browser session missing start/end timestamps or omitted entirely
+await runCase(
+  "case-63-browser-session-missing-timestamps-fails-closed",
+  "aud36-proxy-temporal",
+  "Missing browserSession or missing browserSessionStartedAt/browserSessionEndedAt fails closed across metrics and egress gate",
+  async () => {
+    const ctx = createMockContext();
+    const controller = await attachStrictRouteIsolation(ctx, {
+      scenarioLabel: "AUD36-MissingSessionTimestamps",
+      allowlist: new Map(),
+    });
+    const proxy = createMockProxy({ state: PROXY_STATES.STARTED });
+    for (const badSession of [
+      null,
+      {},
+      { browserSessionStartedAt: "2026-12-28T00:00:01.000Z", browserSessionEndedAt: null, proxyListeningAtStart: true, proxyListeningAtEnd: true, contextClosed: true },
+      { browserSessionStartedAt: null, browserSessionEndedAt: "2026-12-28T00:00:30.000Z", proxyListeningAtStart: true, proxyListeningAtEnd: true, contextClosed: true },
+    ]) {
+      const info = inspectProxyRuntimeState(proxy, badSession);
+      assert.equal(info.sessionCoverageVerified, false);
+      const metrics = buildTelemetryMetrics({
+        routingController: controller,
+        proxy,
+        browserSessionObserved: true,
+        browserSession: badSession,
+      });
+      assert.equal(metrics.proxyDeniedHttpCount.status, "NOT OBSERVED");
+      assert.equal(metrics.observedNonProductionHttpResponseCount.status, "NOT VERIFIED");
+      const gate = evaluateEgressSafetyGate(metrics, { proxyForwardingCodePath: false });
+      assert.equal(gate.passed, false);
+      assert.equal(gate.checks.proxySessionIntervalVerified, false);
+    }
+  }
+);
+
+// 64. Real createDenyAllProxy() started before session and stopped AFTER BrowserContext closes -> PASS
+await runCase(
+  "case-64-real-proxy-stopped-after-context-close-passes",
+  "aud36-proxy-temporal",
+  "Real createDenyAllProxy() started before browserSessionStartedAt and stopped AFTER BrowserContext close passes temporal proof and egress gate",
+  async () => {
+    const ctx = createMockContext();
+    const controller = await attachStrictRouteIsolation(ctx, {
+      scenarioLabel: "AUD36-RealValidInterval",
+      allowlist: new Map(),
+    });
+    const proxy = createDenyAllProxy();
+    await proxy.start();
+    const tracker = createBrowserSessionTracker(proxy);
+    tracker.markStart();
+    await new Promise((r) => setTimeout(r, 10));
+    tracker.markEnd({ closed: true });
+    await new Promise((r) => setTimeout(r, 10));
+    await proxy.stop();
+
+    const browserSession = tracker.getEvidence();
+    const info = inspectProxyRuntimeState(proxy, browserSession);
+    assert.equal(info.currentlyBoundLoopback, false);
+    assert.equal(info.currentlyListening, false);
+    assert.equal(info.lastBoundLoopback, true);
+    assert.equal(info.temporalChecks.hasBrowserInterval, true);
+    assert.equal(info.temporalChecks.proxyStartedBeforeSession, true);
+    assert.equal(info.temporalChecks.proxyStoppedAfterSession, true);
+    assert.equal(info.sessionCoverageVerified, true);
+
+    const metrics = buildTelemetryMetrics({
+      routingController: controller,
+      proxy,
+      browserSessionObserved: true,
+      browserSession,
+    });
+    const gate = evaluateEgressSafetyGate(metrics, {
+      proxyForwardingCodePath: false,
+      proxy,
+      browserSession,
+    });
+    assert.equal(gate.passed, true);
+    assert.equal(gate.checks.proxySessionIntervalVerified, true);
+  }
+);
+
+// 65. Active STARTED proxy missing listening proof -> NOT VERIFIED & gate FAIL
+await runCase(
+  "case-65-active-proxy-missing-listening-proof-fails",
+  "aud36-proxy-temporal",
+  "Active STARTED proxy missing currentlyListening or currentlyBoundLoopback proof yields NOT VERIFIED and fails gate",
+  async () => {
+    const ctx = createMockContext();
+    const controller = await attachStrictRouteIsolation(ctx, {
+      scenarioLabel: "AUD36-ActiveNoListeningProof",
+      allowlist: new Map(),
+    });
+    const session = createMockBrowserSession();
+    for (const override of [
+      { currentlyListening: false, currentlyBoundLoopback: true },
+      { currentlyListening: true, currentlyBoundLoopback: false },
+    ]) {
+      const proxy = createMockProxy({ state: PROXY_STATES.STARTED, ...override });
+      const info = inspectProxyRuntimeState(proxy, session);
+      assert.equal(info.startupVerified, false);
+      assert.equal(info.sessionCoverageVerified, false);
+      const metrics = buildTelemetryMetrics({
+        routingController: controller,
+        proxy,
+        browserSessionObserved: true,
+        browserSession: session,
+      });
+      assert.equal(metrics.observedNonProductionHttpResponseCount.status, "NOT VERIFIED");
+      assert.equal(evaluateEgressSafetyGate(metrics, { proxyForwardingCodePath: false }).passed, false);
+    }
+  }
+);
+
+// 66. Active run profile is preserved while completed sibling run profile is cleaned
+await runCase(
+  "case-66-cleaner-preserves-active-cleans-completed",
+  "aud36-cleaner-lock",
+  "cleanExternalRuntimeProfiles() preserves ACTIVE run profile and cleans only COMPLETED run profile while keeping reports/fixtures/traces/lock",
+  async () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "aud36-clean-act-"));
+    try {
+      const activeRt = createCampaignRuntime({ campaign: "active-c", runtimeDir: tmpRoot });
+      const doneRt = createCampaignRuntime({ campaign: "done-c", runtimeDir: tmpRoot });
+      const activeProf = activeRt.getProfileDir("p1");
+      const doneProf = doneRt.getProfileDir("p1");
+      fs.writeFileSync(path.join(activeProf, "Preferences"), "{}", "utf8");
+      fs.writeFileSync(path.join(doneProf, "Preferences"), "{}", "utf8");
+      const doneReport = doneRt.getReportPath("r.json");
+      const doneFixture = doneRt.getFixturePath("f.xlsx");
+      const doneTrace = doneRt.getTracePath("t.zip");
+      fs.writeFileSync(doneReport, "{}", "utf8");
+      fs.writeFileSync(doneFixture, "PK", "utf8");
+      fs.writeFileSync(doneTrace, "TR", "utf8");
+
+      doneRt.markCompleted({ browserContextClosed: true });
+
+      const res = cleanExternalRuntimeProfiles({ runtimeDir: tmpRoot });
+      assert.equal(fs.existsSync(activeProf), true);
+      assert.equal(fs.existsSync(doneProf), false);
+      assert.equal(fs.existsSync(doneReport), true);
+      assert.equal(fs.existsSync(doneFixture), true);
+      assert.equal(fs.existsSync(doneTrace), true);
+      assert.equal(fs.existsSync(doneRt.lifecycleFile), true);
+      assert.deepEqual(res.cleanedRuns, [doneRt.runId]);
+      assert.ok(res.skippedRuns.some((s) => s.runId === activeRt.runId && s.reason === "ACTIVE_RUN"));
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  }
+);
+
+// 67. markCompleted refuses before browserContextClosed === true
+await runCase(
+  "case-67-mark-completed-requires-browser-context-closed",
+  "aud36-cleaner-lock",
+  "runtime.markCompleted() throws when browserContextClosed is not strictly true and leaves run ACTIVE",
+  async () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "aud36-mark-fail-"));
+    try {
+      const rt = createCampaignRuntime({ campaign: "markfail", runtimeDir: tmpRoot });
+      assert.throws(() => rt.markCompleted({ browserContextClosed: false }), /browserContextClosed/);
+      assert.throws(() => rt.markCompleted(), /browserContextClosed/);
+      assert.equal(rt.getLifecycleState().status, RUN_LIFECYCLE_STATES.ACTIVE);
+      assert.equal(rt.getLifecycleState().browserContextClosed, false);
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  }
+);
+
+// 68. Missing run-state.json fails closed — profile NOT deleted
+await runCase(
+  "case-68-cleaner-missing-lifecycle-lock-fails-closed",
+  "aud36-cleaner-lock",
+  "cleanExternalRuntimeProfiles() refuses to delete profiles of runs missing run-state.json (MISSING_LIFECYCLE_LOCK)",
+  async () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "aud36-missing-lock-"));
+    try {
+      const legacyRunDir = path.join(tmpRoot, "runs", "legacy-no-lock");
+      const legacyProf = path.join(legacyRunDir, "profiles", "p1");
+      fs.mkdirSync(legacyProf, { recursive: true });
+      fs.writeFileSync(path.join(legacyProf, "Preferences"), "{}", "utf8");
+
+      const res = cleanExternalRuntimeProfiles({ runtimeDir: tmpRoot });
+      assert.equal(res.removedProfileDirs.length, 0);
+      assert.equal(fs.existsSync(legacyProf), true);
+      assert.ok(res.skippedRuns.some((s) => s.runId === "legacy-no-lock" && s.reason === "MISSING_LIFECYCLE_LOCK"));
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  }
+);
+
+// 69. Corrupt, mismatched, or symlink run-state.json fails closed without deleting lock or profile
+await runCase(
+  "case-69-cleaner-invalid-or-symlink-lock-fails-closed",
+  "aud36-cleaner-lock",
+  "cleanExternalRuntimeProfiles() skips corrupt, runId-mismatched, and symlink run-state.json files without deleting locks or profiles",
+  async () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "aud36-bad-lock-"));
+    try {
+      const badJsonRt = createCampaignRuntime({ campaign: "badjson", runtimeDir: tmpRoot });
+      const badJsonProf = badJsonRt.getProfileDir("p1");
+      fs.writeFileSync(badJsonRt.lifecycleFile, "{not-valid-json", "utf8");
+
+      const mismatchRt = createCampaignRuntime({ campaign: "mismatch", runtimeDir: tmpRoot });
+      const mismatchProf = mismatchRt.getProfileDir("p1");
+      fs.writeFileSync(
+        mismatchRt.lifecycleFile,
+        JSON.stringify({ schema: "aud36-run-lifecycle-v1", runId: "other-run", status: "COMPLETED", browserContextClosed: true, completedAt: "2026-12-28T00:00:00.000Z" }),
+        "utf8"
+      );
+
+      const symLockRt = createCampaignRuntime({ campaign: "symlock", runtimeDir: tmpRoot });
+      const symLockProf = symLockRt.getProfileDir("p1");
+      const fakeTarget = path.join(tmpRoot, "fake-completed.json");
+      fs.writeFileSync(
+        fakeTarget,
+        JSON.stringify({ schema: "aud36-run-lifecycle-v1", runId: symLockRt.runId, status: "COMPLETED", browserContextClosed: true, completedAt: "2026-12-28T00:00:00.000Z" }),
+        "utf8"
+      );
+      fs.unlinkSync(symLockRt.lifecycleFile);
+      fs.symlinkSync(fakeTarget, symLockRt.lifecycleFile);
+
+      const res = cleanExternalRuntimeProfiles({ runtimeDir: tmpRoot });
+      assert.equal(res.removedProfileDirs.length, 0);
+      assert.equal(fs.existsSync(badJsonProf), true);
+      assert.equal(fs.existsSync(badJsonRt.lifecycleFile), true);
+      assert.equal(fs.existsSync(mismatchProf), true);
+      assert.equal(fs.existsSync(mismatchRt.lifecycleFile), true);
+      assert.equal(fs.existsSync(symLockProf), true);
+      assert.equal(fs.lstatSync(symLockRt.lifecycleFile).isSymbolicLink(), true);
+      assert.ok(res.skippedRuns.some((s) => s.runId === badJsonRt.runId && s.reason === "INVALID_LIFECYCLE_LOCK"));
+      assert.ok(res.skippedRuns.some((s) => s.runId === mismatchRt.runId && s.reason === "INVALID_LIFECYCLE_LOCK"));
+      assert.ok(res.skippedRuns.some((s) => s.runId === symLockRt.runId && s.reason === "INVALID_LIFECYCLE_LOCK_SYMLINK"));
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  }
+);
+
+// 70. Completed campaign with symlink inside profiles/ is refused; other campaigns unaffected
+await runCase(
+  "case-70-cleaner-refuses-symlink-inside-completed-profile",
+  "aud36-cleaner-lock",
+  "cleanExternalRuntimeProfiles() refuses symbolic link inside COMPLETED run profiles/ and leaves target and sibling campaign intact",
+  async () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "aud36-comp-sym-"));
+    const externalVictim = fs.mkdtempSync(path.join(os.tmpdir(), "aud36-comp-victim-"));
+    try {
+      const sentinel = path.join(externalVictim, "keep.txt");
+      fs.writeFileSync(sentinel, "safe", "utf8");
+      const otherRt = createCampaignRuntime({ campaign: "other-active", runtimeDir: tmpRoot });
+      const otherProf = otherRt.getProfileDir("p1");
+      fs.writeFileSync(path.join(otherProf, "Preferences"), "{}", "utf8");
+
+      const doneRt = createCampaignRuntime({ campaign: "done-sym", runtimeDir: tmpRoot });
+      fs.symlinkSync(externalVictim, path.join(doneRt.profilesRoot, "evil-sym"), "dir");
+      doneRt.markCompleted({ browserContextClosed: true });
+
+      assert.throws(
+        () => cleanExternalRuntimeProfiles({ runtimeDir: tmpRoot }),
+        /Refusing to delete symbolic link inside profiles dir/
+      );
+      assert.equal(fs.existsSync(sentinel), true);
+      assert.equal(fs.existsSync(path.join(otherProf, "Preferences")), true);
+      assert.equal(fs.existsSync(path.join(tmpRoot, "runs", doneRt.runId, RUN_LIFECYCLE_FILENAME)), true);
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+      fs.rmSync(externalVictim, { recursive: true, force: true });
+    }
+  }
+);
+
 console.log(
   JSON.stringify(
     {
-      schema: "aud36-telemetry-selfcheck-v5",
+      schema: "aud36-telemetry-selfcheck-v6",
       overallStatus: "PASS",
       totalCases: results.length,
       passedCases: results.length,

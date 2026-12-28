@@ -10,6 +10,7 @@ import { HARNESS_ROOT, REPO_ROOT, createCampaignRuntime } from "../runtime-paths
 import {
   attachStrictRouteIsolation,
   buildTelemetryMetrics,
+  createBrowserSessionTracker,
   evaluateEgressSafetyGate,
 } from "./routing.mjs";
 
@@ -108,6 +109,8 @@ export async function runSingleMv3IdleCycle({
   let respawnedDuringIdle = false;
   let activeSwCountAtEndOfIdle = null;
 
+  const sessionTracker = createBrowserSessionTracker(proxy);
+
   try {
     const launchOpts = buildChromiumLaunchOptions({
       extensionDir: artifacts.extensionDir,
@@ -116,6 +119,7 @@ export async function runSingleMv3IdleCycle({
     });
     launchOpts.args = [...launchOpts.args, `--host-resolver-rules=${FAIL_CLOSED_HOST_RESOLVER_RULE}`];
 
+    sessionTracker.markStart();
     context = await chromium.launchPersistentContext(profileDir, launchOpts);
     browserVersion = context.browser()?.version() || "unknown";
 
@@ -167,19 +171,29 @@ export async function runSingleMv3IdleCycle({
   } catch (err) {
     launchError = err?.message || String(err);
   } finally {
+    let contextClosed = !context;
     if (context) {
-      await context.close().catch(() => {});
+      await context.close().then(() => { contextClosed = true; }).catch(() => {});
     }
+    sessionTracker.markEnd({ closed: contextClosed });
     await proxy.stop();
     if (cleanupProfile) {
       runtime.cleanupProfileDir(profileDir);
     }
   }
 
+  const browserSession = sessionTracker.getEvidence();
   const proxySnapshot = proxy.getRuntimeSnapshot();
-  const metrics = buildTelemetryMetrics({ routingController, proxy, browserSessionObserved });
+  const metrics = buildTelemetryMetrics({
+    routingController,
+    proxy,
+    browserSessionObserved,
+    browserSession,
+  });
   const egressSafetyGate = evaluateEgressSafetyGate(metrics, {
     proxyForwardingCodePath: proxySnapshot.hasForwardingCodePath,
+    proxy,
+    browserSession,
   });
 
   return {
@@ -288,6 +302,7 @@ export async function runMv3LifecycleSoak(options = {}) {
     writeJsonFile(reportPath, partialReport);
   }
 
+  runtime.markCompleted({ browserContextClosed: true });
   return JSON.parse(fs.readFileSync(reportPath, "utf8"));
 }
 

@@ -19,6 +19,7 @@ import {
   buildEgressBreakdown,
   buildTelemetryMetrics,
   classifyNonSyntheticResponses,
+  createBrowserSessionTracker,
   evaluateEgressSafetyGate,
 } from "./routing.mjs";
 
@@ -76,6 +77,7 @@ export async function runPhase1Verification(options = {}) {
   };
 
   let postDetectedFatal = false;
+  const sessionTracker = createBrowserSessionTracker(proxy);
 
   try {
     const launchOpts = buildChromiumLaunchOptions({
@@ -84,6 +86,7 @@ export async function runPhase1Verification(options = {}) {
       headlessNew: useHeadlessNew,
     });
 
+    sessionTracker.markStart();
     context = await chromium.launchPersistentContext(profileDir, launchOpts);
 
     browserVersion = context.browser()?.version() || "unknown";
@@ -208,19 +211,25 @@ export async function runPhase1Verification(options = {}) {
     navigationResults.negativeRouteProbe.status = "BLOCKED";
     navigationResults.negativeRouteProbe.details = { reason: browserLaunchError };
   } finally {
+    let contextClosed = !context;
     if (context) {
       for (const sw of context.serviceWorkers()) {
         observedServiceWorkerUrls.add(sw.url());
       }
       serviceWorkerCount = observedServiceWorkerUrls.size;
-      await context.close().catch(() => {});
+      await context.close().then(() => { contextClosed = true; }).catch(() => {});
     }
+    sessionTracker.markEnd({ closed: contextClosed });
     await proxy.stop();
     if (cleanupProfile) {
       runtime.cleanupProfileDir(profileDir);
     }
+    if (contextClosed) {
+      runtime.markCompleted({ browserContextClosed: true });
+    }
   }
 
+  const browserSession = sessionTracker.getEvidence();
   const routeLog = routingController ? routingController.getRouteLog() : [];
   const observedEvents = routingController ? routingController.getObservedEvents() : null;
   const proxyHttpLog = proxy.getHttpLog();
@@ -232,6 +241,7 @@ export async function runPhase1Verification(options = {}) {
     routingController,
     proxy,
     browserSessionObserved,
+    browserSession,
   });
 
   // Save separated logs strictly in external runtime reports directory (never inside repo)
@@ -248,6 +258,8 @@ export async function runPhase1Verification(options = {}) {
 
   const egressSafetyGate = evaluateEgressSafetyGate(metrics, {
     proxyForwardingCodePath: proxySnapshot.hasForwardingCodePath,
+    proxy,
+    browserSession,
   });
   const egressBreakdown = buildEgressBreakdown(metrics);
   const classifiedResponses = observedEvents

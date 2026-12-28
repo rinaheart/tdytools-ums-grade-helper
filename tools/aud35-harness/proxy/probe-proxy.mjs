@@ -134,6 +134,9 @@ export async function runProxySelfProbe(existingProxy = null) {
     const runtimeSnapshotValid =
       Boolean(runtimeSnapshot) &&
       runtimeSnapshot.state === "STARTED" &&
+      runtimeSnapshot.currentlyListening === true &&
+      runtimeSnapshot.currentlyBoundLoopback === true &&
+      runtimeSnapshot.lastBoundLoopback === true &&
       runtimeSnapshot.boundLoopback === true &&
       runtimeSnapshot.hasForwardingCodePath === false &&
       runtimeSnapshot.everStarted === true &&

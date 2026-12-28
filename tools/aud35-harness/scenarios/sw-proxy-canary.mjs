@@ -12,6 +12,7 @@ import {
   buildTelemetryMetrics,
   classifyInitiator,
   classifyNonSyntheticResponses,
+  createBrowserSessionTracker,
   evaluateEgressSafetyGate,
 } from "./routing.mjs";
 
@@ -115,7 +116,10 @@ async function runProbeA({ artifacts, headlessNew, runtime, cleanupProfile }) {
   });
   launchOpts.args = [...launchOpts.args, `--host-resolver-rules=${FAIL_CLOSED_HOST_RESOLVER_RULE}`];
 
+  const sessionTracker = createBrowserSessionTracker(proxy);
+
   try {
+    sessionTracker.markStart();
     context = await chromium.launchPersistentContext(profileDir, launchOpts);
     browserVersion = context.browser()?.version() || "unknown";
 
@@ -147,23 +151,33 @@ async function runProbeA({ artifacts, headlessNew, runtime, cleanupProfile }) {
   } catch (err) {
     error = err?.message || String(err);
   } finally {
+    let contextClosed = !context;
     if (context) {
-      await context.close().catch(() => {});
+      await context.close().then(() => { contextClosed = true; }).catch(() => {});
     }
+    sessionTracker.markEnd({ closed: contextClosed });
     await proxy.stop();
     if (cleanupProfile) {
       runtime.cleanupProfileDir(profileDir);
     }
   }
 
+  const browserSession = sessionTracker.getEvidence();
   const routeLog = routingController ? routingController.getRouteLog() : [];
   const observed = routingController ? routingController.getObservedEvents() : null;
   const proxyHttpLog = proxy.getHttpLog();
   const proxyConnectLog = proxy.getConnectLog();
   const proxySnapshot = proxy.getRuntimeSnapshot();
-  const metrics = buildTelemetryMetrics({ routingController, proxy, browserSessionObserved });
+  const metrics = buildTelemetryMetrics({
+    routingController,
+    proxy,
+    browserSessionObserved,
+    browserSession,
+  });
   const egressSafetyGate = evaluateEgressSafetyGate(metrics, {
     proxyForwardingCodePath: proxySnapshot.hasForwardingCodePath,
+    proxy,
+    browserSession,
   });
 
   const matchingContextRequests = observed
@@ -303,7 +317,10 @@ async function runProbeB({ artifacts, headlessNew, runtime, cleanupProfile }) {
     };
   }
 
+  const sessionTracker = createBrowserSessionTracker(proxy);
+
   try {
+    sessionTracker.markStart();
     context = await chromium.launchPersistentContext(profileDir, launchOpts);
     browserVersion = context.browser()?.version() || "unknown";
 
@@ -355,15 +372,19 @@ async function runProbeB({ artifacts, headlessNew, runtime, cleanupProfile }) {
   } catch (err) {
     error = err?.message || String(err);
   } finally {
+    let contextClosed = !context;
     if (context) {
-      await context.close().catch(() => {});
+      await context.close().then(() => { contextClosed = true; }).catch(() => {});
     }
+    sessionTracker.markEnd({ closed: contextClosed });
     await proxy.stop();
     if (cleanupProfile) {
       runtime.cleanupProfileDir(profileDir);
     }
   }
 
+  const browserSession = sessionTracker.getEvidence();
+  void browserSession;
   const proxyHttpLog = proxy.getHttpLog();
   const proxyConnectLog = proxy.getConnectLog();
   const proxySnapshot = proxy.getRuntimeSnapshot();
@@ -473,6 +494,7 @@ export async function runServiceWorkerProxyCanary(options = {}) {
 
   const probeA = await runProbeA({ artifacts, headlessNew, runtime, cleanupProfile });
   const probeB = await runProbeB({ artifacts, headlessNew, runtime, cleanupProfile });
+  runtime.markCompleted({ browserContextClosed: true });
 
   const overallStatus =
     probeA.status === "PASS" && probeB.status === "PASS"
