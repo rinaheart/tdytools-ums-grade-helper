@@ -21,8 +21,13 @@ export const CONTEXT_CLOSURE_STATES = {
 };
 export const PROFILE_DISPOSITIONS = {
   ACTIVE: "ACTIVE",
+  CLEANUP_ELIGIBLE: "CLEANUP_ELIGIBLE",
   PROFILE_PRESERVED: "PROFILE_PRESERVED",
   CLEANED_AFTER_COMPLETION: "CLEANED_AFTER_COMPLETION",
+};
+export const PROFILE_MANIFEST_DISPOSITIONS = {
+  CLEANUP_ELIGIBLE: "CLEANUP_ELIGIBLE",
+  PROFILE_PRESERVED: "PROFILE_PRESERVED",
 };
 export const RUN_LIFECYCLE_FILENAME = "run-state.json";
 export const RUN_LIFECYCLE_SCHEMA = "aud36-run-lifecycle-v1";
@@ -219,6 +224,78 @@ export function generateRunId(prefix = "run") {
   return validateRunId(`${safePrefix}-${stamp}-${rand}`);
 }
 
+function normalizeManifestRelativePath(rawRel) {
+  assertSafeRelativeInput(rawRel, { allowNested: true, label: "profileManifest.relativePath" });
+  return rawRel;
+}
+
+function toProfileRelativePath(profilesRootDir, candidateProfileDir) {
+  const realProfilesRoot = resolveConfinementPath(profilesRootDir);
+  const realTarget = assertPathWithin(realProfilesRoot, candidateProfileDir, {
+    allowEqual: false,
+    label: "profileManifestPath",
+  });
+  const relNative = path.relative(realProfilesRoot, realTarget);
+  const relPosix = relNative.split(path.sep).join("/");
+  return normalizeManifestRelativePath(relPosix);
+}
+
+function validateProfileManifest(rawManifest, { requireAllPreserved = false } = {}) {
+  if (rawManifest === undefined || rawManifest === null) {
+    return { valid: false, reason: "MISSING_PROFILE_MANIFEST", entries: null, byPath: null };
+  }
+  if (!Array.isArray(rawManifest)) {
+    return { valid: false, reason: "INVALID_PROFILE_MANIFEST", entries: null, byPath: null };
+  }
+
+  const allowedDispositions = new Set(Object.values(PROFILE_MANIFEST_DISPOSITIONS));
+  const allowedClosure = new Set(Object.values(CONTEXT_CLOSURE_STATES));
+  const entries = [];
+  const byPath = new Map();
+
+  for (const item of rawManifest) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) {
+      return { valid: false, reason: "INVALID_PROFILE_MANIFEST", entries: null, byPath: null };
+    }
+    let relativePath;
+    try {
+      relativePath = normalizeManifestRelativePath(item.relativePath);
+    } catch (_) {
+      return { valid: false, reason: "INVALID_PROFILE_MANIFEST", entries: null, byPath: null };
+    }
+    if (!allowedDispositions.has(item.disposition) || !allowedClosure.has(item.closureStatus)) {
+      return { valid: false, reason: "INVALID_PROFILE_MANIFEST", entries: null, byPath: null };
+    }
+    if (byPath.has(relativePath)) {
+      return { valid: false, reason: "INVALID_PROFILE_MANIFEST", entries: null, byPath: null };
+    }
+    if (item.disposition === PROFILE_MANIFEST_DISPOSITIONS.CLEANUP_ELIGIBLE) {
+      if (requireAllPreserved || item.closureStatus !== CONTEXT_CLOSURE_STATES.CONTEXT_CLOSED) {
+        return { valid: false, reason: "INVALID_PROFILE_MANIFEST", entries: null, byPath: null };
+      }
+    }
+    // Reject overlapping ancestor/descendant entries so a CLEANUP_ELIGIBLE ancestor
+    // can never recursively wipe a nested PROFILE_PRESERVED directory.
+    for (const existingRel of byPath.keys()) {
+      if (
+        relativePath.startsWith(`${existingRel}/`) ||
+        existingRel.startsWith(`${relativePath}/`)
+      ) {
+        return { valid: false, reason: "INVALID_PROFILE_MANIFEST", entries: null, byPath: null };
+      }
+    }
+    const normalizedEntry = {
+      relativePath,
+      disposition: item.disposition,
+      closureStatus: item.closureStatus,
+    };
+    byPath.set(relativePath, normalizedEntry);
+    entries.push(normalizedEntry);
+  }
+
+  return { valid: true, reason: null, entries, byPath };
+}
+
 function readLifecycleStateFile(lifecycleFile, expectedRunId) {
   let lstat;
   try {
@@ -343,6 +420,7 @@ export function createCampaignRuntime(options = {}) {
       browserContextClosed: false,
       closureStatus: CONTEXT_CLOSURE_STATES.UNKNOWN,
       profileDisposition: PROFILE_DISPOSITIONS.ACTIVE,
+      profileManifest: [],
       closeErrors: [],
       contextSummary: {
         createdCount: 0,
@@ -416,11 +494,15 @@ export function createCampaignRuntime(options = {}) {
     return postTarget;
   };
 
+  const allocatedProfileRelPaths = new Set();
+  const getProfileRelativePath = (profileDir) => toProfileRelativePath(profilesRoot, profileDir);
+
   const getProfileDir = (...segments) => {
     const preTarget = resolveChildUnderBase(profilesRoot, segments, "profileDir");
     fs.mkdirSync(preTarget, { recursive: true });
     const postTarget = assertPathWithin(profilesRoot, preTarget, { allowEqual: false, label: "profileDir" });
     assertPathOutsideRepo(postTarget, repoRoot);
+    allocatedProfileRelPaths.add(toProfileRelativePath(profilesRoot, postTarget));
     return postTarget;
   };
 
@@ -444,9 +526,10 @@ export function createCampaignRuntime(options = {}) {
    * Removes ONLY a closed browser profile directory strictly inside `profilesRoot`
    * AND only after this run's `run-state.json` is verified `COMPLETED` with
    * `browserContextClosed === true`, `closureStatus === "CONTEXT_CLOSED"`, valid `completedAt`,
-   * and zero `closeErrors`.
-   * Refuses symbolic links, paths from other runs, ACTIVE/INCOMPLETE/invalid runs, and
-   * never deletes `reportsDir`, `fixturesDir`, or `tracesDir`.
+   * zero `closeErrors`, AND a valid `profileManifest` entry marking this exact relative path
+   * `CLEANUP_ELIGIBLE` with `closureStatus === "CONTEXT_CLOSED"`.
+   * Refuses symbolic links, paths from other runs, ACTIVE/INCOMPLETE/invalid runs, missing or
+   * invalid manifests, unlisted profiles, and `PROFILE_PRESERVED` profiles.
    */
   const cleanupProfileDir = (profileDir) => {
     if (!profileDir) return false;
@@ -514,6 +597,28 @@ export function createCampaignRuntime(options = {}) {
       );
     }
 
+    const manifestCheck = validateProfileManifest(lockCheck.state.profileManifest);
+    if (!manifestCheck.valid) {
+      throw new Error(
+        `Refusing cleanupProfileDir for run "${runId}": ${manifestCheck.reason} (fail-closed; profile preserved).`
+      );
+    }
+    const targetRelPath = toProfileRelativePath(profilesRoot, normalized);
+    const manifestEntry = manifestCheck.byPath.get(targetRelPath);
+    if (!manifestEntry) {
+      throw new Error(
+        `Refusing cleanupProfileDir for run "${runId}": profile "${targetRelPath}" is not listed in profileManifest (fail-closed; profile preserved).`
+      );
+    }
+    if (
+      manifestEntry.disposition !== PROFILE_MANIFEST_DISPOSITIONS.CLEANUP_ELIGIBLE ||
+      manifestEntry.closureStatus !== CONTEXT_CLOSURE_STATES.CONTEXT_CLOSED
+    ) {
+      throw new Error(
+        `Refusing cleanupProfileDir for run "${runId}": profile "${targetRelPath}" has disposition="${manifestEntry.disposition}" and closureStatus="${manifestEntry.closureStatus}" (profile preserved).`
+      );
+    }
+
     fs.rmSync(normalized, { recursive: true, force: true });
     return true;
   };
@@ -528,12 +633,15 @@ export function createCampaignRuntime(options = {}) {
 
   /**
    * Marks the campaign run COMPLETED only after ALL created BrowserContexts are confirmed closed.
-   * Rejects NO_CONTEXT_CREATED, CLOSE_FAILED, UNKNOWN, missing closure proof, or INCOMPLETE runs.
+   * Rejects NO_CONTEXT_CREATED, CLOSE_FAILED, UNKNOWN, missing closure proof, or already-finalized runs.
+   * Persists a validated relative-path `profileManifest` in `run-state.json`.
    */
   const markCompleted = ({
     browserContextClosed = false,
     closureStatus = CONTEXT_CLOSURE_STATES.CONTEXT_CLOSED,
     contextSummary = null,
+    profileManifest = null,
+    profileDisposition = null,
   } = {}) => {
     if (browserContextClosed !== true) {
       throw new Error(
@@ -571,6 +679,35 @@ export function createCampaignRuntime(options = {}) {
         `Refusing to mark INCOMPLETE run "${runId}" as COMPLETED (closureStatus=${current.state.closureStatus || CONTEXT_CLOSURE_STATES.UNKNOWN}).`
       );
     }
+    if (current.state.status === RUN_LIFECYCLE_STATES.COMPLETED) {
+      throw new Error(`Refusing to overwrite finalized COMPLETED run "${runId}".`);
+    }
+
+    const rawManifest =
+      profileManifest !== null && profileManifest !== undefined
+        ? profileManifest
+        : Array.from(allocatedProfileRelPaths)
+            .sort()
+            .map((relativePath) => ({
+              relativePath,
+              disposition: PROFILE_MANIFEST_DISPOSITIONS.CLEANUP_ELIGIBLE,
+              closureStatus: CONTEXT_CLOSURE_STATES.CONTEXT_CLOSED,
+            }));
+    const manifestCheck = validateProfileManifest(rawManifest);
+    if (!manifestCheck.valid) {
+      throw new Error(
+        `Refusing to mark run "${runId}" COMPLETED with invalid profileManifest (${manifestCheck.reason}).`
+      );
+    }
+    const hasPreservedEntry = manifestCheck.entries.some(
+      (e) => e.disposition === PROFILE_MANIFEST_DISPOSITIONS.PROFILE_PRESERVED
+    );
+    const resolvedDisposition =
+      profileDisposition ||
+      (hasPreservedEntry
+        ? PROFILE_DISPOSITIONS.PROFILE_PRESERVED
+        : PROFILE_DISPOSITIONS.CLEANUP_ELIGIBLE);
+
     const updated = {
       ...current.state,
       status: RUN_LIFECYCLE_STATES.COMPLETED,
@@ -578,6 +715,8 @@ export function createCampaignRuntime(options = {}) {
       incompleteAt: null,
       browserContextClosed: true,
       closureStatus: CONTEXT_CLOSURE_STATES.CONTEXT_CLOSED,
+      profileDisposition: resolvedDisposition,
+      profileManifest: manifestCheck.entries,
       closeErrors: [],
       contextSummary: contextSummary ? { ...contextSummary } : current.state.contextSummary,
     };
@@ -588,6 +727,7 @@ export function createCampaignRuntime(options = {}) {
   /**
    * Marks the campaign run INCOMPLETE and records PROFILE_PRESERVED when BrowserContext
    * closure failed, is unknown, or no BrowserContext was created.
+   * Rejects overwriting an already-finalized COMPLETED or INCOMPLETE run.
    */
   const markIncomplete = ({
     closureStatus = CONTEXT_CLOSURE_STATES.UNKNOWN,
@@ -595,6 +735,7 @@ export function createCampaignRuntime(options = {}) {
     closeErrors = [],
     contextSummary = null,
     profileDisposition = PROFILE_DISPOSITIONS.PROFILE_PRESERVED,
+    profileManifest = null,
   } = {}) => {
     const allowedIncompleteClosure = new Set([
       CONTEXT_CLOSURE_STATES.CLOSE_FAILED,
@@ -615,6 +756,29 @@ export function createCampaignRuntime(options = {}) {
     if (!current.valid) {
       throw new Error(`Refusing to overwrite invalid lifecycle marker for "${runId}": ${current.reason}`);
     }
+    if (current.state.status !== RUN_LIFECYCLE_STATES.ACTIVE) {
+      throw new Error(
+        `Refusing to overwrite finalized ${current.state.status} run "${runId}".`
+      );
+    }
+
+    const rawManifest =
+      profileManifest !== null && profileManifest !== undefined
+        ? profileManifest
+        : Array.from(allocatedProfileRelPaths)
+            .sort()
+            .map((relativePath) => ({
+              relativePath,
+              disposition: PROFILE_MANIFEST_DISPOSITIONS.PROFILE_PRESERVED,
+              closureStatus,
+            }));
+    const manifestCheck = validateProfileManifest(rawManifest, { requireAllPreserved: true });
+    if (!manifestCheck.valid) {
+      throw new Error(
+        `Refusing to mark run "${runId}" INCOMPLETE with invalid profileManifest (${manifestCheck.reason}).`
+      );
+    }
+
     const normalizedErrors = Array.isArray(closeErrors)
       ? closeErrors.map((e) => (typeof e === "string" ? { error: e } : { ...e }))
       : [];
@@ -627,6 +791,7 @@ export function createCampaignRuntime(options = {}) {
       closureStatus,
       profileDisposition: PROFILE_DISPOSITIONS.PROFILE_PRESERVED,
       requestedProfileDisposition: profileDisposition,
+      profileManifest: manifestCheck.entries,
       reason: reason !== null && reason !== undefined ? String(reason) : null,
       closeErrors: normalizedErrors,
       contextSummary: contextSummary ? { ...contextSummary } : current.state.contextSummary,
@@ -653,6 +818,7 @@ export function createCampaignRuntime(options = {}) {
       customProfileDir: (...segments) => getProfileDir(...segments),
     },
     getProfileDir,
+    getProfileRelativePath,
     getReportPath,
     getFixturePath,
     getTracePath,
@@ -664,10 +830,19 @@ export function createCampaignRuntime(options = {}) {
 }
 
 /**
- * Safely removes only Chromium `profiles/` subdirectories for runs explicitly verified as COMPLETED
- * (`run-state.json` schema valid, `runId` matching, `status === "COMPLETED"`, `browserContextClosed === true`).
- * Strictly skips ACTIVE, missing-lock, or invalid-lock runs (fail-closed, never deletes locks),
- * refuses symlinks and paths inside the repository, and preserves `reports/`, `fixtures/`, `traces/`.
+ * Safely removes only Chromium profile directories explicitly authorized by `profileManifest`
+ * inside verified `COMPLETED` runs (`run-state.json` schema valid, `runId` matching,
+ * `status === "COMPLETED"`, `browserContextClosed === true`, `closureStatus === "CONTEXT_CLOSED"`,
+ * zero `closeErrors`, valid `completedAt`, valid relative-path `profileManifest`).
+ *
+ * Contract:
+ * - Only manifest entries with `disposition === "CLEANUP_ELIGIBLE"` and
+ *   `closureStatus === "CONTEXT_CLOSED"` are eligible for removal.
+ * - Entries marked `PROFILE_PRESERVED` and directories unlisted in `profileManifest` are preserved.
+ * - Legacy markers missing `profileManifest` (`MISSING_PROFILE_MANIFEST`) and invalid/forged
+ *   manifests (`INVALID_PROFILE_MANIFEST`) fail closed and are skipped without deleting files.
+ * - Strictly skips ACTIVE, INCOMPLETE, missing-lock, or invalid-lock runs (never deletes locks),
+ *   refuses symlinks and paths inside the repository, and preserves `reports/`, `fixtures/`, `traces/`.
  */
 export function cleanExternalRuntimeProfiles(options = {}) {
   const repoRoot = options.repoRoot ? path.resolve(options.repoRoot) : REPO_ROOT;
@@ -677,12 +852,20 @@ export function cleanExternalRuntimeProfiles(options = {}) {
   });
   const runsDir = path.join(runtimeRoot, "runs");
   const removedProfileDirs = [];
+  const preservedProfileDirs = [];
   const cleanedRuns = [];
   const skippedRuns = [];
   const preservedRuns = [];
 
   if (!fs.existsSync(runsDir)) {
-    return { runtimeRoot, removedProfileDirs, cleanedRuns, skippedRuns, preservedRuns };
+    return {
+      runtimeRoot,
+      removedProfileDirs,
+      preservedProfileDirs,
+      cleanedRuns,
+      skippedRuns,
+      preservedRuns,
+    };
   }
 
   const runsLstat = fs.lstatSync(runsDir);
@@ -694,6 +877,27 @@ export function cleanExternalRuntimeProfiles(options = {}) {
     label: "runsDir",
   });
   assertPathOutsideRepo(verifiedRunsDir, repoRoot);
+
+  const assertNoSymlinkAlongRelativePath = (baseDir, relPosix) => {
+    const parts = relPosix.split("/");
+    let cur = baseDir;
+    for (const seg of parts) {
+      cur = path.join(cur, seg);
+      let stat;
+      try {
+        stat = fs.lstatSync(cur);
+      } catch (err) {
+        if (err && err.code === "ENOENT") {
+          return { exists: false, targetPath: path.join(baseDir, ...parts) };
+        }
+        throw err;
+      }
+      if (stat.isSymbolicLink()) {
+        throw new Error(`Refusing to delete symbolic link inside profiles dir: "${cur}"`);
+      }
+    }
+    return { exists: true, targetPath: cur };
+  };
 
   for (const entry of fs.readdirSync(verifiedRunsDir).sort()) {
     const runPath = path.join(verifiedRunsDir, entry);
@@ -748,6 +952,12 @@ export function cleanExternalRuntimeProfiles(options = {}) {
       continue;
     }
 
+    const manifestCheck = validateProfileManifest(lockCheck.state.profileManifest);
+    if (!manifestCheck.valid) {
+      skippedRuns.push({ runId: entry, reason: manifestCheck.reason });
+      continue;
+    }
+
     const profilesDir = path.join(verifiedRunPath, "profiles");
     let profStat;
     try {
@@ -769,22 +979,101 @@ export function cleanExternalRuntimeProfiles(options = {}) {
     });
     assertPathOutsideRepo(normalizedProfilesDir, repoRoot);
 
+    // Reject symlinks anywhere directly inside profiles/ before selectively deleting manifest entries.
     for (const child of fs.readdirSync(normalizedProfilesDir).sort()) {
       const childPath = path.join(normalizedProfilesDir, child);
       const childStat = fs.lstatSync(childPath);
       if (childStat.isSymbolicLink()) {
         throw new Error(`Refusing to delete symbolic link inside profiles dir: "${childPath}"`);
       }
-      const normalizedChild = assertPathWithin(normalizedProfilesDir, childPath, {
-        allowEqual: false,
-        label: "profileChild",
-      });
-      assertPathOutsideRepo(normalizedChild, repoRoot);
-      fs.rmSync(normalizedChild, { recursive: true, force: true });
-      removedProfileDirs.push(normalizedChild);
     }
-    cleanedRuns.push(entry);
+
+    const eligibleCount = manifestCheck.entries.filter(
+      (m) =>
+        m.disposition === PROFILE_MANIFEST_DISPOSITIONS.CLEANUP_ELIGIBLE &&
+        m.closureStatus === CONTEXT_CLOSURE_STATES.CONTEXT_CLOSED
+    ).length;
+
+    const manifestAncestors = new Set();
+    for (const mEntry of manifestCheck.entries) {
+      const segs = mEntry.relativePath.split("/");
+      for (let i = 1; i < segs.length; i += 1) {
+        manifestAncestors.add(segs.slice(0, i).join("/"));
+      }
+    }
+
+    // Track unlisted directories without deleting them (fail-closed).
+    const collectUnlisted = (currentDir, prefixRel) => {
+      for (const name of fs.readdirSync(currentDir).sort()) {
+        const childPath = path.join(currentDir, name);
+        const childStat = fs.lstatSync(childPath);
+        const relPosix = prefixRel ? `${prefixRel}/${name}` : name;
+        if (childStat.isSymbolicLink()) {
+          throw new Error(`Refusing to delete symbolic link inside profiles dir: "${childPath}"`);
+        }
+        if (manifestCheck.byPath.has(relPosix)) {
+          continue;
+        }
+        if (manifestAncestors.has(relPosix) && childStat.isDirectory()) {
+          collectUnlisted(childPath, relPosix);
+          continue;
+        }
+        preservedProfileDirs.push({
+          runId: entry,
+          relativePath: relPosix,
+          path: childPath,
+          disposition: PROFILE_DISPOSITIONS.PROFILE_PRESERVED,
+          closureStatus: CONTEXT_CLOSURE_STATES.UNKNOWN,
+          reason: "UNLISTED_IN_MANIFEST",
+        });
+      }
+    };
+    collectUnlisted(normalizedProfilesDir, "");
+
+    let removedAnyForRun = false;
+    for (const mEntry of manifestCheck.entries) {
+      const checkRes = assertNoSymlinkAlongRelativePath(normalizedProfilesDir, mEntry.relativePath);
+      const rawTarget = path.join(normalizedProfilesDir, ...mEntry.relativePath.split("/"));
+      const normalizedTarget = assertPathWithin(normalizedProfilesDir, rawTarget, {
+        allowEqual: false,
+        label: "profileManifestEntry",
+      });
+      assertPathOutsideRepo(normalizedTarget, repoRoot);
+
+      if (
+        mEntry.disposition === PROFILE_MANIFEST_DISPOSITIONS.CLEANUP_ELIGIBLE &&
+        mEntry.closureStatus === CONTEXT_CLOSURE_STATES.CONTEXT_CLOSED
+      ) {
+        if (checkRes.exists) {
+          fs.rmSync(normalizedTarget, { recursive: true, force: true });
+          removedProfileDirs.push(normalizedTarget);
+          removedAnyForRun = true;
+        }
+      } else if (checkRes.exists) {
+        preservedProfileDirs.push({
+          runId: entry,
+          relativePath: mEntry.relativePath,
+          path: normalizedTarget,
+          disposition: mEntry.disposition,
+          closureStatus: mEntry.closureStatus,
+          reason: "PROFILE_PRESERVED",
+        });
+      }
+    }
+
+    if (eligibleCount === 0 && !removedAnyForRun && manifestCheck.entries.length > 0) {
+      skippedRuns.push({ runId: entry, reason: "ALL_PROFILES_PRESERVED" });
+    } else {
+      cleanedRuns.push(entry);
+    }
   }
 
-  return { runtimeRoot, removedProfileDirs, cleanedRuns, skippedRuns, preservedRuns };
+  return {
+    runtimeRoot,
+    removedProfileDirs,
+    preservedProfileDirs,
+    cleanedRuns,
+    skippedRuns,
+    preservedRuns,
+  };
 }

@@ -1,4 +1,4 @@
-# AUD-36 Audit Report — Runtime Path Containment, Proxy Session Proof, Active-Run Cleaner, Review Fix 2 & Repository Hygiene
+# AUD-36 Audit Report — Runtime Path Containment, Proxy Session Proof, Active-Run Cleaner, Review Fix 2, Final Review & Repository Hygiene
 
 - **Repository**: `rinaheart/tdytools-ums-grade-helper`
 - **Branch**: `aud36/harness-repo-hygiene` (PR #1, branched from `main` at `ec602ff`)
@@ -17,9 +17,11 @@
 | **AUD36-P1-03** | **P1** | `402` file `.profile/` & `6` file `reports/` bị Git track | **CLOSED** | `git rm -r --cached` gỡ tracking khỏi index; giữ nguyên file vật lý trên đĩa; `.gitignore` chặn tái tracking; không rewrite Git history. |
 | **AUD36-P2-01** | **P2** | `cleanExternalRuntimeProfiles()` chưa bảo vệ profile của campaign đang chạy | **CLOSED** | Thêm marker vòng đời `run-state.json` (`ACTIVE` → `COMPLETED` chỉ khi `markCompleted({ browserContextClosed: true, closureStatus: "CONTEXT_CLOSED" })`). Cleaner **bỏ qua** (fail-closed, không tự xóa lock) các run `ACTIVE`, `INCOMPLETE`, thiếu lock (`MISSING_LIFECYCLE_LOCK`), lock lỗi/lệch `runId`/symlink (`INVALID_LIFECYCLE_LOCK*`). |
 | **AUD36-P2-02** | **P2** | Khẳng định PII trong AUD-36 report ban đầu quá rộng so với bằng chứng | **CLOSED** | Quét read-only bổ sung toàn bộ `239` file văn bản/metadata UTF-8 (chỉ ghi loại và số lượng, 0 giá trị nhạy cảm) và phân tách rạch ròi 5 nhóm bằng chứng — liệt kê minh bạch `40` file SQLite phụ và `108` file binary/LevelDB/cache **chưa kiểm tra đầy đủ** (xem Mục 7). |
-| **AUD36-R2-P1-01** | **P1** | `cleanupProfileDir()` có thể xóa profile dù run đang `ACTIVE` hoặc BrowserContext chưa xác nhận đóng (hoặc `run-state.json` là symlink nội bộ `runRoot`) | **CLOSED** | Cổng vòng đời fail-closed trong `cleanupProfileDir()` từ chối xóa nếu `run-state.json` không hợp lệ/thiếu/symlink (kiểm tra `lstatSync` trên **path chưa resolve** sau khi `assertPathWithin` xác nhận containment — bịt lỗ hổng intra-`runRoot` symlink do chính `case-79` phát hiện), hoặc `status !== "COMPLETED"`, hoặc `browserContextClosed !== true`, hoặc `closureStatus !== "CONTEXT_CLOSED"`, hoặc `closeErrors.length > 0`, hoặc thiếu `completedAt`. Đồng thời từ chối đường dẫn profile của run khác. |
-| **AUD36-R2-P1-02** | **P1** | Các scenario runner dùng `context.close().catch(() => {})`, conflate `!context` với `contextClosed = true`, gọi `markCompleted({ browserContextClosed: true })` vô điều kiện và gọi `cleanupProfileDir()` giữa chừng | **CLOSED** | Tạo helper dùng chung **`tools/aud35-harness/scenarios/session-lifecycle.mjs`** (`createCampaignContextLifecycle()`) và refactor **toàn bộ 7 scenario runner**. Sửa `createBrowserSessionTracker().markEnd()` mặc định `closed = false`. Mọi `cleanupProfileDir()` chỉ chạy **sau khi** `runtime.markCompleted()` thành công; mọi lỗi `close()` hay launch failure đều giữ profile (`PROFILE_PRESERVED`). |
-| **AUD36-R2-P2-01** | **P2** | `createCampaignRuntime()` cho phép tái sử dụng `runId` và ghi đè `run-state.json` của run hiện hữu | **CLOSED** | Cấp phát độc quyền thư mục run bằng `fs.mkdirSync(runRootPre)` (**không** `recursive: true`) và ghi `run-state.json` bằng `fs.writeFileSync(..., { flag: "wx" })`. Khi `EEXIST` collision: ném lỗi `Refusing duplicate runId` và bảo toàn 100% dữ liệu/marker hiện hữu. Nếu lỗi giữa chừng không phải `EEXIST` sau khi tạo `runRootPre` mới: chỉ rollback thư mục mới tạo đó sau khi verify không phải symlink & nằm trong `runsRoot`. |
+| **AUD36-R2-P1-01** | **P1** | `cleanupProfileDir()` có thể xóa profile dù run đang `ACTIVE` hoặc BrowserContext chưa xác nhận đóng (hoặc `run-state.json` là symlink nội bộ `runRoot`) | **CLOSED** | Cổng vòng đời fail-closed trong `cleanupProfileDir()` từ chối xóa nếu `run-state.json` không hợp lệ/thiếu/symlink (kiểm tra `lstatSync` trên **path chưa resolve** sau khi `assertPathWithin` xác nhận containment), hoặc `status !== "COMPLETED"`, hoặc `browserContextClosed !== true`, hoặc `closureStatus !== "CONTEXT_CLOSED"`, hoặc `closeErrors.length > 0`, hoặc thiếu `completedAt`. |
+| **AUD36-R2-P1-02** | **P1** | Các scenario runner dùng `context.close().catch(() => {})`, conflate `!context` với `contextClosed = true`, gọi `markCompleted({ browserContextClosed: true })` vô điều kiện và gọi `cleanupProfileDir()` giữa chừng | **CLOSED** | Tạo helper dùng chung **`tools/aud35-harness/scenarios/session-lifecycle.mjs`** (`createCampaignContextLifecycle()`) và refactor **toàn bộ 7 scenario runner**. Sửa `createBrowserSessionTracker().markEnd()` mặc định `closed = false`. |
+| **AUD36-R2-P2-01** | **P2** | `createCampaignRuntime()` cho phép tái sử dụng `runId` và ghi đè `run-state.json` của run hiện hữu | **CLOSED** | Cấp phát độc quyền thư mục run bằng `fs.mkdirSync(runRootPre)` (**không** `recursive: true`) và ghi `run-state.json` bằng `fs.writeFileSync(..., { flag: "wx" })`. Khi `EEXIST` collision: ném lỗi `Refusing duplicate runId` và bảo toàn 100% dữ liệu/marker hiện hữu. |
+| **AUD36-FR-01** | **Final Review** | Chưa đồng bộ hợp đồng profile disposition giữa session và run (`expectedLaunchFailure: true` với `NO_CONTEXT_CREATED`/`PROFILE_PRESERVED` trong run `COMPLETED` có thể bị `cleanExternalRuntimeProfiles()` xóa theo run-level `COMPLETED`) | **CLOSED** | Bổ sung **`profileManifest`** vào `run-state.json` chỉ dùng **relative path đã validate** (`CLEANUP_ELIGIBLE` vs `PROFILE_PRESERVED`), chặn absolute/traversal/duplicate/ancestor-descendant overlap. Cả `cleanupProfileDir()` lẫn `cleanExternalRuntimeProfiles()` thực thi **cùng một hợp đồng**; marker cũ thiếu manifest fail-closed (`MISSING_PROFILE_MANIFEST`); manifest giả mạo fail-closed (`INVALID_PROFILE_MANIFEST`); profile ngoài manifest giữ nguyên (`UNLISTED_IN_MANIFEST`). |
+| **AUD36-FR-02** | **Final Review** | `createCampaignContextLifecycle().createSession()` chưa khóa sau `finalize()`; `setProfileDisposition` còn lộ ra public API; `markCompleted()`/`markIncomplete()` cần khóa write-once sau trạng thái kết thúc | **CLOSED** | `createSession()`, `attachContext()`, `markNoContextCreated()`, và `closeContext()` chưa chạy đều **throw `/already finalized/`** sau `finalize()`. Giữ `setProfileDisposition` / `setManifestDisposition` private. Deep-freeze `finalSummary` để mọi lời gọi `finalize()` lặp lại trả cùng snapshot bất biến và không chạm `run-state.json`. Khóa write-once `COMPLETED`/`INCOMPLETE` trong `runtime-paths.mjs`. |
 | **AUD37 / AUD38** | **Ngoài phạm vi** | CI SHA pinning, `pull_request` trigger, `server.js` bind/error hardening, `express` → `devDependencies`, DOM Clobbering `src/core/ums-grade-helper.js:461` | **DEFERRED (OPEN)** | Tách sang **AUD-37** (CI/CD & Dev Env) và **AUD-38** (v1 maintenance release riêng) theo đúng ranh giới bất biến baseline `0554`. |
 
 ---
@@ -70,9 +72,34 @@ Kiểm tra tĩnh tự động trong `case-80` xác nhận trên cả 7 file: **`
 
 ---
 
-## 4. Kết quả Regression & Test Case mới (`case-53` → `case-80`)
+## 4. Hợp đồng `profileManifest`, Khóa sau `finalize()` & Kết quả Regression (`case-53` → `case-86`)
 
-Schema tự kiểm chứng: **`aud36-telemetry-selfcheck-v7`** — **`80/80 PASS`** (`0` fail, `0` skip; giữ nguyên toàn bộ `case-01`..`case-70` không làm yếu bất kỳ assertion nào — chỉ cập nhật `case-43` gọi `rt.markCompleted({ browserContextClosed: true })` trước `cleanupProfileDir()` cho đúng mô tả *"removes closed profile dir"*).
+### 4.1. Automatic Cleanup vs Explicit Cleanup (`AUD36-FR-01`)
+
+`run-state.json` lưu **`profileManifest`** gồm các phần tử `{ relativePath, disposition, closureStatus }` với **`relativePath` là đường dẫn tương đối POSIX đã validate** bên trong `profiles/` (tuyệt đối không chấp nhận absolute path, `..`, `\`, null byte, duplicate, hay cặp ancestor/descendant chồng lấp):
+
+| Cấp độ | Trạng thái | Ý nghĩa |
+| --- | --- | --- |
+| **Session (`profileManifest[].disposition`)** | `CLEANUP_ELIGIBLE` | Chỉ được gán khi session xác nhận `closureStatus: "CONTEXT_CLOSED"` (và không bật `preserveProfile: true`) trong run `COMPLETED`. |
+| **Session (`profileManifest[].disposition`)** | `PROFILE_PRESERVED` | Gán cho `NO_CONTEXT_CREATED` (kể cả `expectedLaunchFailure: true`), `CLOSE_FAILED`, `UNKNOWN`, `preserveProfile: true`, hoặc bất kỳ session nào thuộc run `INCOMPLETE`. |
+| **Run (`run-state.json.profileDisposition`)** | `ACTIVE` / `CLEANUP_ELIGIBLE` / `PROFILE_PRESERVED` / `CLEANED_AFTER_COMPLETION` | Tóm tắt mức campaign (`PROFILE_PRESERVED` nếu tồn tại **bất kỳ** entry `PROFILE_PRESERVED` nào). Không bao giờ dùng run-level `COMPLETED` để ghi đè session-level `PROFILE_PRESERVED`. |
+
+- **Automatic cleanup** (`finalize()` khi `cleanupProfiles: true`): chạy **sau** khi `runtime.markCompleted()` ghi `profileManifest`, và **chỉ xóa** các profile có `CLEANUP_ELIGIBLE` + `CONTEXT_CLOSED`. Khi `cleanupProfiles: false`, các entry `CLEANUP_ELIGIBLE` được đưa vào `deferredCleanupProfileDirs`.
+- **Explicit cleanup** (`cleanExternalRuntimeProfiles()` / `npm run clean:profile` và `cleanupProfileDir()`): tuân thủ **cùng một hợp đồng `profileManifest`**:
+  - Chỉ xóa profile có entry `CLEANUP_ELIGIBLE` + `CONTEXT_CLOSED` trong run `COMPLETED` hợp lệ.
+  - Bảo toàn mọi entry `PROFILE_PRESERVED` và mọi thư mục không có trong manifest (`UNLISTED_IN_MANIFEST`).
+  - Marker cũ thiếu `profileManifest` fail-closed (`MISSING_PROFILE_MANIFEST`); manifest giả mạo/chồng lấp/lệch invariant fail-closed (`INVALID_PROFILE_MANIFEST`).
+
+### 4.2. Khóa Lifecycle Manager sau `finalize()` (`AUD36-FR-02`)
+
+- Ngay khi `finalize()` chạy: `finalized = true`, `createSession()`, `attachContext()`, `markNoContextCreated()`, và `closeContext()` chưa chạy đều **throw `/already finalized/`**.
+- `setProfileDisposition` và `setManifestDisposition` được giữ hoàn toàn private trong closure (không lộ ra public `sessionApi`).
+- `finalSummary` được **deep-freeze**; mọi lần gọi `finalize()` tiếp theo trả cùng đối tượng và không ghi lại `run-state.json`.
+- `runtime.markCompleted()` và `runtime.markIncomplete()` đều từ chối ghi đè run đã rời trạng thái `ACTIVE` (write-once).
+
+### 4.3. Bảng kết quả Regression
+
+Schema tự kiểm chứng: **`aud36-telemetry-selfcheck-v8`** — **`86/86 PASS`** (`0` fail, `0` skip; giữ nguyên toàn bộ `case-01`..`case-80`).
 
 | Kiểm tra | Lệnh thực thi | Kết quả |
 | --- | --- | --- |
@@ -83,10 +110,10 @@ Schema tự kiểm chứng: **`aud36-telemetry-selfcheck-v7`** — **`80/80 PASS
 | Build, verify & public privacy audit | `npm run build && npm run verify` | **`PASS`** |
 | Deterministic build #2 | `TDY_DIST_DIR=.tmp_build2 npm run build` | **`MATCH 100%`** |
 | Harness proxy self-probe | `npm --prefix tools/aud35-harness run probe:proxy` | **`PASS`** (`currentlyListening: true`, `currentlyBoundLoopback: true`, `lastBoundLoopback: true`, `everStarted: true`, `startCount: 1`, `noForwardingCodePath: true`) |
-| Harness telemetry/confinement/lifecycle self-check | `npm --prefix tools/aud35-harness run probe:telemetry` | **`80/80 PASS`** (`aud36-telemetry-selfcheck-v7`) |
+| Harness telemetry/confinement/lifecycle self-check | `npm --prefix tools/aud35-harness run probe:telemetry` | **`86/86 PASS`** (`aud36-telemetry-selfcheck-v8`) |
 | Safe external profile cleaner | `npm --prefix tools/aud35-harness run clean:profile` | **`status: "OK"`** (runtime root `/tmp/tdytools-aud35-runtime`; giữ nguyên `402` file `.profile/` & `6` file `reports/` vật lý) |
 
-### Kết quả 10 test case mới (`case-71` → `case-80`)
+### 4.4. Kết quả 10 test case Review Fix 2 (`case-71` → `case-80`)
 
 | Case | Kiểm tra thực tế (bao gồm filesystem) | Kết quả |
 | --- | --- | --- |
@@ -100,6 +127,17 @@ Schema tự kiểm chứng: **`aud36-telemetry-selfcheck-v7`** — **`80/80 PASS
 | `case-78-concurrent-duplicate-run-id-exclusive-allocation` | 2 tiến trình Node con chạy đồng thời cùng `runId` → **đúng 1 thắng, 1 thua (`Refusing duplicate runId`)**, `run-state.json` trên đĩa khớp tuyệt đối `campaign` và `pid` của tiến trình thắng. | **`PASS`** |
 | `case-79-cleanup-profile-fails-closed-on-corrupt-or-symlink-run-state` | `run-state.json` JSON hỏng, thiếu file, symlink trỏ ra ngoài `runRoot` (`escaping base directory`), và **symlink trỏ nội bộ trong `runRoot` (`INVALID_LIFECYCLE_LOCK_SYMLINK`)** đều bị từ chối và giữ nguyên profile; sibling `COMPLETED` hợp lệ vẫn dọn sạch bình thường. | **`PASS`** |
 | `case-80-session-tracker-default-fail-closed-and-runner-static-audit` | `createBrowserSessionTracker().markEnd()` không tham số trả `contextClosed: false`, `closureStatus: "UNKNOWN"`; static audit cả 7 runner xác nhận 100% đi qua `session-lifecycle.mjs`. | **`PASS`** |
+
+### 4.5. Kết quả 6 test case Final Review (`case-81` → `case-86`)
+
+| Case | Kiểm tra thực tế (bao gồm filesystem) | Kết quả |
+| --- | --- | --- |
+| `case-81-mixed-session-manifest-expected-launch-failure-preserved` | Campaign gồm 2 session `CONTEXT_CLOSED` + 1 session `expectedLaunchFailure: true` (`NO_CONTEXT_CREATED`): `profileManifest` chỉ dùng relative path; auto-cleanup chỉ xóa 2 profile `CLEANUP_ELIGIBLE`; `cleanupProfileDir()` từ chối xóa `bad-exec`; `cleanExternalRuntimeProfiles()` giữ `bad-exec` trong khi dọn sạch sibling `COMPLETED`; `reports/`, `fixtures/`, `traces/`, `run-state.json` nguyên vẹn. | **`PASS`** |
+| `case-82-cleanup-profiles-false-defers-only-eligible-to-explicit-cleaner` | Với `cleanupProfiles: false`, `finalize()` xóa `0` profile; `cleanupProfileDir()` từ chối cả `NO_CONTEXT_CREATED` lẫn `preserveProfile: true`; explicit cleaner chỉ xóa đúng 1 profile `CLEANUP_ELIGIBLE` và giữ cả 2 profile `PROFILE_PRESERVED`. | **`PASS`** |
+| `case-83-legacy-marker-and-forged-manifest-fail-closed` | Marker cũ thiếu `profileManifest` (`MISSING_PROFILE_MANIFEST`), manifest chứa absolute path / `../` traversal, manifest gán `CLEANUP_ELIGIBLE` cho `NO_CONTEXT_CREATED` (`INVALID_PROFILE_MANIFEST`), và thư mục profile ngoài manifest (`UNLISTED_IN_MANIFEST`) đều fail-closed và giữ nguyên file trên đĩa. | **`PASS`** |
+| `case-84-lifecycle-manager-locked-after-finalize-completed` | Sau `finalize()` (`COMPLETED`): `createSession()`, `attachContext()`, `markNoContextCreated()` đều throw `/already finalized/`; `setProfileDisposition` không lộ trên API; `finalSummary` deep-frozen; `markCompleted()`/`markIncomplete()` từ chối ghi đè; `run-state.json` bất biến từng byte; gọi `finalize()` lần 2 trả cùng tham chiếu đối tượng. | **`PASS`** |
+| `case-85-lifecycle-manager-locked-after-finalize-incomplete` | Sau `finalize()` (`INCOMPLETE`): `createSession()` và `closeContext()` chưa chạy đều throw `/already finalized/`; `markCompleted()`/`markIncomplete()` từ chối ghi đè; `run-state.json` bất biến từng byte; mọi profile giữ nguyên. | **`PASS`** |
+| `case-86-profile-manifest-ancestor-conflict-rejected` | Manifest giả mạo có `group` (`CLEANUP_ELIGIBLE`) chồng lấp `group/preserved` (`PROFILE_PRESERVED`) bị từ chối fail-closed (`INVALID_PROFILE_MANIFEST`) ở cả `cleanupProfileDir()` và `cleanExternalRuntimeProfiles()`; `group/preserved` nguyên vẹn. | **`PASS`** |
 
 ---
 
@@ -171,8 +209,9 @@ Kiểm tra **chỉ đọc (read-only)** trên bản sao vật lý đang giữ l�
 - **0 thay đổi** trên `src/`, `version.json`, `scripts/`, `preview/`, `server.js`, root `package*.json`, root `.gitignore`, `docs/latest.json`, `docs/NhapDiem_*`, và `.github/workflows/`.
 
 ### Các giới hạn chưa kiểm chứng
-1. **GitHub Actions CI `workflow_dispatch`:** Chạy riêng sau khi push commit Review Fix 2 (ghi nhận Run ID thực tế trong phản hồi PR #1 và báo cáo cuối).
-2. **`run-state.json` concurrency/process crash:** Cơ chế `mkdirSync` (non-recursive) + `writeFileSync(..., { flag: "wx" })` đã được chứng minh với 2 tiến trình Node chạy song song (`case-78`). Tuy nhiên, nếu một tiến trình bị `SIGKILL` cứng giữa chừng sau khi tạo `run-state.json` ở trạng thái `ACTIVE`, cleaner sẽ fail-closed giữ nguyên run đó để điều tra thủ công (không có stale-PID auto-reclaim).
-3. **`40` SQLite phụ & `108` binary/LevelDB/cache** trong `.profile/` chưa kiểm tra sâu từng byte/page.
-4. **Môi trường GUI / Playwright Chromium thực nghiệm:** Vòng Review Fix 2 kiểm chứng hợp đồng lifecycle qua mock `BrowserContext` + kiểm tra tĩnh toàn bộ 7 runner + `probe:proxy` + `probe:telemetry` (`80/80 PASS`); các hạng mục GUI `BLOCKED` của AUD-35B (click toolbar thật, uninstrumented MV3 cold wake-up, Branded Chrome smoke) và `DOMParser` call site `3166` (`0-POST`) vẫn giữ nguyên trạng thái.
-5. **Release Gates bảo toàn:** `P0-04 Live POST Write` = `NOT VERIFIED`; `CourseList Write` / `MiddleCourseMarkInput Write` / `Bookmarklet LTS` / `Extension v2.0 Write Adapter` = `NO-GO`.
+1. **GitHub Actions CI `workflow_dispatch`:** Chạy riêng sau khi push commit Final Review (ghi nhận Run ID thực tế trong phản hồi PR #1 và báo cáo cuối).
+2. **`run-state.json` concurrency/process crash:** Cơ chế `mkdirSync` (non-recursive) + `writeFileSync(..., { flag: "wx" })` đã được chứng minh với 2 tiến trình Node chạy song song (`case-78`). Nếu một tiến trình bị `SIGKILL` cứng giữa chừng sau khi tạo `run-state.json` ở trạng thái `ACTIVE`, cleaner sẽ fail-closed giữ nguyên run đó để điều tra thủ công (không có stale-PID auto-reclaim).
+3. **Marker cũ không có `profileManifest`:** Mọi `run-state.json` tạo trước Final Review (thiếu `profileManifest`) đều bị từ chối fail-closed với `MISSING_PROFILE_MANIFEST` và không tự động suy diễn quyền xóa profile; chưa có công cụ migration tự động vì cần người vận hành xác minh thủ công từng run cũ.
+4. **`40` SQLite phụ & `108` binary/LevelDB/cache** trong `.profile/` chưa kiểm tra sâu từng byte/page.
+5. **Môi trường GUI / Playwright Chromium thực nghiệm:** Vòng Final Review kiểm chứng hợp đồng `profileManifest`, post-finalization lock, và concurrency qua unit/integration test (`86/86 PASS`) + static audit cả 7 runner; các hạng mục GUI `BLOCKED` của AUD-35B (click toolbar thật, uninstrumented MV3 cold wake-up, Branded Chrome smoke) và `DOMParser` call site `3166` (`0-POST`) vẫn giữ nguyên trạng thái.
+6. **Release Gates bảo toàn:** `P0-04 Live POST Write` = `NOT VERIFIED`; `CourseList Write` / `MiddleCourseMarkInput Write` / `Bookmarklet LTS` / `Extension v2.0 Write Adapter` = `NO-GO`.

@@ -8,6 +8,7 @@ import {
   CONTEXT_CLOSURE_STATES,
   HARNESS_ROOT,
   PROFILE_DISPOSITIONS,
+  PROFILE_MANIFEST_DISPOSITIONS,
   REPO_ROOT,
   RUN_LIFECYCLE_FILENAME,
   RUN_LIFECYCLE_STATES,
@@ -3155,10 +3156,418 @@ await runCase(
   }
 );
 
+// =========================================================================
+// AUD-36 Final Review: Profile Disposition Contract & Finalization Guard
+// =========================================================================
+
+// 81. Mixed multi-session campaign with expectedLaunchFailure (NO_CONTEXT_CREATED)
+await runCase(
+  "case-81-mixed-session-manifest-expected-launch-failure-preserved",
+  "aud36-fr-manifest",
+  "Multi-session campaign with 2 CONTEXT_CLOSED sessions and 1 expectedLaunchFailure NO_CONTEXT_CREATED session cleans only eligible profiles and preserves NO_CONTEXT_CREATED across auto-cleanup and explicit cleaner",
+  async () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "aud36-fr-mixed-"));
+    try {
+      const siblingRt = createCampaignRuntime({ campaign: "sib-clean", runtimeDir: tmpRoot });
+      const siblingProf = siblingRt.getProfileDir("sib-p");
+      fs.writeFileSync(path.join(siblingProf, "Preferences"), '{"sib":true}', "utf8");
+      const siblingLc = createCampaignContextLifecycle(siblingRt, { cleanupProfiles: false });
+      const sibSession = siblingLc.createSession({ label: "sib-ctx", profileDir: siblingProf });
+      sibSession.attachContext({ async close() {} });
+      await sibSession.closeContext();
+      siblingLc.finalize();
+
+      const rt = createCampaignRuntime({ campaign: "soak-mixed", runtimeDir: tmpRoot });
+      const closedA = rt.getProfileDir("fault-injection", "e2e-proxy-1to1");
+      const badExec = rt.getProfileDir("fault-injection", "bad-exec");
+      const closedB = rt.getProfileDir("ui-a11y", "responsive");
+      const reportFile = rt.getReportPath("summary.json");
+      const fixtureFile = rt.getFixturePath("book.xlsx");
+      const traceFile = rt.getTracePath("trace.zip");
+
+      fs.writeFileSync(path.join(closedA, "Preferences"), '{"a":true}', "utf8");
+      fs.writeFileSync(path.join(badExec, "Preferences"), '{"keep":"no-ctx"}', "utf8");
+      fs.writeFileSync(path.join(closedB, "Preferences"), '{"b":true}', "utf8");
+      fs.writeFileSync(reportFile, '{"ok":true}\n', "utf8");
+      fs.writeFileSync(fixtureFile, "PK", "utf8");
+      fs.writeFileSync(traceFile, "TR", "utf8");
+
+      const lc = createCampaignContextLifecycle(rt, { cleanupProfiles: true });
+      const sA = lc.createSession({ label: "fault-01", profileDir: closedA });
+      sA.attachContext({ async close() {} });
+      await sA.closeContext();
+
+      const sFail = lc.createSession({
+        label: "fault-03",
+        profileDir: badExec,
+        expectedLaunchFailure: true,
+      });
+      sFail.markNoContextCreated("missing chromium binary");
+
+      const sB = lc.createSession({ label: "part-j", profileDir: closedB });
+      sB.attachContext({ async close() {} });
+      await sB.closeContext();
+
+      const summary = lc.finalize();
+      assert.equal(summary.runStatus, RUN_LIFECYCLE_STATES.COMPLETED);
+      assert.equal(summary.profileDisposition, PROFILE_DISPOSITIONS.PROFILE_PRESERVED);
+      assert.equal(summary.cleanedProfileDirs.length, 2);
+      assert.deepEqual(summary.preservedProfileDirs, [badExec]);
+
+      // Verify manifest on disk uses validated relative paths only
+      const diskState = rt.getLifecycleState();
+      assert.ok(Array.isArray(diskState.profileManifest));
+      assert.equal(diskState.profileManifest.length, 3);
+      for (const m of diskState.profileManifest) {
+        assert.equal(path.isAbsolute(m.relativePath), false);
+      }
+      const byRel = new Map(diskState.profileManifest.map((m) => [m.relativePath, m]));
+      assert.equal(byRel.get("fault-injection/e2e-proxy-1to1").disposition, PROFILE_MANIFEST_DISPOSITIONS.CLEANUP_ELIGIBLE);
+      assert.equal(byRel.get("fault-injection/e2e-proxy-1to1").closureStatus, CONTEXT_CLOSURE_STATES.CONTEXT_CLOSED);
+      assert.equal(byRel.get("fault-injection/bad-exec").disposition, PROFILE_MANIFEST_DISPOSITIONS.PROFILE_PRESERVED);
+      assert.equal(byRel.get("fault-injection/bad-exec").closureStatus, CONTEXT_CLOSURE_STATES.NO_CONTEXT_CREATED);
+      assert.equal(byRel.get("ui-a11y/responsive").disposition, PROFILE_MANIFEST_DISPOSITIONS.CLEANUP_ELIGIBLE);
+
+      // Auto-cleanup deleted ONLY the 2 closed profiles
+      assert.equal(fs.existsSync(closedA), false);
+      assert.equal(fs.existsSync(closedB), false);
+      assert.equal(fs.existsSync(path.join(badExec, "Preferences")), true);
+
+      // Direct cleanupProfileDir() refuses the preserved profile
+      assert.throws(
+        () => rt.cleanupProfileDir(badExec),
+        /disposition="PROFILE_PRESERVED"/
+      );
+      assert.equal(fs.existsSync(path.join(badExec, "Preferences")), true);
+
+      // Explicit cleaner preserves bad-exec while cleaning sibling COMPLETED run
+      const cleanRes = cleanExternalRuntimeProfiles({ runtimeDir: tmpRoot });
+      assert.equal(fs.existsSync(path.join(badExec, "Preferences")), true);
+      assert.ok(
+        cleanRes.preservedProfileDirs.some(
+          (p) => p.runId === rt.runId && p.relativePath === "fault-injection/bad-exec" && p.reason === "PROFILE_PRESERVED"
+        )
+      );
+      assert.equal(fs.existsSync(siblingProf), false);
+      assert.ok(cleanRes.cleanedRuns.includes(siblingRt.runId));
+
+      // Reports, fixtures, traces, and run-state.json remain intact
+      assert.equal(fs.existsSync(reportFile), true);
+      assert.equal(fs.existsSync(fixtureFile), true);
+      assert.equal(fs.existsSync(traceFile), true);
+      assert.equal(fs.existsSync(rt.lifecycleFile), true);
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  }
+);
+
+// 82. cleanupProfiles: false defers ONLY CLEANUP_ELIGIBLE profiles to explicit cleaner
+await runCase(
+  "case-82-cleanup-profiles-false-defers-only-eligible-to-explicit-cleaner",
+  "aud36-fr-manifest",
+  "With cleanupProfiles: false, finalize() deletes zero profiles; explicit cleaner deletes only CLEANUP_ELIGIBLE and keeps NO_CONTEXT_CREATED and preserveProfile: true",
+  async () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "aud36-fr-defer-"));
+    try {
+      const rt = createCampaignRuntime({ campaign: "defer-test", runtimeDir: tmpRoot });
+      const pEligible = rt.getProfileDir("eligible");
+      const pNoCtx = rt.getProfileDir("no-ctx");
+      const pExplicitKeep = rt.getProfileDir("keep-explicit");
+      const reportFile = rt.getReportPath("r.json");
+      const fixtureFile = rt.getFixturePath("f.xlsx");
+
+      fs.writeFileSync(path.join(pEligible, "Preferences"), '{"e":true}', "utf8");
+      fs.writeFileSync(path.join(pNoCtx, "Preferences"), '{"n":true}', "utf8");
+      fs.writeFileSync(path.join(pExplicitKeep, "Preferences"), '{"k":true}', "utf8");
+      fs.writeFileSync(reportFile, "{}", "utf8");
+      fs.writeFileSync(fixtureFile, "PK", "utf8");
+
+      const lc = createCampaignContextLifecycle(rt, { cleanupProfiles: false });
+      const s1 = lc.createSession({ label: "s-eligible", profileDir: pEligible });
+      s1.attachContext({ async close() {} });
+      await s1.closeContext();
+
+      const s2 = lc.createSession({
+        label: "s-noctx",
+        profileDir: pNoCtx,
+        expectedLaunchFailure: true,
+      });
+      s2.markNoContextCreated("expected failure");
+
+      const s3 = lc.createSession({
+        label: "s-keep",
+        profileDir: pExplicitKeep,
+        preserveProfile: true,
+      });
+      s3.attachContext({ async close() {} });
+      await s3.closeContext();
+
+      const summary = lc.finalize();
+      assert.equal(summary.runStatus, RUN_LIFECYCLE_STATES.COMPLETED);
+      assert.equal(summary.cleanedProfileDirs.length, 0);
+      assert.deepEqual(summary.deferredCleanupProfileDirs, [pEligible]);
+      assert.deepEqual(summary.preservedProfileDirs, [pNoCtx, pExplicitKeep]);
+      assert.equal(fs.existsSync(pEligible), true);
+      assert.equal(fs.existsSync(pNoCtx), true);
+      assert.equal(fs.existsSync(pExplicitKeep), true);
+
+      // cleanupProfileDir refuses both PROFILE_PRESERVED entries
+      assert.throws(() => rt.cleanupProfileDir(pNoCtx), /PROFILE_PRESERVED/);
+      assert.throws(() => rt.cleanupProfileDir(pExplicitKeep), /PROFILE_PRESERVED/);
+
+      // Explicit cleaner deletes ONLY eligible
+      const cleanRes = cleanExternalRuntimeProfiles({ runtimeDir: tmpRoot });
+      assert.equal(fs.existsSync(pEligible), false);
+      assert.equal(fs.existsSync(path.join(pNoCtx, "Preferences")), true);
+      assert.equal(fs.existsSync(path.join(pExplicitKeep, "Preferences")), true);
+      assert.deepEqual(cleanRes.removedProfileDirs, [pEligible]);
+      assert.equal(fs.existsSync(reportFile), true);
+      assert.equal(fs.existsSync(fixtureFile), true);
+      assert.equal(fs.existsSync(rt.lifecycleFile), true);
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  }
+);
+
+// 83. Legacy markers (no manifest), forged manifests, and unlisted profiles fail closed
+await runCase(
+  "case-83-legacy-marker-and-forged-manifest-fail-closed",
+  "aud36-fr-manifest",
+  "Missing profileManifest, absolute/traversal paths, inconsistent NO_CONTEXT_CREATED+CLEANUP_ELIGIBLE entries, and unlisted profile dirs all fail closed without deletion",
+  async () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "aud36-fr-forged-"));
+    try {
+      const writeRunState = (rt, mutator) => {
+        const s = JSON.parse(fs.readFileSync(rt.lifecycleFile, "utf8"));
+        mutator(s);
+        fs.writeFileSync(rt.lifecycleFile, `${JSON.stringify(s, null, 2)}\n`, "utf8");
+      };
+
+      // (a) Legacy run-state.json missing profileManifest
+      const legacyRt = createCampaignRuntime({ campaign: "legacy", runtimeDir: tmpRoot });
+      const legacyProf = legacyRt.getProfileDir("p1");
+      fs.writeFileSync(path.join(legacyProf, "Preferences"), '{"legacy":true}', "utf8");
+      legacyRt.markCompleted({ browserContextClosed: true });
+      writeRunState(legacyRt, (s) => { delete s.profileManifest; });
+      assert.throws(() => legacyRt.cleanupProfileDir(legacyProf), /MISSING_PROFILE_MANIFEST/);
+      assert.equal(fs.existsSync(path.join(legacyProf, "Preferences")), true);
+
+      // (b) Forged absolute path / traversal in profileManifest
+      const absRt = createCampaignRuntime({ campaign: "forged-abs", runtimeDir: tmpRoot });
+      const absProf = absRt.getProfileDir("p1");
+      fs.writeFileSync(path.join(absProf, "Preferences"), '{"abs":true}', "utf8");
+      absRt.markCompleted({ browserContextClosed: true });
+      writeRunState(absRt, (s) => {
+        s.profileManifest = [
+          {
+            relativePath: absProf,
+            disposition: PROFILE_MANIFEST_DISPOSITIONS.CLEANUP_ELIGIBLE,
+            closureStatus: CONTEXT_CLOSURE_STATES.CONTEXT_CLOSED,
+          },
+        ];
+      });
+      assert.throws(() => absRt.cleanupProfileDir(absProf), /INVALID_PROFILE_MANIFEST/);
+      assert.equal(fs.existsSync(path.join(absProf, "Preferences")), true);
+
+      const travRt = createCampaignRuntime({ campaign: "forged-trav", runtimeDir: tmpRoot });
+      const travProf = travRt.getProfileDir("p1");
+      fs.writeFileSync(path.join(travProf, "Preferences"), '{"trav":true}', "utf8");
+      travRt.markCompleted({ browserContextClosed: true });
+      writeRunState(travRt, (s) => {
+        s.profileManifest = [
+          {
+            relativePath: "../reports",
+            disposition: PROFILE_MANIFEST_DISPOSITIONS.CLEANUP_ELIGIBLE,
+            closureStatus: CONTEXT_CLOSURE_STATES.CONTEXT_CLOSED,
+          },
+        ];
+      });
+      assert.throws(() => travRt.cleanupProfileDir(travProf), /INVALID_PROFILE_MANIFEST/);
+      assert.equal(fs.existsSync(path.join(travProf, "Preferences")), true);
+
+      // (c) Forged inconsistent entry: NO_CONTEXT_CREATED marked CLEANUP_ELIGIBLE
+      const badDispRt = createCampaignRuntime({ campaign: "forged-disp", runtimeDir: tmpRoot });
+      const badDispProf = badDispRt.getProfileDir("p1");
+      fs.writeFileSync(path.join(badDispProf, "Preferences"), '{"bd":true}', "utf8");
+      badDispRt.markCompleted({ browserContextClosed: true });
+      writeRunState(badDispRt, (s) => {
+        s.profileManifest = [
+          {
+            relativePath: "p1",
+            disposition: PROFILE_MANIFEST_DISPOSITIONS.CLEANUP_ELIGIBLE,
+            closureStatus: CONTEXT_CLOSURE_STATES.NO_CONTEXT_CREATED,
+          },
+        ];
+      });
+      assert.throws(() => badDispRt.cleanupProfileDir(badDispProf), /INVALID_PROFILE_MANIFEST/);
+      assert.equal(fs.existsSync(path.join(badDispProf, "Preferences")), true);
+
+      // (d) Valid manifest with an unlisted extra profile directory
+      const unlistedRt = createCampaignRuntime({ campaign: "unlisted", runtimeDir: tmpRoot });
+      const listedProf = unlistedRt.getProfileDir("listed");
+      fs.writeFileSync(path.join(listedProf, "Preferences"), '{"listed":true}', "utf8");
+      unlistedRt.markCompleted({ browserContextClosed: true });
+      const unlistedProf = path.join(unlistedRt.profilesRoot, "unlisted-extra");
+      fs.mkdirSync(unlistedProf, { recursive: true });
+      fs.writeFileSync(path.join(unlistedProf, "Preferences"), '{"keep":true}', "utf8");
+      assert.throws(() => unlistedRt.cleanupProfileDir(unlistedProf), /not listed in profileManifest/);
+
+      const cleanRes = cleanExternalRuntimeProfiles({ runtimeDir: tmpRoot });
+      assert.ok(cleanRes.skippedRuns.some((r) => r.runId === legacyRt.runId && r.reason === "MISSING_PROFILE_MANIFEST"));
+      assert.ok(cleanRes.skippedRuns.some((r) => r.runId === absRt.runId && r.reason === "INVALID_PROFILE_MANIFEST"));
+      assert.ok(cleanRes.skippedRuns.some((r) => r.runId === travRt.runId && r.reason === "INVALID_PROFILE_MANIFEST"));
+      assert.ok(cleanRes.skippedRuns.some((r) => r.runId === badDispRt.runId && r.reason === "INVALID_PROFILE_MANIFEST"));
+      assert.equal(fs.existsSync(path.join(legacyProf, "Preferences")), true);
+      assert.equal(fs.existsSync(path.join(absProf, "Preferences")), true);
+      assert.equal(fs.existsSync(path.join(travProf, "Preferences")), true);
+      assert.equal(fs.existsSync(path.join(badDispProf, "Preferences")), true);
+      assert.equal(fs.existsSync(listedProf), false);
+      assert.equal(fs.existsSync(path.join(unlistedProf, "Preferences")), true);
+      assert.ok(
+        cleanRes.preservedProfileDirs.some(
+          (p) => p.runId === unlistedRt.runId && p.relativePath === "unlisted-extra" && p.reason === "UNLISTED_IN_MANIFEST"
+        )
+      );
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  }
+);
+
+// 84. Lifecycle manager locked after finalize() on COMPLETED run
+await runCase(
+  "case-84-lifecycle-manager-locked-after-finalize-completed",
+  "aud36-fr-finalize-guard",
+  "After finalize() completes a run, createSession()/attachContext()/markNoContextCreated() throw, run-state.json is unchanged, and repeated finalize() returns identical frozen summary",
+  async () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "aud36-fr-lock-ok-"));
+    try {
+      const rt = createCampaignRuntime({ campaign: "lock-ok", runtimeDir: tmpRoot });
+      const pDir = rt.getProfileDir("s1");
+      fs.writeFileSync(path.join(pDir, "Preferences"), "{}", "utf8");
+
+      const lc = createCampaignContextLifecycle(rt, { cleanupProfiles: true });
+      const s1 = lc.createSession({ label: "s1", profileDir: pDir });
+      assert.equal(typeof s1.setProfileDisposition, "undefined");
+      s1.attachContext({ async close() {} });
+      await s1.closeContext();
+
+      const summary1 = lc.finalize();
+      assert.equal(lc.isFinalized(), true);
+      assert.equal(summary1.runStatus, RUN_LIFECYCLE_STATES.COMPLETED);
+      assert.equal(Object.isFrozen(summary1), true);
+      assert.equal(Object.isFrozen(summary1.sessions), true);
+      assert.equal(Object.isFrozen(summary1.profileManifest), true);
+
+      const markerBytesAfterFirstFinalize = fs.readFileSync(rt.lifecycleFile, "utf8");
+      const profilesAfterFirstFinalize = fs.readdirSync(rt.profilesRoot).sort();
+
+      assert.throws(() => lc.createSession({ label: "late-session" }), /already finalized/);
+      assert.throws(() => s1.attachContext({ async close() {} }), /already finalized/);
+      assert.throws(() => s1.markNoContextCreated("late"), /already finalized/);
+      assert.throws(() => rt.markCompleted({ browserContextClosed: true }), /Refusing to overwrite finalized COMPLETED run/);
+      assert.throws(() => rt.markIncomplete({ closureStatus: CONTEXT_CLOSURE_STATES.UNKNOWN }), /Refusing to overwrite finalized COMPLETED run/);
+
+      const summary2 = lc.finalize();
+      assert.strictEqual(summary2, summary1);
+      assert.deepEqual(lc.getSessions().map((s) => s.label), ["s1"]);
+      assert.deepEqual(fs.readdirSync(rt.profilesRoot).sort(), profilesAfterFirstFinalize);
+      assert.equal(fs.readFileSync(rt.lifecycleFile, "utf8"), markerBytesAfterFirstFinalize);
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  }
+);
+
+// 85. Lifecycle manager locked after finalize() on INCOMPLETE run
+await runCase(
+  "case-85-lifecycle-manager-locked-after-finalize-incomplete",
+  "aud36-fr-finalize-guard",
+  "After finalize() marks a run INCOMPLETE, createSession() and unattempted closeContext() throw, run-state.json stays immutable, and repeated finalize() is identical",
+  async () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "aud36-fr-lock-inc-"));
+    try {
+      const rt = createCampaignRuntime({ campaign: "lock-inc", runtimeDir: tmpRoot });
+      const pFail = rt.getProfileDir("s-fail");
+      const pUnclosed = rt.getProfileDir("s-unclosed");
+      fs.writeFileSync(path.join(pFail, "Preferences"), '{"f":true}', "utf8");
+      fs.writeFileSync(path.join(pUnclosed, "Preferences"), '{"u":true}', "utf8");
+
+      const lc = createCampaignContextLifecycle(rt, { cleanupProfiles: true });
+      const sFail = lc.createSession({ label: "s-fail", profileDir: pFail });
+      sFail.attachContext({ async close() { throw new Error("close reject"); } });
+      await sFail.closeContext();
+      const sUnclosed = lc.createSession({ label: "s-unclosed", profileDir: pUnclosed });
+      sUnclosed.attachContext({ async close() {} });
+
+      const summary1 = lc.finalize();
+      assert.equal(summary1.runStatus, RUN_LIFECYCLE_STATES.INCOMPLETE);
+      const markerBytes = fs.readFileSync(rt.lifecycleFile, "utf8");
+
+      assert.throws(() => lc.createSession({ label: "late-2" }), /already finalized/);
+      await assert.rejects(() => sUnclosed.closeContext(), /already finalized/);
+      assert.throws(() => rt.markCompleted({ browserContextClosed: true }), /INCOMPLETE/);
+      assert.throws(
+        () => rt.markIncomplete({ closureStatus: CONTEXT_CLOSURE_STATES.CLOSE_FAILED }),
+        /Refusing to overwrite finalized INCOMPLETE run/
+      );
+
+      const summary2 = lc.finalize();
+      assert.strictEqual(summary2, summary1);
+      assert.equal(fs.readFileSync(rt.lifecycleFile, "utf8"), markerBytes);
+      assert.equal(fs.existsSync(path.join(pFail, "Preferences")), true);
+      assert.equal(fs.existsSync(path.join(pUnclosed, "Preferences")), true);
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  }
+);
+
+// 86. Overlapping ancestor/descendant profileManifest entries rejected fail-closed
+await runCase(
+  "case-86-profile-manifest-ancestor-conflict-rejected",
+  "aud36-fr-manifest",
+  "Forged profileManifest with overlapping ancestor (CLEANUP_ELIGIBLE) and descendant (PROFILE_PRESERVED) fails closed in both cleanupProfileDir() and cleanExternalRuntimeProfiles()",
+  async () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "aud36-fr-overlap-"));
+    try {
+      const rt = createCampaignRuntime({ campaign: "overlap", runtimeDir: tmpRoot });
+      const parentDir = path.join(rt.profilesRoot, "group");
+      const childPreserved = rt.getProfileDir("group", "preserved");
+      fs.writeFileSync(path.join(childPreserved, "Preferences"), '{"keep":"child"}', "utf8");
+      rt.markCompleted({ browserContextClosed: true });
+
+      const disk = JSON.parse(fs.readFileSync(rt.lifecycleFile, "utf8"));
+      disk.profileManifest = [
+        {
+          relativePath: "group",
+          disposition: PROFILE_MANIFEST_DISPOSITIONS.CLEANUP_ELIGIBLE,
+          closureStatus: CONTEXT_CLOSURE_STATES.CONTEXT_CLOSED,
+        },
+        {
+          relativePath: "group/preserved",
+          disposition: PROFILE_MANIFEST_DISPOSITIONS.PROFILE_PRESERVED,
+          closureStatus: CONTEXT_CLOSURE_STATES.NO_CONTEXT_CREATED,
+        },
+      ];
+      fs.writeFileSync(rt.lifecycleFile, `${JSON.stringify(disk, null, 2)}\n`, "utf8");
+
+      assert.throws(() => rt.cleanupProfileDir(parentDir), /INVALID_PROFILE_MANIFEST/);
+      const cleanRes = cleanExternalRuntimeProfiles({ runtimeDir: tmpRoot });
+      assert.ok(cleanRes.skippedRuns.some((r) => r.runId === rt.runId && r.reason === "INVALID_PROFILE_MANIFEST"));
+      assert.equal(fs.existsSync(path.join(childPreserved, "Preferences")), true);
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  }
+);
+
 console.log(
   JSON.stringify(
     {
-      schema: "aud36-telemetry-selfcheck-v7",
+      schema: "aud36-telemetry-selfcheck-v8",
       overallStatus: "PASS",
       totalCases: results.length,
       passedCases: results.length,
