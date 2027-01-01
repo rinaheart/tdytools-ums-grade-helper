@@ -12,7 +12,11 @@
     "test:preview": "node --test preview/preview-logic.test.mjs",
     "sync:docs": "node scripts/build.mjs --sync-docs --sync-latest",
     "release": "node scripts/build.mjs --sync-docs --sync-latest && npm run verify",
+    "pretest": "node -e \"const m=Number(process.versions.node.split('.')[0]);if(!Number.isFinite(m)||m<22){console.error('ERROR: Node.js >=22.0.0 required (see .node-version); current: '+process.version);process.exit(1)}\"",
     "test": "node --test"
+  },
+  "engines": {
+    "node": ">=22.0.0"
   },
   "devDependencies": {
     "terser": "5.51.4"

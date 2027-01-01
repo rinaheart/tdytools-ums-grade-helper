@@ -5,7 +5,7 @@ const path = require("node:path");
 const app = express();
 app.disable("x-powered-by");
 const PORT = Number(process.env.PORT) || 3000;
-const HOST = "0.0.0.0";
+const HOST = process.env.HOST || "127.0.0.1";
 
 const previewDir = path.join(__dirname, "preview");
 const docsDir = path.join(__dirname, "docs");

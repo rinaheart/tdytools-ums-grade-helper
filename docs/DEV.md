@@ -38,6 +38,8 @@ npm run release       # Đồng bộ docs/ + latest.json và chạy toàn bộ k
 ```
 
 > Thư mục `preview/` và `server.js` chỉ dùng nội bộ khi phát triển, **không bao giờ** được đóng gói vào Extension `.zip` hay Bookmarklet (được kiểm tra tự động trong `scripts/verify.mjs`).
+>
+> Mặc định Preview Studio chỉ lắng nghe trên `127.0.0.1:3000` để đảm bảo an toàn khi dùng Wi-Fi/LAN công cộng. Nếu cần mở truy cập từ container hoặc máy ảo từ xa, chạy `HOST=0.0.0.0 npm run preview`.
 
 ## Quy ước CSS & Giới hạn dung lượng Bookmarklet
 
