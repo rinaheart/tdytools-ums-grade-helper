@@ -10,7 +10,7 @@ import http from "node:http";
  * - Immediately rejects every HTTP proxy request with 403 Forbidden + unique X-AUD35-Proxy-Request-Id.
  * - Immediately rejects every HTTPS CONNECT tunnel request with 403 Forbidden + unique X-AUD35-Proxy-Request-Id.
  * - Exposes explicit runtime lifecycle state (NOT_STARTED | STARTED | STOPPED | START_FAILED)
- *   so empty log arrays alone can never be mistaken for an active proxy.
+ *   and distinguishes `currentlyBoundLoopback` / `currentlyListening` from historical `lastBoundLoopback`.
  *
  * Note: This is an application-layer HTTP(S) proxy safeguard, NOT an OS-level
  * packet firewall.
@@ -36,6 +36,13 @@ export function createDenyAllProxy(options = {}) {
   let state = PROXY_STATES.NOT_STARTED;
   let startError = null;
   let reqSeq = 0;
+  let everStarted = false;
+  let startCount = 0;
+  let startedAt = null;
+  let stoppedAt = null;
+  let unexpectedClose = false;
+  let stoppingIntentionally = false;
+  const lifecycleTransitions = [];
 
   function nextRequestId(kind) {
     reqSeq += 1;
@@ -98,21 +105,47 @@ export function createDenyAllProxy(options = {}) {
   }
 
   async function start() {
-    if (server && state === PROXY_STATES.STARTED) return getAddress();
+    if (server && server.listening && state === PROXY_STATES.STARTED) return getAddress();
 
-    server = http.createServer(onRequest);
-    server.on("connect", onConnect);
+    const srv = http.createServer(onRequest);
+    srv.on("connect", onConnect);
+    server = srv;
+    stoppingIntentionally = false;
+    unexpectedClose = false;
 
     try {
       await new Promise((resolve, reject) => {
-        server.once("error", reject);
-        server.listen(requestedPort, host, () => {
-          server.off("error", reject);
-          const addr = server.address();
+        srv.once("error", reject);
+        srv.listen(requestedPort, host, () => {
+          srv.off("error", reject);
+          const addr = srv.address();
           boundPort = typeof addr === "object" && addr ? addr.port : requestedPort;
           lastBoundPort = boundPort;
           state = PROXY_STATES.STARTED;
           startError = null;
+          everStarted = true;
+          startCount += 1;
+          startedAt = new Date().toISOString();
+          stoppedAt = null;
+          lifecycleTransitions.push({
+            state: PROXY_STATES.STARTED,
+            port: boundPort,
+            timestamp: startedAt,
+          });
+          srv.once("close", () => {
+            if (!stoppingIntentionally && state === PROXY_STATES.STARTED) {
+              state = PROXY_STATES.STOPPED;
+              unexpectedClose = true;
+              stoppedAt = new Date().toISOString();
+              server = null;
+              boundPort = null;
+              lifecycleTransitions.push({
+                state: PROXY_STATES.STOPPED,
+                unexpected: true,
+                timestamp: stoppedAt,
+              });
+            }
+          });
           resolve();
         });
       });
@@ -121,6 +154,11 @@ export function createDenyAllProxy(options = {}) {
       startError = err?.message || String(err);
       server = null;
       boundPort = null;
+      lifecycleTransitions.push({
+        state: PROXY_STATES.START_FAILED,
+        error: startError,
+        timestamp: new Date().toISOString(),
+      });
       throw err;
     }
 
@@ -129,12 +167,18 @@ export function createDenyAllProxy(options = {}) {
 
   async function stop() {
     if (!server) {
-      if (state === PROXY_STATES.STARTED) {
+      if (state === PROXY_STATES.STARTED && everStarted) {
         state = PROXY_STATES.STOPPED;
+        stoppedAt = new Date().toISOString();
+        lifecycleTransitions.push({
+          state: PROXY_STATES.STOPPED,
+          timestamp: stoppedAt,
+        });
       }
       return;
     }
     const srv = server;
+    stoppingIntentionally = true;
     server = null;
     boundPort = null;
     await new Promise((resolve) => {
@@ -143,12 +187,20 @@ export function createDenyAllProxy(options = {}) {
         srv.closeAllConnections();
       }
     });
-    state = PROXY_STATES.STOPPED;
+    stoppingIntentionally = false;
+    if (everStarted) {
+      state = PROXY_STATES.STOPPED;
+      stoppedAt = new Date().toISOString();
+      lifecycleTransitions.push({
+        state: PROXY_STATES.STOPPED,
+        timestamp: stoppedAt,
+      });
+    }
   }
 
   function getAddress() {
-    if (boundPort === null) {
-      throw new Error("Deny-all proxy has not been started.");
+    if (!server || !server.listening || boundPort === null) {
+      throw new Error("Deny-all proxy is not currently listening.");
     }
     return {
       host,
@@ -162,15 +214,32 @@ export function createDenyAllProxy(options = {}) {
   }
 
   function getRuntimeSnapshot() {
-    const port = boundPort ?? lastBoundPort;
+    const currentlyListening = Boolean(server && server.listening && state === PROXY_STATES.STARTED);
+    const currentlyBoundLoopback = Boolean(
+      currentlyListening && host === "127.0.0.1" && Number.isInteger(boundPort) && boundPort > 0
+    );
+    const lastBoundLoopback = host === "127.0.0.1" && Number.isInteger(lastBoundPort) && lastBoundPort > 0;
+    const currentPort = currentlyBoundLoopback ? boundPort : null;
     return {
       instanceId,
       state,
       host,
-      port,
-      boundLoopback: host === "127.0.0.1" && Number.isInteger(port) && port > 0,
+      port: currentPort,
+      currentPort,
+      lastBoundPort,
+      currentlyListening,
+      currentlyBoundLoopback,
+      lastBoundLoopback,
+      // Keep boundLoopback strictly equal to currentlyBoundLoopback — never infer active status from lastBoundPort
+      boundLoopback: currentlyBoundLoopback,
       hasForwardingCodePath: false,
       startError,
+      everStarted,
+      startCount,
+      startedAt,
+      stoppedAt,
+      unexpectedClose,
+      lifecycleTransitions: lifecycleTransitions.map((t) => ({ ...t })),
     };
   }
 

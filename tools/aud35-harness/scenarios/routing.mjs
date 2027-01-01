@@ -69,6 +69,18 @@ export function createNotObservedMetrics(reason = "Browser/routing instrumentati
       "NOT OBSERVED",
       `${TELEMETRY_SCOPES.remoteProduction2xx}${suffix}`
     ),
+    proxySessionEvidence: {
+      state: "NOT_OBSERVED",
+      currentlyBoundLoopback: false,
+      currentlyListening: false,
+      lastBoundLoopback: false,
+      proxyStartedAt: null,
+      proxyStoppedAt: null,
+      browserSessionStartedAt: null,
+      browserSessionEndedAt: null,
+      sessionCoverageVerified: false,
+      reason: reason || "Browser session not observed",
+    },
   };
 }
 
@@ -185,15 +197,112 @@ function proxyLogEntryMatchesResponse(responseEntry, logEntry) {
   return false;
 }
 
+function parseIsoMs(raw) {
+  if (typeof raw !== "string" || !raw.trim()) return null;
+  const ms = Date.parse(raw);
+  return Number.isFinite(ms) ? ms : null;
+}
+
 /**
- * Extracts strict proxy lifecycle + forwarding metadata without coercing missing metadata to false.
+ * Tracks the exact BrowserContext session interval and proxy listening checks
+ * before launch and immediately after context closure (before proxy.stop()).
  */
-export function inspectProxyRuntimeState(proxy) {
+export function createBrowserSessionTracker(proxy) {
+  let browserSessionStartedAt = null;
+  let browserSessionEndedAt = null;
+  let proxyListeningAtStart = false;
+  let proxyListeningAtEnd = false;
+  let proxyStateAtStart = null;
+  let proxyStateAtEnd = null;
+  let contextClosed = false;
+  let closureStatus = "UNKNOWN";
+  let closeError = null;
+
+  const readListeningState = () => {
+    const snap = proxy && typeof proxy.getRuntimeSnapshot === "function" ? proxy.getRuntimeSnapshot() : null;
+    const rawState = snap?.state ?? (proxy && typeof proxy.getState === "function" ? proxy.getState() : null);
+    const listening = snap?.currentlyBoundLoopback === true && snap?.currentlyListening === true;
+    return { rawState: typeof rawState === "string" ? rawState : null, listening };
+  };
+
+  return {
+    markStart() {
+      const st = readListeningState();
+      browserSessionStartedAt = new Date().toISOString();
+      proxyListeningAtStart = st.listening;
+      proxyStateAtStart = st.rawState;
+    },
+    markEnd({ closed = false, closureStatus: rawStatus = null, closeError: rawError = null } = {}) {
+      const st = readListeningState();
+      browserSessionEndedAt = new Date().toISOString();
+      proxyListeningAtEnd = st.listening;
+      proxyStateAtEnd = st.rawState;
+      const resolvedStatus =
+        typeof rawStatus === "string" && rawStatus.trim()
+          ? rawStatus.trim()
+          : closed === true
+            ? "CONTEXT_CLOSED"
+            : "UNKNOWN";
+      closureStatus = resolvedStatus;
+      closeError = rawError !== null && rawError !== undefined ? String(rawError) : null;
+      contextClosed =
+        closed === true &&
+        closureStatus !== "NO_CONTEXT_CREATED" &&
+        closureStatus !== "CLOSE_FAILED";
+    },
+    getEvidence() {
+      return {
+        browserSessionStartedAt,
+        browserSessionEndedAt,
+        proxyListeningAtStart,
+        proxyListeningAtEnd,
+        proxyStateAtStart,
+        proxyStateAtEnd,
+        contextClosed,
+        closureStatus,
+        closeError,
+      };
+    },
+  };
+}
+
+/**
+ * Extracts strict proxy lifecycle + temporal browser-session proof without coercing missing
+ * metadata to true/false or treating `lastBoundPort` as active listening state.
+ */
+export function inspectProxyRuntimeState(proxy, browserSession = null) {
+  const browserSessionStartedAt =
+    typeof (browserSession?.browserSessionStartedAt ?? browserSession?.startedAt) === "string"
+      ? (browserSession.browserSessionStartedAt ?? browserSession.startedAt)
+      : null;
+  const browserSessionEndedAt =
+    typeof (browserSession?.browserSessionEndedAt ?? browserSession?.endedAt) === "string"
+      ? (browserSession.browserSessionEndedAt ?? browserSession.endedAt)
+      : null;
+
   if (!proxy || typeof proxy !== "object") {
     return {
       proxyPresent: false,
       state: "LOGS_UNAVAILABLE",
       boundLoopback: false,
+      currentlyBoundLoopback: false,
+      currentlyListening: false,
+      lastBoundLoopback: false,
+      everStarted: false,
+      startCount: 0,
+      startedAt: null,
+      stoppedAt: null,
+      unexpectedClose: false,
+      browserSessionStartedAt,
+      browserSessionEndedAt,
+      proxyLifecycleVerified: false,
+      sessionCoverageVerified: false,
+      temporalChecks: {
+        hasBrowserInterval: false,
+        proxyStartedBeforeSession: false,
+        proxyStoppedAfterSession: false,
+        listeningVerified: false,
+      },
       forwardingStatus: "NOT_VERIFIED",
       hasForwardingCodePath: null,
       httpLog: null,
@@ -207,7 +316,17 @@ export function inspectProxyRuntimeState(proxy) {
   const snapshot = typeof proxy.getRuntimeSnapshot === "function" ? proxy.getRuntimeSnapshot() : null;
   const rawState = snapshot?.state ?? (typeof proxy.getState === "function" ? proxy.getState() : null);
   const state = typeof rawState === "string" ? rawState : "NOT_VERIFIED";
-  const boundLoopback = Boolean(snapshot?.boundLoopback);
+
+  // Strictly distinguish active loopback listener from historical lastBoundLoopback.
+  // Never infer currentlyBoundLoopback from lastBoundPort.
+  const currentlyListening = snapshot?.currentlyListening === true;
+  const currentlyBoundLoopback = snapshot?.currentlyBoundLoopback === true;
+  const lastBoundLoopback =
+    typeof snapshot?.lastBoundLoopback === "boolean"
+      ? snapshot.lastBoundLoopback
+      : currentlyBoundLoopback;
+  const boundLoopback = currentlyBoundLoopback;
+  const unexpectedClose = snapshot?.unexpectedClose === true;
 
   const rawForwarding =
     typeof snapshot?.hasForwardingCodePath === "boolean"
@@ -222,23 +341,121 @@ export function inspectProxyRuntimeState(proxy) {
   const httpLog = typeof proxy.getHttpLog === "function" ? proxy.getHttpLog() : null;
   const connectLog = typeof proxy.getConnectLog === "function" ? proxy.getConnectLog() : null;
   const logsAvailable = Array.isArray(httpLog) && Array.isArray(connectLog);
-  const startupVerified = VALID_ACTIVE_OR_COMPLETED_PROXY_STATES.has(state) && boundLoopback;
+  const everStarted = snapshot?.everStarted === true;
+  const startCount = Number.isInteger(snapshot?.startCount) ? snapshot.startCount : 0;
+  const startedAt = typeof snapshot?.startedAt === "string" && snapshot.startedAt.length > 0 ? snapshot.startedAt : null;
+  const stoppedAt = typeof snapshot?.stoppedAt === "string" && snapshot.stoppedAt.length > 0 ? snapshot.stoppedAt : null;
 
+  const proxyStartedMs = parseIsoMs(startedAt);
+  const proxyStoppedMs = parseIsoMs(stoppedAt);
+  const browserStartedMs = parseIsoMs(browserSessionStartedAt);
+  const browserEndedMs = parseIsoMs(browserSessionEndedAt);
+
+  const proxyLifecycleVerified = everStarted && startCount >= 1 && proxyStartedMs !== null;
+  const hasBrowserInterval =
+    browserStartedMs !== null && browserEndedMs !== null && browserStartedMs <= browserEndedMs;
+  const proxyStartedBeforeSession =
+    proxyStartedMs !== null && browserStartedMs !== null && proxyStartedMs <= browserStartedMs;
+  const proxyStoppedAfterSession =
+    proxyStoppedMs !== null && browserEndedMs !== null && proxyStoppedMs >= browserEndedMs;
+  const listeningAtStart = browserSession?.proxyListeningAtStart === true;
+  const listeningAtEnd = browserSession?.proxyListeningAtEnd === true;
+  const contextClosed = browserSession?.contextClosed === true;
+
+  let activeListeningVerified = false;
+  let startupVerified = false;
+  let sessionCoverageVerified = false;
   let reason = null;
-  if (!startupVerified) {
-    reason = `Layer 2 proxy runtime state is "${state}" (boundLoopback=${boundLoopback}); empty logs cannot prove active proxy`;
-  } else if (!logsAvailable) {
-    reason = "Layer 2 proxy HTTP or CONNECT runtime logs unavailable";
-  } else if (forwardingStatus === "NOT_VERIFIED") {
-    reason = "Layer 2 proxy hasForwardingCodePath metadata missing (NOT VERIFIED)";
-  } else if (forwardingStatus === "HAS_FORWARDING") {
-    reason = "Layer 2 proxy reported forwarding code path capability";
+
+  if (state === "STARTED") {
+    activeListeningVerified = currentlyBoundLoopback && currentlyListening;
+    if (!proxyLifecycleVerified) {
+      reason =
+        `Layer 2 proxy lifecycle proof missing for state "STARTED" ` +
+        `(everStarted=${everStarted}, startCount=${startCount}, startedAt=${Boolean(startedAt)})`;
+    } else if (!activeListeningVerified) {
+      reason =
+        `Layer 2 proxy state is "STARTED" without active loopback listening proof ` +
+        `(currentlyListening=${currentlyListening}, currentlyBoundLoopback=${currentlyBoundLoopback})`;
+    } else if (unexpectedClose) {
+      reason = "Layer 2 proxy reported unexpected close during session";
+    } else {
+      startupVerified = true;
+      if (!hasBrowserInterval) {
+        reason = "Missing or invalid browser session interval timestamps (browserSessionStartedAt/browserSessionEndedAt)";
+      } else if (!proxyStartedBeforeSession) {
+        reason = "Proxy startedAt is later than browserSessionStartedAt";
+      } else if (!listeningAtStart || !listeningAtEnd) {
+        reason = `Proxy was not confirmed listening across full browser session (atStart=${listeningAtStart}, atEnd=${listeningAtEnd})`;
+      } else {
+        sessionCoverageVerified = true;
+      }
+    }
+  } else if (state === "STOPPED") {
+    if (!proxyLifecycleVerified) {
+      reason =
+        `Layer 2 proxy lifecycle proof missing for state "STOPPED" ` +
+        `(everStarted=${everStarted}, startCount=${startCount}, startedAt=${Boolean(startedAt)}); forged/unstarted state rejected`;
+    } else if (!lastBoundLoopback) {
+      reason = "Layer 2 proxy STOPPED without historical loopback binding proof (lastBoundLoopback=false)";
+    } else if (currentlyBoundLoopback || currentlyListening) {
+      reason = "Layer 2 proxy state is STOPPED yet reports active listener (inconsistent state)";
+    } else if (unexpectedClose) {
+      reason = "Layer 2 proxy closed unexpectedly before clean shutdown";
+    } else if (!hasBrowserInterval) {
+      reason = "Proxy STOPPED without valid completed browser session interval timestamps (NOT VERIFIED)";
+    } else if (!contextClosed) {
+      reason = "Proxy STOPPED without confirmed BrowserContext closure (contextClosed=false)";
+    } else if (!proxyStartedBeforeSession) {
+      reason = "Proxy startedAt is later than browserSessionStartedAt";
+    } else if (proxyStoppedMs === null) {
+      reason = "Proxy STOPPED is missing valid stoppedAt timestamp";
+    } else if (proxyStoppedMs < browserStartedMs) {
+      reason = "Proxy stopped BEFORE browser session started";
+    } else if (!proxyStoppedAfterSession) {
+      reason = "Proxy stopped MID browser session (before browserSessionEndedAt)";
+    } else if (!listeningAtStart || !listeningAtEnd) {
+      reason = `Proxy was not confirmed listening across full browser session (atStart=${listeningAtStart}, atEnd=${listeningAtEnd})`;
+    } else {
+      sessionCoverageVerified = true;
+      startupVerified = true;
+    }
+  } else {
+    reason = `Layer 2 proxy runtime state is "${state}" (currentlyBoundLoopback=${currentlyBoundLoopback}); empty logs cannot prove active proxy`;
+  }
+
+  if (!reason) {
+    if (!logsAvailable) {
+      reason = "Layer 2 proxy HTTP or CONNECT runtime logs unavailable";
+    } else if (forwardingStatus === "NOT_VERIFIED") {
+      reason = "Layer 2 proxy hasForwardingCodePath metadata missing (NOT VERIFIED)";
+    } else if (forwardingStatus === "HAS_FORWARDING") {
+      reason = "Layer 2 proxy reported forwarding code path capability";
+    }
   }
 
   return {
     proxyPresent: true,
     state,
     boundLoopback,
+    currentlyBoundLoopback,
+    currentlyListening,
+    lastBoundLoopback,
+    everStarted,
+    startCount,
+    startedAt,
+    stoppedAt,
+    unexpectedClose,
+    browserSessionStartedAt,
+    browserSessionEndedAt,
+    proxyLifecycleVerified,
+    sessionCoverageVerified,
+    temporalChecks: {
+      hasBrowserInterval,
+      proxyStartedBeforeSession,
+      proxyStoppedAfterSession,
+      listeningVerified: state === "STARTED" ? activeListeningVerified && listeningAtStart && listeningAtEnd : listeningAtStart && listeningAtEnd,
+    },
     forwardingStatus,
     hasForwardingCodePath: rawForwarding,
     httpLog,
@@ -557,16 +774,21 @@ export function classifyNonSyntheticResponses({ nonSyntheticResponses, proxyHttp
 /**
  * Shared telemetry builder used by Phase 1, Phase 2, SW canary, and soak runners.
  */
-export function buildTelemetryMetrics({ routingController, proxy, browserSessionObserved }) {
+export function buildTelemetryMetrics({
+  routingController,
+  proxy,
+  browserSessionObserved,
+  browserSession = null,
+}) {
   if (!browserSessionObserved || !routingController) {
     return createNotObservedMetrics("Browser session did not launch or routing controller was not initialized");
   }
 
   const raw = routingController.getRawCounts();
   const observed = routingController.getObservedEvents();
-  const proxyInfo = inspectProxyRuntimeState(proxy);
+  const proxyInfo = inspectProxyRuntimeState(proxy, browserSession);
 
-  const proxyRuntimeObserved = proxyInfo.startupVerified && proxyInfo.logsAvailable;
+  const proxyRuntimeObserved = proxyInfo.sessionCoverageVerified && proxyInfo.logsAvailable;
   const proxyDeniedHttpCount = proxyRuntimeObserved
     ? proxyInfo.httpLog.filter((e) => e.decision === "DENIED_403").length
     : null;
@@ -657,6 +879,19 @@ export function buildTelemetryMetrics({ routingController, proxy, browserSession
       classified.remoteSuccessfulProduction2xx.length,
       TELEMETRY_SCOPES.remoteProduction2xx
     ),
+    proxySessionEvidence: {
+      state: proxyInfo.state,
+      currentlyBoundLoopback: proxyInfo.currentlyBoundLoopback,
+      currentlyListening: proxyInfo.currentlyListening,
+      lastBoundLoopback: proxyInfo.lastBoundLoopback,
+      proxyStartedAt: proxyInfo.startedAt,
+      proxyStoppedAt: proxyInfo.stoppedAt,
+      browserSessionStartedAt: proxyInfo.browserSessionStartedAt,
+      browserSessionEndedAt: proxyInfo.browserSessionEndedAt,
+      temporalChecks: proxyInfo.temporalChecks,
+      sessionCoverageVerified: proxyInfo.sessionCoverageVerified,
+      reason: proxyInfo.reason,
+    },
   };
 }
 
@@ -685,6 +920,7 @@ export function buildEgressBreakdown(metrics) {
  * 3. postAttemptCount === 0 (OBSERVED)
  * 4. Valid Layer 2 proxy runtime observation (OBSERVED numeric HTTP & CONNECT denial counts)
  * 5. Explicit `options.proxyForwardingCodePath === false` (true, null, undefined, or omitted -> FAIL!)
+ * 6. Verified proxy-to-browser-session temporal interval coverage (`proxySessionIntervalVerified === true`)
  */
 export function evaluateEgressSafetyGate(metrics, options) {
   const noProxyForwardingPath = Boolean(options && options.proxyForwardingCodePath === false);
@@ -698,6 +934,7 @@ export function evaluateEgressSafetyGate(metrics, options) {
         postAttemptZero: false,
         proxyLayerObserved: false,
         noProxyForwardingPath,
+        proxySessionIntervalVerified: false,
       },
     };
   }
@@ -707,6 +944,16 @@ export function evaluateEgressSafetyGate(metrics, options) {
   const post = metrics.postAttemptCount;
   const proxyHttp = metrics.proxyDeniedHttpCount;
   const proxyConnect = metrics.proxyDeniedConnectCount;
+
+  let proxySessionIntervalVerified = metrics.proxySessionEvidence?.sessionCoverageVerified === true;
+  if (
+    options &&
+    (Object.prototype.hasOwnProperty.call(options, "proxy") ||
+      Object.prototype.hasOwnProperty.call(options, "browserSession"))
+  ) {
+    const liveCheck = inspectProxyRuntimeState(options.proxy ?? null, options.browserSession ?? null);
+    proxySessionIntervalVerified = proxySessionIntervalVerified && liveCheck.sessionCoverageVerified === true;
+  }
 
   const checks = {
     observedNonProductionZero: nonProdObs?.status === "OBSERVED" && nonProdObs.value === 0,
@@ -718,6 +965,7 @@ export function evaluateEgressSafetyGate(metrics, options) {
       proxyConnect?.status === "OBSERVED" &&
       typeof proxyConnect.value === "number",
     noProxyForwardingPath,
+    proxySessionIntervalVerified,
   };
 
   return {

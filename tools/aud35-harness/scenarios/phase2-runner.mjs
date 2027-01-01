@@ -14,8 +14,10 @@ import {
   buildEgressBreakdown,
   buildTelemetryMetrics,
   classifyNonSyntheticResponses,
+  createBrowserSessionTracker,
   evaluateEgressSafetyGate,
 } from "./routing.mjs";
+import { createCampaignContextLifecycle } from "./session-lifecycle.mjs";
 
 function writeJsonFile(filePath, data) {
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
@@ -76,7 +78,19 @@ export async function runPhase2Interactive(scenarioIdRaw, options = {}) {
   console.log(`Synthetic XLSX     : ${xlsxMeta.outPath} (${xlsxMeta.bytes} bytes, read-only)`);
   console.log(`0-POST Policy      : ACTIVE — Do NOT click Save; any POST is aborted immediately.\n`);
 
+  const sessionTracker = createBrowserSessionTracker(proxy);
+  const campaignLifecycle = createCampaignContextLifecycle(runtime, {
+    cleanupProfiles: false,
+  });
+  const session = campaignLifecycle.createSession({
+    label: `phase2-${scenarioId}`,
+    profileDir,
+    sessionTracker,
+  });
+  let lifecycleSummary = null;
+
   try {
+    sessionTracker.markStart();
     context = await chromium.launchPersistentContext(
       profileDir,
       buildChromiumLaunchOptions({
@@ -85,6 +99,7 @@ export async function runPhase2Interactive(scenarioIdRaw, options = {}) {
         headlessNew: false,
       })
     );
+    session.attachContext(context);
 
     for (const sw of context.serviceWorkers()) {
       observedServiceWorkerUrls.add(sw.url());
@@ -139,35 +154,44 @@ export async function runPhase2Interactive(scenarioIdRaw, options = {}) {
       };
       context.once("close", finish);
       process.once("SIGINT", async () => {
-        await context.close().catch(() => {});
+        await session.closeContext();
         finish();
       });
       process.once("SIGTERM", async () => {
-        await context.close().catch(() => {});
+        await session.closeContext();
         finish();
       });
     });
   } catch (err) {
     browserLaunchError = err?.message || String(err);
+    if (!context) {
+      session.markNoContextCreated(browserLaunchError);
+    }
     console.error(`[Phase 2] Browser launch/session error: ${browserLaunchError}`);
   } finally {
-    if (context) {
-      for (const sw of context.serviceWorkers()) {
-        observedServiceWorkerUrls.add(sw.url());
-      }
-      await context.close().catch(() => {});
-    }
+    await session.closeContext({
+      beforeClose: (ctx) => {
+        for (const sw of ctx.serviceWorkers()) {
+          observedServiceWorkerUrls.add(sw.url());
+        }
+      },
+    });
     await proxy.stop();
+    lifecycleSummary = campaignLifecycle.finalize();
   }
 
+  const browserSession = sessionTracker.getEvidence();
   const proxySnapshot = proxy.getRuntimeSnapshot();
   const metrics = buildTelemetryMetrics({
     routingController,
     proxy,
     browserSessionObserved,
+    browserSession,
   });
   const egressSafetyGate = evaluateEgressSafetyGate(metrics, {
     proxyForwardingCodePath: proxySnapshot.hasForwardingCodePath,
+    proxy,
+    browserSession,
   });
   const egressBreakdown = buildEgressBreakdown(metrics);
   const observedEvents = routingController ? routingController.getObservedEvents() : null;
@@ -194,6 +218,7 @@ export async function runPhase2Interactive(scenarioIdRaw, options = {}) {
       fixturesDir: runtime.fixturesDir,
       profileDir,
       reportPath: sessionReportPath,
+      lifecycle: lifecycleSummary,
     },
     finishedAt: new Date().toISOString(),
     browserLaunchError,

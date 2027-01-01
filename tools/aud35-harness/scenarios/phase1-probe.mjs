@@ -19,8 +19,10 @@ import {
   buildEgressBreakdown,
   buildTelemetryMetrics,
   classifyNonSyntheticResponses,
+  createBrowserSessionTracker,
   evaluateEgressSafetyGate,
 } from "./routing.mjs";
+import { createCampaignContextLifecycle } from "./session-lifecycle.mjs";
 
 function readInstalledPlaywrightVersion() {
   const pkgPath = path.join(HARNESS_ROOT, "node_modules", "playwright", "package.json");
@@ -76,6 +78,16 @@ export async function runPhase1Verification(options = {}) {
   };
 
   let postDetectedFatal = false;
+  const sessionTracker = createBrowserSessionTracker(proxy);
+  const campaignLifecycle = createCampaignContextLifecycle(runtime, {
+    cleanupProfiles: cleanupProfile,
+  });
+  const session = campaignLifecycle.createSession({
+    label: "phase1",
+    profileDir,
+    sessionTracker,
+  });
+  let lifecycleSummary = null;
 
   try {
     const launchOpts = buildChromiumLaunchOptions({
@@ -84,7 +96,9 @@ export async function runPhase1Verification(options = {}) {
       headlessNew: useHeadlessNew,
     });
 
+    sessionTracker.markStart();
     context = await chromium.launchPersistentContext(profileDir, launchOpts);
+    session.attachContext(context);
 
     browserVersion = context.browser()?.version() || "unknown";
     for (const sw of context.serviceWorkers()) {
@@ -200,6 +214,9 @@ export async function runPhase1Verification(options = {}) {
     };
   } catch (err) {
     browserLaunchError = err?.message || String(err);
+    if (!context) {
+      session.markNoContextCreated(browserLaunchError);
+    }
     navigationResults.syntheticUmsHttps.status = "BLOCKED";
     navigationResults.syntheticUmsHttps.details = { reason: browserLaunchError };
     navigationResults.syntheticScenarioDHttps.status = "BLOCKED";
@@ -208,19 +225,19 @@ export async function runPhase1Verification(options = {}) {
     navigationResults.negativeRouteProbe.status = "BLOCKED";
     navigationResults.negativeRouteProbe.details = { reason: browserLaunchError };
   } finally {
-    if (context) {
-      for (const sw of context.serviceWorkers()) {
-        observedServiceWorkerUrls.add(sw.url());
-      }
-      serviceWorkerCount = observedServiceWorkerUrls.size;
-      await context.close().catch(() => {});
-    }
+    await session.closeContext({
+      beforeClose: (ctx) => {
+        for (const sw of ctx.serviceWorkers()) {
+          observedServiceWorkerUrls.add(sw.url());
+        }
+        serviceWorkerCount = observedServiceWorkerUrls.size;
+      },
+    });
     await proxy.stop();
-    if (cleanupProfile) {
-      runtime.cleanupProfileDir(profileDir);
-    }
+    lifecycleSummary = campaignLifecycle.finalize();
   }
 
+  const browserSession = sessionTracker.getEvidence();
   const routeLog = routingController ? routingController.getRouteLog() : [];
   const observedEvents = routingController ? routingController.getObservedEvents() : null;
   const proxyHttpLog = proxy.getHttpLog();
@@ -232,6 +249,7 @@ export async function runPhase1Verification(options = {}) {
     routingController,
     proxy,
     browserSessionObserved,
+    browserSession,
   });
 
   // Save separated logs strictly in external runtime reports directory (never inside repo)
@@ -248,6 +266,8 @@ export async function runPhase1Verification(options = {}) {
 
   const egressSafetyGate = evaluateEgressSafetyGate(metrics, {
     proxyForwardingCodePath: proxySnapshot.hasForwardingCodePath,
+    proxy,
+    browserSession,
   });
   const egressBreakdown = buildEgressBreakdown(metrics);
   const classifiedResponses = observedEvents
@@ -261,6 +281,7 @@ export async function runPhase1Verification(options = {}) {
   const browserAllPassed =
     !browserLaunchError &&
     !postDetectedFatal &&
+    lifecycleSummary?.runStatus === "COMPLETED" &&
     egressSafetyGate.passed &&
     navigationResults.syntheticUmsHttps.status === "PASS" &&
     navigationResults.syntheticScenarioDHttps.status === "PASS" &&
@@ -284,7 +305,8 @@ export async function runPhase1Verification(options = {}) {
       runtimeRoot: runtime.runtimeRoot,
       runRoot: runtime.runRoot,
       reportsDir: runtime.reportsDir,
-      profileCleanedAfterClose: cleanupProfile,
+      profileCleanedAfterClose: Boolean(lifecycleSummary && lifecycleSummary.cleanedProfileDirs.length > 0),
+      lifecycle: lifecycleSummary,
     },
     environment: {
       nodeVersion: process.version,

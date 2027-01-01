@@ -20,8 +20,10 @@ import {
   attachStrictRouteIsolation,
   buildEgressBreakdown,
   buildTelemetryMetrics,
+  createBrowserSessionTracker,
   evaluateEgressSafetyGate,
 } from "./routing.mjs";
+import { createCampaignContextLifecycle } from "./session-lifecycle.mjs";
 
 const FAIL_CLOSED_HOST_RESOLVER_RULE = "MAP * ~NOTFOUND, EXCLUDE 127.0.0.1";
 
@@ -64,7 +66,7 @@ async function waitForExtensionServiceWorker(context, timeoutMs = 15000) {
   });
 }
 
-async function runSingleScenarioPreflight({ scenarioId, artifacts, runtime, headlessNew, cleanupProfile }) {
+async function runSingleScenarioPreflight({ scenarioId, artifacts, runtime, campaignLifecycle, headlessNew }) {
   const policy = SCENARIO_POLICIES[scenarioId];
   const profileDir = runtime.paths.phase2ScenarioProfileDir(scenarioId);
   prepareHardenedProfile(profileDir, { clean: true });
@@ -100,6 +102,14 @@ async function runSingleScenarioPreflight({ scenarioId, artifacts, runtime, head
   let subfetchResults = [];
   let negativeProbeDetails = null;
 
+  const sessionTracker = createBrowserSessionTracker(proxy);
+  const session = campaignLifecycle.createSession({
+    label: `phase2-preflight-${scenarioId}`,
+    profileDir,
+    sessionTracker,
+  });
+  let closeOutcome = null;
+
   try {
     const launchOpts = buildChromiumLaunchOptions({
       extensionDir: artifacts.extensionDir,
@@ -108,7 +118,9 @@ async function runSingleScenarioPreflight({ scenarioId, artifacts, runtime, head
     });
     launchOpts.args = [...launchOpts.args, `--host-resolver-rules=${FAIL_CLOSED_HOST_RESOLVER_RULE}`];
 
+    sessionTracker.markStart();
     context = await chromium.launchPersistentContext(profileDir, launchOpts);
+    session.attachContext(context);
     browserVersion = context.browser()?.version() || "unknown";
     checks.browserLaunched = true;
 
@@ -230,20 +242,26 @@ async function runSingleScenarioPreflight({ scenarioId, artifacts, runtime, head
     negativeProbeDetails = { url: NEGATIVE_PROBE_URL, aborted: Boolean(negError), abortedInLog, error: negError };
   } catch (err) {
     launchError = err?.message || String(err);
+    if (!context) {
+      session.markNoContextCreated(launchError);
+    }
   } finally {
-    if (context) {
-      await context.close().catch(() => {});
-    }
+    closeOutcome = await session.closeContext();
     await proxy.stop();
-    if (cleanupProfile) {
-      runtime.cleanupProfileDir(profileDir);
-    }
   }
 
+  const browserSession = sessionTracker.getEvidence();
   const proxySnapshot = proxy.getRuntimeSnapshot();
-  const metrics = buildTelemetryMetrics({ routingController, proxy, browserSessionObserved });
+  const metrics = buildTelemetryMetrics({
+    routingController,
+    proxy,
+    browserSessionObserved,
+    browserSession,
+  });
   const egressSafetyGate = evaluateEgressSafetyGate(metrics, {
     proxyForwardingCodePath: proxySnapshot.hasForwardingCodePath,
+    proxy,
+    browserSession,
   });
 
   checks.zeroConsoleErrors = consoleErrors.length === 0;
@@ -255,7 +273,8 @@ async function runSingleScenarioPreflight({ scenarioId, artifacts, runtime, head
     metrics.proxyDeniedConnectCount.value === 0;
   checks.egressSafetyGatePassed = egressSafetyGate.passed && !postDetected;
 
-  const allPreflightChecksPassed = !launchError && Object.values(checks).every(Boolean);
+  const allPreflightChecksPassed =
+    !launchError && closeOutcome.contextClosed && Object.values(checks).every(Boolean);
 
   return {
     scenarioId,
@@ -270,6 +289,7 @@ async function runSingleScenarioPreflight({ scenarioId, artifacts, runtime, head
     launchError,
     browserVersion,
     extensionServiceWorkerUrl: workerUrl,
+    contextLifecycle: closeOutcome,
     checks,
     entryDetails,
     subfetchCount: subfetchResults.length,
@@ -294,6 +314,9 @@ export async function runPhase2PreflightCampaign(options = {}) {
     runtimeDir: options.runtimeDir,
     runId: options.runId,
   });
+  const campaignLifecycle = createCampaignContextLifecycle(runtime, {
+    cleanupProfiles: cleanupProfile,
+  });
 
   // Verify synthetic XLSX fixture generation strictly outside REPO_ROOT
   const xlsxPath = runtime.getFixturePath("synthetic-aud35-read-only.xlsx");
@@ -307,12 +330,16 @@ export async function runPhase2PreflightCampaign(options = {}) {
       scenarioId: id,
       artifacts,
       runtime,
+      campaignLifecycle,
       headlessNew,
-      cleanupProfile,
     });
   }
+  const lifecycleSummary = campaignLifecycle.finalize();
 
-  const allPassed = xlsxFixtureValid && Object.values(scenarios).every((s) => s.preflightStatus === "PASS");
+  const allPassed =
+    lifecycleSummary.runStatus === "COMPLETED" &&
+    xlsxFixtureValid &&
+    Object.values(scenarios).every((s) => s.preflightStatus === "PASS");
   const anyBlocked = Object.values(scenarios).some((s) => s.preflightStatus === "BLOCKED");
   const overallPreflightStatus = allPassed ? "PASS" : anyBlocked ? "BLOCKED" : "FAIL";
 
@@ -332,7 +359,8 @@ export async function runPhase2PreflightCampaign(options = {}) {
       reportsDir: runtime.reportsDir,
       fixturesDir: runtime.fixturesDir,
       reportPath,
-      profileCleanedAfterClose: cleanupProfile,
+      profileCleanedAfterClose: Boolean(lifecycleSummary.cleanedProfileDirs.length > 0),
+      lifecycle: lifecycleSummary,
     },
     environment: {
       nodeVersion: process.version,

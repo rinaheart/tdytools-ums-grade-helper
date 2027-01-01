@@ -12,8 +12,10 @@ import {
   buildTelemetryMetrics,
   classifyInitiator,
   classifyNonSyntheticResponses,
+  createBrowserSessionTracker,
   evaluateEgressSafetyGate,
 } from "./routing.mjs";
+import { createCampaignContextLifecycle } from "./session-lifecycle.mjs";
 
 const FAIL_CLOSED_HOST_RESOLVER_RULE = "MAP * ~NOTFOUND, EXCLUDE 127.0.0.1";
 const PROBE_A_HTTPS_URL = "https://sw-probe-a-https.invalid/aud35-sw-layer1-https";
@@ -90,7 +92,7 @@ async function evaluateSwGetFetch(worker, targetUrl) {
  * events, request.serviceWorker(), Page events, Layer 1 route handler, and/or Layer 2 proxy
  * observe or reject SW-originated requests.
  */
-async function runProbeA({ artifacts, headlessNew, runtime, cleanupProfile }) {
+async function runProbeA({ artifacts, headlessNew, runtime, campaignLifecycle }) {
   const profileDir = runtime.paths.swCanaryProbeAProfileDir();
   prepareHardenedProfile(profileDir, { clean: true });
 
@@ -115,8 +117,18 @@ async function runProbeA({ artifacts, headlessNew, runtime, cleanupProfile }) {
   });
   launchOpts.args = [...launchOpts.args, `--host-resolver-rules=${FAIL_CLOSED_HOST_RESOLVER_RULE}`];
 
+  const sessionTracker = createBrowserSessionTracker(proxy);
+  const session = campaignLifecycle.createSession({
+    label: "sw-canary-probe-a",
+    profileDir,
+    sessionTracker,
+  });
+  let closeOutcome = null;
+
   try {
+    sessionTracker.markStart();
     context = await chromium.launchPersistentContext(profileDir, launchOpts);
+    session.attachContext(context);
     browserVersion = context.browser()?.version() || "unknown";
 
     routingController = await attachStrictRouteIsolation(context, {
@@ -146,24 +158,30 @@ async function runProbeA({ artifacts, headlessNew, runtime, cleanupProfile }) {
     await new Promise((r) => setTimeout(r, 250));
   } catch (err) {
     error = err?.message || String(err);
+    if (!context) {
+      session.markNoContextCreated(error);
+    }
   } finally {
-    if (context) {
-      await context.close().catch(() => {});
-    }
+    closeOutcome = await session.closeContext();
     await proxy.stop();
-    if (cleanupProfile) {
-      runtime.cleanupProfileDir(profileDir);
-    }
   }
 
+  const browserSession = sessionTracker.getEvidence();
   const routeLog = routingController ? routingController.getRouteLog() : [];
   const observed = routingController ? routingController.getObservedEvents() : null;
   const proxyHttpLog = proxy.getHttpLog();
   const proxyConnectLog = proxy.getConnectLog();
   const proxySnapshot = proxy.getRuntimeSnapshot();
-  const metrics = buildTelemetryMetrics({ routingController, proxy, browserSessionObserved });
+  const metrics = buildTelemetryMetrics({
+    routingController,
+    proxy,
+    browserSessionObserved,
+    browserSession,
+  });
   const egressSafetyGate = evaluateEgressSafetyGate(metrics, {
     proxyForwardingCodePath: proxySnapshot.hasForwardingCodePath,
+    proxy,
+    browserSession,
   });
 
   const matchingContextRequests = observed
@@ -206,11 +224,13 @@ async function runProbeA({ artifacts, headlessNew, runtime, cleanupProfile }) {
       ? "BLOCKED"
       : (httpsBlockedByLayer1 || httpsBlockedByLayer2) &&
           (httpBlockedByLayer1 || httpBlockedByLayer2) &&
-          egressSafetyGate.passed
+          egressSafetyGate.passed &&
+          closeOutcome.contextClosed
         ? "PASS"
         : "FAIL",
     error,
     browserVersion,
+    contextLifecycle: closeOutcome,
     extensionServiceWorkerUrl: workerUrl,
     failClosedHostResolverRule: FAIL_CLOSED_HOST_RESOLVER_RULE,
     proxyAddress: proxyAddr.serverUrl,
@@ -257,7 +277,7 @@ async function runProbeA({ artifacts, headlessNew, runtime, cleanupProfile }) {
  * where they are denied with 403 Forbidden + unique X-AUD35-Proxy-Request-Id (zero forwarding,
  * zero remote egress, zero POST).
  */
-async function runProbeB({ artifacts, headlessNew, runtime, cleanupProfile }) {
+async function runProbeB({ artifacts, headlessNew, runtime, campaignLifecycle }) {
   const profileDir = runtime.paths.swCanaryProbeBProfileDir();
   prepareHardenedProfile(profileDir, { clean: true });
 
@@ -281,6 +301,13 @@ async function runProbeB({ artifacts, headlessNew, runtime, cleanupProfile }) {
   });
   launchOpts.args = [...launchOpts.args, `--host-resolver-rules=${FAIL_CLOSED_HOST_RESOLVER_RULE}`];
 
+  const sessionTracker = createBrowserSessionTracker(proxy);
+  const session = campaignLifecycle.createSession({
+    label: "sw-canary-probe-b",
+    profileDir,
+    sessionTracker,
+  });
+
   const startSnapshot = proxy.getRuntimeSnapshot();
   // Fail-closed pre-flight check BEFORE running canary
   const failClosedVerified =
@@ -292,19 +319,23 @@ async function runProbeB({ artifacts, headlessNew, runtime, cleanupProfile }) {
     launchOpts.args.includes(`--host-resolver-rules=${FAIL_CLOSED_HOST_RESOLVER_RULE}`);
 
   if (!failClosedVerified) {
+    const closeOutcome = session.markNoContextCreated(
+      "Fail-closed proxy/resolver invariants could not be verified before canary launch"
+    );
     await proxy.stop();
-    if (cleanupProfile) {
-      runtime.cleanupProfileDir(profileDir);
-    }
     return {
       probe: "Probe-B-Layer2-Only-Canary",
       status: "BLOCKED",
       error: "Fail-closed proxy/resolver invariants could not be verified before canary launch",
+      contextLifecycle: closeOutcome,
     };
   }
 
+  let closeOutcome = null;
   try {
+    sessionTracker.markStart();
     context = await chromium.launchPersistentContext(profileDir, launchOpts);
+    session.attachContext(context);
     browserVersion = context.browser()?.version() || "unknown";
 
     // Intentionally NO context.route() registered — pure Layer 2 backstop canary
@@ -354,16 +385,16 @@ async function runProbeB({ artifacts, headlessNew, runtime, cleanupProfile }) {
     await new Promise((r) => setTimeout(r, 250));
   } catch (err) {
     error = err?.message || String(err);
+    if (!context) {
+      session.markNoContextCreated(error);
+    }
   } finally {
-    if (context) {
-      await context.close().catch(() => {});
-    }
+    closeOutcome = await session.closeContext();
     await proxy.stop();
-    if (cleanupProfile) {
-      runtime.cleanupProfileDir(profileDir);
-    }
   }
 
+  const browserSession = sessionTracker.getEvidence();
+  void browserSession;
   const proxyHttpLog = proxy.getHttpLog();
   const proxyConnectLog = proxy.getConnectLog();
   const proxySnapshot = proxy.getRuntimeSnapshot();
@@ -403,6 +434,7 @@ async function runProbeB({ artifacts, headlessNew, runtime, cleanupProfile }) {
   const canaryPassed =
     !error &&
     failClosedVerified &&
+    closeOutcome.contextClosed &&
     httpsConnectDenied403 &&
     httpsFetchRejected &&
     httpProxyDenied403 &&
@@ -416,6 +448,7 @@ async function runProbeB({ artifacts, headlessNew, runtime, cleanupProfile }) {
     status: error ? "BLOCKED" : canaryPassed ? "PASS" : "FAIL",
     error,
     browserVersion,
+    contextLifecycle: closeOutcome,
     extensionServiceWorkerUrl: workerUrl,
     failClosedVerified,
     failClosedHostResolverRule: FAIL_CLOSED_HOST_RESOLVER_RULE,
@@ -470,12 +503,16 @@ export async function runServiceWorkerProxyCanary(options = {}) {
     runtimeDir: options.runtimeDir,
     runId: options.runId,
   });
+  const campaignLifecycle = createCampaignContextLifecycle(runtime, {
+    cleanupProfiles: cleanupProfile,
+  });
 
-  const probeA = await runProbeA({ artifacts, headlessNew, runtime, cleanupProfile });
-  const probeB = await runProbeB({ artifacts, headlessNew, runtime, cleanupProfile });
+  const probeA = await runProbeA({ artifacts, headlessNew, runtime, campaignLifecycle });
+  const probeB = await runProbeB({ artifacts, headlessNew, runtime, campaignLifecycle });
+  const lifecycleSummary = campaignLifecycle.finalize();
 
   const overallStatus =
-    probeA.status === "PASS" && probeB.status === "PASS"
+    lifecycleSummary.runStatus === "COMPLETED" && probeA.status === "PASS" && probeB.status === "PASS"
       ? "PASS"
       : probeA.status === "BLOCKED" || probeB.status === "BLOCKED"
         ? "BLOCKED"
@@ -493,7 +530,8 @@ export async function runServiceWorkerProxyCanary(options = {}) {
       runRoot: runtime.runRoot,
       reportsDir: runtime.reportsDir,
       reportPath: outPath,
-      profileCleanedAfterClose: cleanupProfile,
+      profileCleanedAfterClose: Boolean(lifecycleSummary.cleanedProfileDirs.length > 0),
+      lifecycle: lifecycleSummary,
     },
     environment: {
       nodeVersion: process.version,
