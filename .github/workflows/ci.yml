@@ -86,6 +86,30 @@ jobs:
             console.log(`Build #2 | PASS: Bookmarklet & ZIP SHA-256 100% identical across repeated builds`);
           '
 
+      - name: Extension v2.0 Build, Verify & Reproducibility Gate
+        run: |
+          npm run build:v2
+          npm run verify:v2
+          node -e '
+            const fs = require("node:fs");
+            const crypto = require("node:crypto");
+            const ver = JSON.parse(fs.readFileSync("version.json", "utf8"));
+            const zipPath = `dist/TdyTools-UMS-Grade-Helper-v2-readonly-${ver.file_tag}.zip`;
+            const sha1 = crypto.createHash("sha256").update(fs.readFileSync(zipPath)).digest("hex");
+            fs.writeFileSync("/tmp/ci_v2_build1.json", JSON.stringify({ zipPath, sha1 }));
+            console.log(`v2 Build #1 | sha256=${sha1}`);
+          '
+          npm run build:v2
+          node -e '
+            const fs = require("node:fs");
+            const crypto = require("node:crypto");
+            const assert = require("node:assert/strict");
+            const b1 = JSON.parse(fs.readFileSync("/tmp/ci_v2_build1.json", "utf8"));
+            const sha2 = crypto.createHash("sha256").update(fs.readFileSync(b1.zipPath)).digest("hex");
+            assert.equal(sha2, b1.sha1, `Non-deterministic Extension v2 ZIP build: ${b1.sha1} !== ${sha2}`);
+            console.log("v2 Build #2 | PASS: Extension v2 ZIP SHA-256 identical across repeated builds");
+          '
+
       - name: Upload CI build artifacts
         uses: actions/upload-artifact@v7
         with:

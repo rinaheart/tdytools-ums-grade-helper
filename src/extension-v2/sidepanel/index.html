@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>TdyTools v2 — Read-Only</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <header class="app-header">
+      <div class="brand">
+        <span class="brand-name">TdyTools v2</span>
+        <span class="badge-readonly" aria-label="Chế độ chỉ đọc">READ-ONLY</span>
+      </div>
+      <button id="btn-clear" type="button" class="btn btn-ghost">Xóa phiên</button>
+    </header>
+
+    <section class="status-card" aria-label="Trạng thái kết nối tab UMS">
+      <div id="status-line" class="status-line" role="status" aria-live="polite">
+        Chưa kiểm tra tab hiện tại.
+      </div>
+      <div id="alert-box" class="alert-box" role="alert" hidden></div>
+      <div class="actions">
+        <button id="btn-ping" type="button" class="btn">Kiểm tra tab</button>
+        <button id="btn-extract" type="button" class="btn btn-primary">Trích xuất trang UMS</button>
+      </div>
+    </section>
+
+    <nav class="tablist" role="tablist" aria-label="Các mục chính">
+      <button id="tab-overview" class="tab" type="button" role="tab" aria-selected="true" aria-controls="panel-overview" tabindex="0">Tổng quan</button>
+      <button id="tab-import" class="tab" type="button" role="tab" aria-selected="false" aria-controls="panel-import" tabindex="-1">Nhập điểm</button>
+      <button id="tab-preview" class="tab" type="button" role="tab" aria-selected="false" aria-controls="panel-preview" tabindex="-1">Xem trước</button>
+      <button id="tab-log" class="tab" type="button" role="tab" aria-selected="false" aria-controls="panel-log" tabindex="-1">Nhật ký</button>
+    </nav>
+
+    <main class="panels">
+      <section id="panel-overview" class="panel" role="tabpanel" aria-labelledby="tab-overview">
+        <div id="overview-body" class="card">
+          <p class="muted">Mở một trang UMS hỗ trợ rồi bấm <strong>Trích xuất trang UMS</strong> để đọc thông tin chỉ-đọc (Phase A stub).</p>
+        </div>
+      </section>
+
+      <section id="panel-import" class="panel" role="tabpanel" aria-labelledby="tab-import" hidden>
+        <div class="card">
+          <h2 class="card-title">Nguồn nhập điểm (Phase C)</h2>
+          <p class="muted">Sẽ hỗ trợ song song 2 cách nhập điểm hoàn toàn trong bộ nhớ RAM:</p>
+          <ul class="clean-list">
+            <li><strong>File Excel (.xlsx)</strong> — trình đọc đã gia cố an toàn ZIP/XML.</li>
+            <li><strong>Copy / Paste bảng tính</strong> — dán trực tiếp từ Excel hoặc Google Sheets (<code>parseMatrix</code>).</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="panel-preview" class="panel" role="tabpanel" aria-labelledby="tab-preview" hidden>
+        <div class="card">
+          <h2 class="card-title">Đối chiếu trước khi xem (Phase C)</h2>
+          <p class="muted">Bảng so sánh UMS → Dữ liệu nhập sẽ hiển thị tại đây. Phiên bản chỉ-đọc không có chức năng ghi lên UMS.</p>
+        </div>
+      </section>
+
+      <section id="panel-log" class="panel" role="tabpanel" aria-labelledby="tab-log" hidden>
+        <div class="card">
+          <h2 class="card-title">Quyền đang sử dụng</h2>
+          <p class="muted">Chỉ gồm <code>activeTab</code>, <code>scripting</code>, <code>sidePanel</code>. Không dùng <code>host_permissions</code>, không lưu dữ liệu xuống ổ đĩa.</p>
+        </div>
+        <div class="card">
+          <h2 class="card-title">Nhật ký phiên (không PII)</h2>
+          <ul id="activity-log" class="log-list"></ul>
+        </div>
+      </section>
+    </main>
+
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>
