@@ -16,6 +16,7 @@ const manifestRaw = fs.readFileSync(path.join(extDir, "manifest.json"), "utf8");
 assert(!manifestRaw.includes("__TDY_"), "Unresolved __TDY_ placeholder in v2 manifest.json");
 const manifest = JSON.parse(manifestRaw);
 assert.equal(manifest.manifest_version, 3);
+assert.equal(manifest.minimum_chrome_version, "116", "minimum_chrome_version must be 116 for chrome.sidePanel.open()");
 assert.equal(manifest.version, pkgVer.version);
 assert(manifest.name.length <= 75, "CWS name must be <= 75 chars");
 assert(manifest.short_name.length <= 12, "CWS short_name must be <= 12 chars");
@@ -106,11 +107,14 @@ const cdOffset = zipBuf.readUInt32LE(eocdPos + 16);
 assert.equal(cdCount, expectedPackedFiles.length, "ZIP entry count mismatch");
 assert.equal(cdOffset + cdSize, eocdPos, "ZIP central directory bounds inconsistent");
 
+const expectedSet = new Set(expectedPackedFiles);
 const zipEntries = [];
 let cdPos = cdOffset;
 for (let i = 0; i < cdCount; i++) {
+  assert(cdPos + 46 <= eocdPos, `ZIP central directory truncated at entry ${i}`);
   assert.equal(zipBuf.readUInt32LE(cdPos), 0x02014b50);
   const method = zipBuf.readUInt16LE(cdPos + 10);
+  assert(method === 0 || method === 8, `Unsupported ZIP compression method ${method}`);
   const cdTime = zipBuf.readUInt16LE(cdPos + 12);
   const cdDate = zipBuf.readUInt16LE(cdPos + 14);
   const cdCrc = zipBuf.readUInt32LE(cdPos + 16);
@@ -120,21 +124,45 @@ for (let i = 0; i < cdCount; i++) {
   const extraLen = zipBuf.readUInt16LE(cdPos + 30);
   const commLen = zipBuf.readUInt16LE(cdPos + 32);
   const lfhOffset = zipBuf.readUInt32LE(cdPos + 42);
+  assert(cdPos + 46 + nameLen + extraLen + commLen <= eocdPos, `ZIP CD entry bounds invalid at ${i}`);
   const entryName = zipBuf.subarray(cdPos + 46, cdPos + 46 + nameLen).toString("utf8");
   cdPos += 46 + nameLen + extraLen + commLen;
 
+  assert(
+    entryName.length > 0 &&
+      !entryName.startsWith("/") &&
+      !entryName.includes("\\") &&
+      !entryName.includes("\0") &&
+      entryName.split("/").every((seg) => seg !== "" && seg !== "." && seg !== ".."),
+    `Unsafe ZIP entry path: ${entryName}`
+  );
+  assert(expectedSet.has(entryName), `Unexpected ZIP entry path: ${entryName}`);
   assert.equal(cdTime, 0x0000, `Non-deterministic DOS time on ${entryName}`);
   assert.equal(cdDate, 0x0021, `Non-deterministic DOS date on ${entryName}`);
+
+  assert(lfhOffset + 30 <= cdOffset, `ZIP LFH out of bounds for ${entryName}`);
   assert.equal(zipBuf.readUInt32LE(lfhOffset), 0x04034b50);
+  assert.equal(zipBuf.readUInt16LE(lfhOffset + 8), method, `Local/CD method mismatch for ${entryName}`);
+  assert.equal(zipBuf.readUInt16LE(lfhOffset + 10), cdTime, `Local/CD time mismatch for ${entryName}`);
+  assert.equal(zipBuf.readUInt16LE(lfhOffset + 12), cdDate, `Local/CD date mismatch for ${entryName}`);
+  assert.equal(zipBuf.readUInt32LE(lfhOffset + 14), cdCrc, `Local/CD CRC32 mismatch for ${entryName}`);
+  assert.equal(zipBuf.readUInt32LE(lfhOffset + 18), cdCompSize, `Local/CD compressed size mismatch for ${entryName}`);
+  assert.equal(zipBuf.readUInt32LE(lfhOffset + 22), cdUncompSize, `Local/CD uncompressed size mismatch for ${entryName}`);
   const lfhNameLen = zipBuf.readUInt16LE(lfhOffset + 26);
   const lfhExtraLen = zipBuf.readUInt16LE(lfhOffset + 28);
-  const compSlice = zipBuf.subarray(lfhOffset + 30 + lfhNameLen + lfhExtraLen, lfhOffset + 30 + lfhNameLen + lfhExtraLen + cdCompSize);
+  assert(lfhOffset + 30 + lfhNameLen + lfhExtraLen <= cdOffset, `ZIP LFH header overflow for ${entryName}`);
+  const lfhName = zipBuf.subarray(lfhOffset + 30, lfhOffset + 30 + lfhNameLen).toString("utf8");
+  assert.equal(lfhName, entryName, `Local/CD filename mismatch: ${lfhName} !== ${entryName}`);
+  const dataStart = lfhOffset + 30 + lfhNameLen + lfhExtraLen;
+  assert(dataStart + cdCompSize <= cdOffset, `ZIP entry data out of bounds for ${entryName}`);
+  const compSlice = zipBuf.subarray(dataStart, dataStart + cdCompSize);
   const inflated = method === 8 ? zlib.inflateRawSync(compSlice) : compSlice;
   assert.equal(inflated.length, cdUncompSize);
   assert.equal(calcCrc32(inflated), cdCrc);
   assert.equal(Buffer.compare(inflated, fs.readFileSync(path.join(extDir, entryName))), 0);
   zipEntries.push(entryName);
 }
+assert.equal(cdPos, eocdPos, "ZIP central directory did not end at EOCD");
 assert.deepEqual(zipEntries, expectedPackedFiles);
 
 const sha = crypto.createHash("sha256").update(zipBuf).digest("hex");

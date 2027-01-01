@@ -105,7 +105,7 @@ export function validateIncomingMessage(
   msg,
   sender,
   expectedRuntimeId,
-  { requireContentTab = false, expectedTabId = null } = {}
+  { requireContentTab = false, forbidContentTab = false, expectedTabId = null } = {}
 ) {
   if (!expectedRuntimeId || !sender || sender.id !== expectedRuntimeId) {
     return { ok: false, error: makeError(ERROR_CODES.UNAUTHORIZED_SENDER, "Nguồn gửi không hợp lệ.", false) };
@@ -116,8 +116,11 @@ export function validateIncomingMessage(
   if (msg.protocol !== PROTOCOL || msg.version !== PROTOCOL_VERSION || !ALLOWED_TYPES.has(msg.type)) {
     return { ok: false, error: makeError(ERROR_CODES.PROTOCOL_MISMATCH, "Phiên bản giao thức không khớp.", false) };
   }
-  if (hasForbiddenKey(msg.payload)) {
+  if (hasForbiddenKey(msg.payload) || hasForbiddenKey(msg.data) || hasForbiddenKey(msg.error)) {
     return { ok: false, error: makeError(ERROR_CODES.UNAUTHORIZED_SENDER, "Phát hiện trường dữ liệu nhạy cảm bị cấm.", false) };
+  }
+  if (forbidContentTab && sender.tab) {
+    return { ok: false, error: makeError(ERROR_CODES.UNAUTHORIZED_SENDER, "Content script không được phép gửi lệnh này.", false) };
   }
   if (requireContentTab) {
     if (!sender.tab || sender.tab.id !== expectedTabId) {

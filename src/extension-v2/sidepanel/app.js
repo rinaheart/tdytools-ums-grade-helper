@@ -2,217 +2,312 @@ import {
   ERROR_CODES,
   MESSAGE_TYPES,
   createMessage,
+  validateIncomingMessage,
 } from "../../../packages/core/protocol/messages.js";
 
-const statusLine = document.getElementById("status-line");
-const alertBox = document.getElementById("alert-box");
-const overviewBody = document.getElementById("overview-body");
-const activityLog = document.getElementById("activity-log");
-const btnPing = document.getElementById("btn-ping");
-const btnExtract = document.getElementById("btn-extract");
-const btnClear = document.getElementById("btn-clear");
-const tabs = [...document.querySelectorAll('[role="tab"]')];
-const panels = [...document.querySelectorAll('[role="tabpanel"]')];
+export function createPanelController({ sendMessage, runtimeId, onRender = () => {} }) {
+  const state = {
+    boundTabId: null,
+    snapshot: null,
+    busy: false,
+    generation: 0,
+    statusText: "Chưa kiểm tra tab hiện tại.",
+    alert: null,
+    logs: [],
+  };
 
-const state = {
-  boundTabId: null,
-  snapshot: null,
-  busy: false,
-  logs: [],
-};
-
-function pushLog(code, detail) {
-  const stamp = new Date().toLocaleTimeString("vi-VN", { hour12: false });
-  state.logs.unshift(`${stamp} · ${code} — ${detail}`);
-  if (state.logs.length > 30) state.logs.length = 30;
-  renderLog();
-}
-
-function renderLog() {
-  activityLog.replaceChildren();
-  if (!state.logs.length) {
-    const li = document.createElement("li");
-    li.textContent = "Chưa có sự kiện nào trong phiên.";
-    activityLog.append(li);
-    return;
-  }
-  for (const entry of state.logs) {
-    const li = document.createElement("li");
-    li.textContent = entry;
-    activityLog.append(li);
-  }
-}
-
-function setAlert(message, isError = false) {
-  if (!message) {
-    alertBox.hidden = true;
-    alertBox.textContent = "";
-    alertBox.classList.remove("is-error");
-    return;
-  }
-  alertBox.hidden = false;
-  alertBox.textContent = message;
-  alertBox.classList.toggle("is-error", isError);
-}
-
-function setBusy(flag) {
-  state.busy = flag;
-  btnPing.disabled = flag;
-  btnExtract.disabled = flag;
-}
-
-function renderOverview() {
-  overviewBody.replaceChildren();
-  if (!state.snapshot) {
-    const p = document.createElement("p");
-    p.className = "muted";
-    p.textContent = "Chưa có dữ liệu trang. Mở cổng UMS rồi bấm “Trích xuất trang UMS”.";
-    overviewBody.append(p);
-    return;
+  function pushLog(code, detail) {
+    const stamp = new Date().toLocaleTimeString("vi-VN", { hour12: false });
+    state.logs.unshift(`${stamp} · ${code} — ${detail}`);
+    if (state.logs.length > 30) state.logs.length = 30;
   }
 
-  const dl = document.createElement("dl");
-  dl.className = "meta-list";
-  const rows = [
-    ["Loại trang", state.snapshot.pageType || "Unsupported"],
-    ["Đường dẫn", state.snapshot.path || "—"],
-    ["Tiêu đề", state.snapshot.title || "—"],
-    ["Số dòng bảng", String(state.snapshot.rowCount ?? 0)],
-  ];
-  for (const [label, value] of rows) {
-    const dt = document.createElement("dt");
-    dt.textContent = label;
-    const dd = document.createElement("dd");
-    dd.textContent = value;
-    dl.append(dt, dd);
+  function invalidateContext(statusText, alertText, logCode, logDetail) {
+    state.generation += 1;
+    state.boundTabId = null;
+    state.snapshot = null;
+    state.busy = false;
+    state.statusText = statusText;
+    state.alert = alertText ? { message: alertText, isError: false } : null;
+    if (logCode) pushLog(logCode, logDetail);
+    onRender(state);
   }
-  overviewBody.append(dl);
-}
 
-function selectTab(nextIdx) {
-  tabs.forEach((tab, idx) => {
-    const active = idx === nextIdx;
-    tab.setAttribute("aria-selected", String(active));
-    tab.tabIndex = active ? 0 : -1;
-    panels[idx].hidden = !active;
-  });
-  tabs[nextIdx].focus();
-}
+  async function handlePing() {
+    if (state.busy) return;
+    const reqGen = ++state.generation;
+    const prevTabId = state.boundTabId;
+    state.busy = true;
+    state.alert = null;
+    onRender(state);
 
-tabs.forEach((tab, idx) => {
-  tab.addEventListener("click", () => selectTab(idx));
-  tab.addEventListener("keydown", (ev) => {
-    let target = null;
-    if (ev.key === "ArrowRight") target = (idx + 1) % tabs.length;
-    else if (ev.key === "ArrowLeft") target = (idx - 1 + tabs.length) % tabs.length;
-    else if (ev.key === "Home") target = 0;
-    else if (ev.key === "End") target = tabs.length - 1;
-    if (target !== null) {
-      ev.preventDefault();
-      selectTab(target);
+    try {
+      const res = await sendMessage(createMessage(MESSAGE_TYPES.PING_CONTEXT));
+      if (reqGen !== state.generation) return;
+
+      if (!res?.ok) {
+        state.snapshot = null;
+        state.boundTabId = null;
+        state.statusText = "Không kiểm tra được tab hiện tại.";
+        state.alert = { message: res?.error?.message || "Lỗi kết nối Service Worker.", isError: true };
+        pushLog(res?.error?.code || "PING_FAILED", "Không xác định được tab.");
+        return;
+      }
+
+      const d = res.data;
+      state.boundTabId = d.tabId;
+      if (d.tabId !== prevTabId || d.permissionRequired || !d.allowedOrigin) {
+        state.snapshot = null;
+      }
+      if (d.permissionRequired) {
+        state.statusText = "Chưa có quyền đọc tab hiện tại.";
+        state.alert = {
+          message: "Bấm lại biểu tượng TdyTools v2 trên thanh công cụ để cấp quyền đọc trang UMS hiện tại.",
+          isError: false,
+        };
+        pushLog(ERROR_CODES.PERMISSION_REQUIRED, "Cần cấp lại activeTab.");
+      } else if (!d.allowedOrigin) {
+        state.statusText = "Tab hiện tại không phải cổng UMS.";
+        state.alert = {
+          message: "Hãy chuyển sang https://cd.huemed-univ.edu.vn rồi kiểm tra lại.",
+          isError: false,
+        };
+        pushLog(ERROR_CODES.ORIGIN_NOT_ALLOWED, "Origin ngoài phạm vi hỗ trợ.");
+      } else {
+        state.statusText = `Đã nhận diện UMS: ${d.pageHint}`;
+        pushLog("PING_OK", `Trang ${d.pageHint}.`);
+      }
+    } catch (_) {
+      if (reqGen !== state.generation) return;
+      state.statusText = "Mất kết nối Service Worker.";
+      state.alert = { message: "Hãy đóng và mở lại Side Panel.", isError: true };
+      pushLog("SW_ERROR", "Không gửi được PING_CONTEXT.");
+    } finally {
+      if (reqGen === state.generation) {
+        state.busy = false;
+        onRender(state);
+      }
     }
-  });
-});
+  }
 
-async function handlePing() {
-  if (state.busy) return;
-  setBusy(true);
-  setAlert("");
-  try {
-    const res = await chrome.runtime.sendMessage(createMessage(MESSAGE_TYPES.PING_CONTEXT));
-    if (!res?.ok) {
-      statusLine.textContent = "Không kiểm tra được tab hiện tại.";
-      setAlert(res?.error?.message || "Lỗi kết nối Service Worker.", true);
-      pushLog(res?.error?.code || "PING_FAILED", "Không xác định được tab.");
-      return;
+  async function handleExtract() {
+    if (state.busy) return;
+    const reqGen = ++state.generation;
+    const targetTabId = state.boundTabId;
+    state.busy = true;
+    state.alert = null;
+    onRender(state);
+
+    try {
+      const res = await sendMessage(
+        createMessage(MESSAGE_TYPES.EXTRACT_PAGE_REQUEST, {}, { targetTabId })
+      );
+      if (reqGen !== state.generation) return;
+
+      if (!res?.ok) {
+        const code = res?.error?.code || "EXTRACT_FAILED";
+        const isPerm = code === ERROR_CODES.PERMISSION_REQUIRED;
+        if (code === ERROR_CODES.TAB_NOT_FOUND || code === ERROR_CODES.ORIGIN_NOT_ALLOWED || isPerm) {
+          state.snapshot = null;
+        }
+        state.statusText = isPerm ? "Cần cấp lại quyền đọc trang." : "Không thể trích xuất trang UMS.";
+        state.alert = { message: res?.error?.message || "Lỗi trích xuất dữ liệu.", isError: !isPerm };
+        pushLog(code, "Trích xuất bị từ chối hoặc lỗi.");
+        return;
+      }
+
+      if (state.boundTabId !== targetTabId) return;
+      state.snapshot = res.data;
+      state.statusText = `Đã trích xuất: ${res.data.pageType} (${res.data.rowCount} dòng bảng)`;
+      pushLog("EXTRACT_OK", `pageType=${res.data.pageType}, rows=${res.data.rowCount}.`);
+    } catch (_) {
+      if (reqGen !== state.generation) return;
+      state.statusText = "Mất kết nối Service Worker.";
+      state.alert = { message: "Hãy thử bấm kiểm tra lại tab.", isError: true };
+      pushLog("SW_ERROR", "Không gửi được EXTRACT_PAGE_REQUEST.");
+    } finally {
+      if (reqGen === state.generation) {
+        state.busy = false;
+        onRender(state);
+      }
     }
-    const d = res.data;
-    state.boundTabId = d.tabId;
-    if (d.permissionRequired) {
-      statusLine.textContent = "Chưa có quyền đọc tab hiện tại.";
-      setAlert("Bấm lại biểu tượng TdyTools v2 trên thanh công cụ để cấp quyền đọc trang UMS hiện tại.");
-      pushLog(ERROR_CODES.PERMISSION_REQUIRED, "Cần cấp lại activeTab.");
-    } else if (!d.allowedOrigin) {
-      statusLine.textContent = "Tab hiện tại không phải cổng UMS.";
-      setAlert("Hãy chuyển sang https://cd.huemed-univ.edu.vn rồi kiểm tra lại.");
-      pushLog(ERROR_CODES.ORIGIN_NOT_ALLOWED, "Origin ngoài phạm vi hỗ trợ.");
+  }
+
+  async function handleClear() {
+    const prevTabId = state.boundTabId;
+    state.generation += 1;
+    state.boundTabId = null;
+    state.snapshot = null;
+    state.busy = false;
+    state.logs = [];
+    state.statusText = "Đã xóa dữ liệu phiên.";
+    state.alert = null;
+    onRender(state);
+    try {
+      await sendMessage(
+        createMessage(MESSAGE_TYPES.CLEAR_SESSION_ACK, {}, { targetTabId: prevTabId })
+      );
+    } catch (_) {
+      // Panel state is already cleared in memory.
+    }
+  }
+
+  function handleBroadcast(msg, sender) {
+    const check = validateIncomingMessage(msg, sender, runtimeId, { forbidContentTab: true });
+    if (!check.ok || msg.type !== MESSAGE_TYPES.TAB_CONTEXT_CHANGED) return false;
+
+    const reason = msg.payload?.reason;
+    const eventTabId = msg.payload?.tabId;
+
+    if (
+      reason === "tab_switched" &&
+      (state.boundTabId !== null || state.snapshot !== null || state.busy) &&
+      eventTabId !== state.boundTabId
+    ) {
+      invalidateContext(
+        "Đã chuyển sang tab khác.",
+        "Dữ liệu tab cũ đã được xóa. Hãy kiểm tra lại tab hiện tại.",
+        "TAB_SWITCHED",
+        "Xóa phiên khi đổi tab."
+      );
+      return true;
+    }
+
+    if (reason === "navigated" && state.boundTabId !== null && eventTabId === state.boundTabId) {
+      invalidateContext(
+        "Trang UMS đang tải lại hoặc chuyển trang.",
+        "Dữ liệu cũ đã được xóa. Bấm lại biểu tượng TdyTools v2 để cấp quyền đọc trang mới.",
+        "TAB_NAVIGATED",
+        "Xóa phiên khi điều hướng."
+      );
+      return true;
+    }
+
+    if (reason === "closed" && state.boundTabId !== null && eventTabId === state.boundTabId) {
+      invalidateContext(
+        "Tab UMS đã đóng.",
+        "Dữ liệu liên kết đã được ngắt. Hãy mở trang UMS khác và kiểm tra lại tab.",
+        "TAB_CLOSED",
+        "Đã ngắt liên kết phiên."
+      );
+      return true;
+    }
+
+    return false;
+  }
+
+  return { state, handlePing, handleExtract, handleClear, handleBroadcast };
+}
+
+function mountSidePanel() {
+  const statusLine = document.getElementById("status-line");
+  const alertBox = document.getElementById("alert-box");
+  const overviewBody = document.getElementById("overview-body");
+  const activityLog = document.getElementById("activity-log");
+  const btnPing = document.getElementById("btn-ping");
+  const btnExtract = document.getElementById("btn-extract");
+  const btnClear = document.getElementById("btn-clear");
+  const tabs = [...document.querySelectorAll('[role="tab"]')];
+  const panels = [...document.querySelectorAll('[role="tabpanel"]')];
+
+  function render(state) {
+    statusLine.textContent = state.statusText;
+    btnPing.disabled = state.busy;
+    btnExtract.disabled = state.busy;
+
+    if (!state.alert?.message) {
+      alertBox.hidden = true;
+      alertBox.textContent = "";
+      alertBox.classList.remove("is-error");
     } else {
-      statusLine.textContent = `Đã nhận diện UMS: ${d.pageHint}`;
-      pushLog("PING_OK", `Trang ${d.pageHint}.`);
+      alertBox.hidden = false;
+      alertBox.textContent = state.alert.message;
+      alertBox.classList.toggle("is-error", Boolean(state.alert.isError));
     }
-  } catch (_) {
-    statusLine.textContent = "Mất kết nối Service Worker.";
-    setAlert("Hãy đóng và mở lại Side Panel.", true);
-    pushLog("SW_ERROR", "Không gửi được PING_CONTEXT.");
-  } finally {
-    setBusy(false);
-  }
-}
 
-async function handleExtract() {
-  if (state.busy) return;
-  setBusy(true);
-  setAlert("");
-  try {
-    const res = await chrome.runtime.sendMessage(
-      createMessage(MESSAGE_TYPES.EXTRACT_PAGE_REQUEST, {}, { targetTabId: state.boundTabId })
-    );
-    if (!res?.ok) {
-      const code = res?.error?.code || "EXTRACT_FAILED";
-      const isPerm = code === ERROR_CODES.PERMISSION_REQUIRED;
-      statusLine.textContent = isPerm ? "Cần cấp lại quyền đọc trang." : "Không thể trích xuất trang UMS.";
-      setAlert(res?.error?.message || "Lỗi trích xuất dữ liệu.", !isPerm);
-      pushLog(code, "Trích xuất bị từ chối hoặc lỗi.");
-      return;
+    overviewBody.replaceChildren();
+    if (!state.snapshot) {
+      const p = document.createElement("p");
+      p.className = "muted";
+      p.textContent = "Chưa có dữ liệu trang. Mở cổng UMS rồi bấm “Trích xuất trang UMS”.";
+      overviewBody.append(p);
+    } else {
+      const dl = document.createElement("dl");
+      dl.className = "meta-list";
+      const rows = [
+        ["Loại trang", state.snapshot.pageType || "Unsupported"],
+        ["Đường dẫn", state.snapshot.path || "—"],
+        ["Tiêu đề", state.snapshot.title || "—"],
+        ["Số dòng bảng", String(state.snapshot.rowCount ?? 0)],
+      ];
+      for (const [label, value] of rows) {
+        const dt = document.createElement("dt");
+        dt.textContent = label;
+        const dd = document.createElement("dd");
+        dd.textContent = value;
+        dl.append(dt, dd);
+      }
+      overviewBody.append(dl);
     }
-    state.snapshot = res.data;
-    statusLine.textContent = `Đã trích xuất: ${res.data.pageType} (${res.data.rowCount} dòng bảng)`;
-    renderOverview();
-    pushLog("EXTRACT_OK", `pageType=${res.data.pageType}, rows=${res.data.rowCount}.`);
-  } catch (_) {
-    statusLine.textContent = "Mất kết nối Service Worker.";
-    setAlert("Hãy thử bấm kiểm tra lại tab.", true);
-    pushLog("SW_ERROR", "Không gửi được EXTRACT_PAGE_REQUEST.");
-  } finally {
-    setBusy(false);
-  }
-}
 
-async function handleClear() {
-  const prevTabId = state.boundTabId;
-  state.boundTabId = null;
-  state.snapshot = null;
-  state.logs = [];
-  statusLine.textContent = "Đã xóa dữ liệu phiên.";
-  setAlert("");
-  renderOverview();
-  renderLog();
-  try {
-    await chrome.runtime.sendMessage(
-      createMessage(MESSAGE_TYPES.CLEAR_SESSION_ACK, {}, { targetTabId: prevTabId })
-    );
-  } catch (_) {
-    // Panel state is already cleared in memory.
-  }
-}
-
-btnPing.addEventListener("click", handlePing);
-btnExtract.addEventListener("click", handleExtract);
-btnClear.addEventListener("click", handleClear);
-
-if (globalThis.chrome?.runtime?.onMessage) {
-  globalThis.chrome.runtime.onMessage.addListener((msg) => {
-    if (msg?.type !== MESSAGE_TYPES.TAB_CONTEXT_CHANGED) return;
-    if (state.boundTabId !== null && msg.payload?.tabId === state.boundTabId && msg.payload?.reason === "closed") {
-      state.boundTabId = null;
-      state.snapshot = null;
-      statusLine.textContent = "Tab UMS đã đóng.";
-      setAlert("Dữ liệu liên kết đã được ngắt. Hãy mở trang UMS khác và kiểm tra lại tab.");
-      renderOverview();
-      pushLog("TAB_CLOSED", "Đã ngắt liên kết phiên.");
+    activityLog.replaceChildren();
+    if (!state.logs.length) {
+      const li = document.createElement("li");
+      li.textContent = "Chưa có sự kiện nào trong phiên.";
+      activityLog.append(li);
+    } else {
+      for (const entry of state.logs) {
+        const li = document.createElement("li");
+        li.textContent = entry;
+        activityLog.append(li);
+      }
     }
+  }
+
+  function selectTab(nextIdx) {
+    tabs.forEach((tab, idx) => {
+      const active = idx === nextIdx;
+      tab.setAttribute("aria-selected", String(active));
+      tab.tabIndex = active ? 0 : -1;
+      panels[idx].hidden = !active;
+    });
+    tabs[nextIdx].focus();
+  }
+
+  tabs.forEach((tab, idx) => {
+    tab.addEventListener("click", () => selectTab(idx));
+    tab.addEventListener("keydown", (ev) => {
+      let target = null;
+      if (ev.key === "ArrowRight") target = (idx + 1) % tabs.length;
+      else if (ev.key === "ArrowLeft") target = (idx - 1 + tabs.length) % tabs.length;
+      else if (ev.key === "Home") target = 0;
+      else if (ev.key === "End") target = tabs.length - 1;
+      if (target !== null) {
+        ev.preventDefault();
+        selectTab(target);
+      }
+    });
   });
+
+  const controller = createPanelController({
+    sendMessage: (msg) => globalThis.chrome.runtime.sendMessage(msg),
+    runtimeId: globalThis.chrome?.runtime?.id,
+    onRender: render,
+  });
+
+  btnPing.addEventListener("click", () => controller.handlePing());
+  btnExtract.addEventListener("click", () => controller.handleExtract());
+  btnClear.addEventListener("click", () => controller.handleClear());
+
+  if (globalThis.chrome?.runtime?.onMessage) {
+    globalThis.chrome.runtime.onMessage.addListener((msg, sender) => {
+      controller.handleBroadcast(msg, sender);
+    });
+  }
+
+  render(controller.state);
 }
 
-renderOverview();
-renderLog();
+if (typeof document !== "undefined" && document.getElementById("btn-ping")) {
+  mountSidePanel();
+}

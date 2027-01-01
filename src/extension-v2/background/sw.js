@@ -29,6 +29,15 @@ export function createRouter(chromeApi, { extractTimeoutMs = EXTRACT_TIMEOUT_MS 
     return Array.isArray(tabs) && tabs.length ? tabs[0] : null;
   }
 
+  function broadcastTabContextChanged(tabId, reason) {
+    const eventMsg = createMessage(
+      MESSAGE_TYPES.TAB_CONTEXT_CHANGED,
+      { tabId, reason },
+      { targetTabId: tabId }
+    );
+    chromeApi.runtime.sendMessage(eventMsg).catch(() => {});
+  }
+
   function handleActionClick(tab) {
     if (!tab || typeof tab.id !== "number") return;
     // Call sidePanel.open synchronously inside click handler to preserve user gesture and activeTab grant.
@@ -38,12 +47,20 @@ export function createRouter(chromeApi, { extractTimeoutMs = EXTRACT_TIMEOUT_MS 
   }
 
   function handleTabRemoved(tabId) {
-    const eventMsg = createMessage(
-      MESSAGE_TYPES.TAB_CONTEXT_CHANGED,
-      { tabId, reason: "closed" },
-      { targetTabId: tabId }
-    );
-    chromeApi.runtime.sendMessage(eventMsg).catch(() => {});
+    if (typeof tabId !== "number") return;
+    broadcastTabContextChanged(tabId, "closed");
+  }
+
+  function handleTabActivated(activeInfo) {
+    if (typeof activeInfo?.tabId !== "number") return;
+    broadcastTabContextChanged(activeInfo.tabId, "tab_switched");
+  }
+
+  function handleTabUpdated(tabId, changeInfo) {
+    if (typeof tabId !== "number") return;
+    if (changeInfo?.status === "loading" || typeof changeInfo?.url === "string") {
+      broadcastTabContextChanged(tabId, "navigated");
+    }
   }
 
   async function handlePing(msg) {
@@ -159,6 +176,15 @@ export function createRouter(chromeApi, { extractTimeoutMs = EXTRACT_TIMEOUT_MS 
           error: check.error || makeError(ERROR_CODES.PROTOCOL_MISMATCH, "Phản hồi từ trang không hợp lệ.", true),
         });
       }
+
+      const currentTab = await getActiveTab();
+      if (!currentTab || currentTab.id !== tab.id) {
+        return createResponse(MESSAGE_TYPES.EXTRACT_PAGE_RESPONSE, msg.correlationId, {
+          ok: false,
+          error: makeError(ERROR_CODES.TAB_NOT_FOUND, "Tab đã thay đổi trong lúc trích xuất.", true),
+        });
+      }
+
       return createResponse(MESSAGE_TYPES.EXTRACT_PAGE_RESPONSE, msg.correlationId, {
         ok: reply.ok,
         data: reply.data,
@@ -181,7 +207,7 @@ export function createRouter(chromeApi, { extractTimeoutMs = EXTRACT_TIMEOUT_MS 
   }
 
   async function handleMessage(msg, sender) {
-    const check = validateIncomingMessage(msg, sender, chromeApi.runtime.id);
+    const check = validateIncomingMessage(msg, sender, chromeApi.runtime.id, { forbidContentTab: true });
     if (!check.ok) {
       return createResponse(msg?.type || MESSAGE_TYPES.PING_CONTEXT, msg?.correlationId || null, {
         ok: false,
@@ -189,22 +215,30 @@ export function createRouter(chromeApi, { extractTimeoutMs = EXTRACT_TIMEOUT_MS 
       });
     }
 
-    if (msg.type === MESSAGE_TYPES.PING_CONTEXT) return handlePing(msg);
-    if (msg.type === MESSAGE_TYPES.EXTRACT_PAGE_REQUEST) return handleExtract(msg);
-    if (msg.type === MESSAGE_TYPES.CLEAR_SESSION_ACK) {
-      return createResponse(MESSAGE_TYPES.CLEAR_SESSION_ACK, msg.correlationId, {
-        ok: true,
-        data: { cleared: true, tabId: msg.targetTabId ?? null },
+    try {
+      if (msg.type === MESSAGE_TYPES.PING_CONTEXT) return await handlePing(msg);
+      if (msg.type === MESSAGE_TYPES.EXTRACT_PAGE_REQUEST) return await handleExtract(msg);
+      if (msg.type === MESSAGE_TYPES.CLEAR_SESSION_ACK) {
+        // Session state lives solely in Side Panel RAM; SW only acknowledges the notification.
+        return createResponse(MESSAGE_TYPES.CLEAR_SESSION_ACK, msg.correlationId, {
+          ok: true,
+          data: { acknowledged: true, tabId: msg.targetTabId ?? null },
+        });
+      }
+
+      return createResponse(msg.type, msg.correlationId, {
+        ok: false,
+        error: makeError(ERROR_CODES.PROTOCOL_MISMATCH, "Loại thông điệp không được hỗ trợ.", false),
+      });
+    } catch (_) {
+      return createResponse(msg.type, msg.correlationId, {
+        ok: false,
+        error: makeError(ERROR_CODES.CONTENT_SCRIPT_DISCONNECTED, "Lỗi nội bộ Service Worker.", true),
       });
     }
-
-    return createResponse(msg.type, msg.correlationId, {
-      ok: false,
-      error: makeError(ERROR_CODES.PROTOCOL_MISMATCH, "Loại thông điệp không được hỗ trợ.", false),
-    });
   }
 
-  return { handleActionClick, handleTabRemoved, handleMessage };
+  return { handleActionClick, handleTabRemoved, handleTabActivated, handleTabUpdated, handleMessage };
 }
 
 if (typeof globalThis.chrome?.runtime?.id === "string" && globalThis.chrome?.action?.onClicked) {
@@ -213,10 +247,26 @@ if (typeof globalThis.chrome?.runtime?.id === "string" && globalThis.chrome?.act
   if (globalThis.chrome.tabs?.onRemoved) {
     globalThis.chrome.tabs.onRemoved.addListener(router.handleTabRemoved);
   }
+  if (globalThis.chrome.tabs?.onActivated) {
+    globalThis.chrome.tabs.onActivated.addListener(router.handleTabActivated);
+  }
+  if (globalThis.chrome.tabs?.onUpdated) {
+    globalThis.chrome.tabs.onUpdated.addListener(router.handleTabUpdated);
+  }
   globalThis.chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     if (!msg || typeof msg !== "object") return false;
     if (msg.type === MESSAGE_TYPES.TAB_CONTEXT_CHANGED) return false;
-    router.handleMessage(msg, sender).then(sendResponse);
+    router
+      .handleMessage(msg, sender)
+      .then(sendResponse)
+      .catch(() => {
+        sendResponse(
+          createResponse(msg.type, msg.correlationId || null, {
+            ok: false,
+            error: makeError(ERROR_CODES.CONTENT_SCRIPT_DISCONNECTED, "Lỗi nội bộ Service Worker.", true),
+          })
+        );
+      });
     return true;
   });
 }

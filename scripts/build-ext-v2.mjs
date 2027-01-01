@@ -1,11 +1,22 @@
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import zlib from "node:zlib";
 import * as esbuild from "esbuild";
 
-const ROOT = process.cwd();
+const ROOT = path.resolve(process.cwd());
 const pkgVer = JSON.parse(fs.readFileSync(path.join(ROOT, "version.json"), "utf8"));
 const distDir = process.env.TDY_DIST_DIR ? path.resolve(ROOT, process.env.TDY_DIST_DIR) : path.join(ROOT, "dist");
+
+function assertSafeDistDir(dir) {
+  const relToRoot = path.relative(dir, ROOT);
+  const isRootOrAncestor = relToRoot === "" || (!relToRoot.startsWith("..") && !path.isAbsolute(relToRoot));
+  if (dir === path.parse(dir).root || dir === path.resolve(os.homedir()) || isRootOrAncestor) {
+    throw new Error(`Refusing unsafe TDY_DIST_DIR: "${dir}"`);
+  }
+}
+assertSafeDistDir(distDir);
+
 const extDir = path.join(distDir, "extension-v2");
 const zipName = `TdyTools-UMS-Grade-Helper-v2-readonly-${pkgVer.file_tag}.zip`;
 const zipPath = path.join(distDir, zipName);

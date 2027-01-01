@@ -19,11 +19,12 @@ import {
   validateIncomingMessage,
 } from "../packages/core/protocol/messages.js";
 import { createRouter } from "../src/extension-v2/background/sw.js";
+import { createPanelController } from "../src/extension-v2/sidepanel/app.js";
 
 const EXT_ID = "test-ext-id-v2";
 const UMS_URL = `${ALLOWED_ORIGIN}/giangvien/Teaching/MiddleCourseMarkInput/2026.1.DEMO/`;
 
-function makeMockChrome({ tab, executeScriptImpl, sendMessageImpl } = {}) {
+function makeMockChrome({ tab, tabsQueryImpl, executeScriptImpl, sendMessageImpl } = {}) {
   const calls = [];
   return {
     calls,
@@ -40,7 +41,7 @@ function makeMockChrome({ tab, executeScriptImpl, sendMessageImpl } = {}) {
       },
     },
     tabs: {
-      query: async () => (tab ? [tab] : []),
+      query: async () => (tabsQueryImpl ? tabsQueryImpl() : tab ? [tab] : []),
       sendMessage: async (tabId, msg) => {
         calls.push(["tabs.sendMessage", tabId, msg]);
         if (sendMessageImpl) return sendMessageImpl(tabId, msg);
@@ -70,7 +71,7 @@ function makeMockChrome({ tab, executeScriptImpl, sendMessageImpl } = {}) {
   };
 }
 
-test("ext-v2 protocol: origin check, page hint, and strict incoming validation", () => {
+test("ext-v2 protocol: origin check, page hint, sensitive keys across payload/data/error, and forbidContentTab", () => {
   assert.equal(isAllowedOrigin(UMS_URL), true);
   assert.equal(isAllowedOrigin(`${ALLOWED_ORIGIN}.evil.example/`), false);
   assert.equal(isAllowedOrigin("http://cd.huemed-univ.edu.vn/"), false);
@@ -97,8 +98,37 @@ test("ext-v2 protocol: origin check, page hint, and strict incoming validation",
     validateIncomingMessage({ ...valid, type: "EXEC_SCRIPT" }, { id: EXT_ID }, EXT_ID).error.code,
     ERROR_CODES.PROTOCOL_MISMATCH
   );
-  const leaked = createMessage(MESSAGE_TYPES.PING_CONTEXT, { nested: { __RequestVerificationToken: "x" } });
-  assert.equal(validateIncomingMessage(leaked, { id: EXT_ID }, EXT_ID).error.code, ERROR_CODES.UNAUTHORIZED_SENDER);
+  const leakedPayload = createMessage(MESSAGE_TYPES.PING_CONTEXT, { nested: { __RequestVerificationToken: "x" } });
+  assert.equal(validateIncomingMessage(leakedPayload, { id: EXT_ID }, EXT_ID).error.code, ERROR_CODES.UNAUTHORIZED_SENDER);
+
+  const leakedData = createResponse(MESSAGE_TYPES.EXTRACT_PAGE_RESPONSE, "cid-1", {
+    ok: true,
+    data: { pageType: "CourseList", nested: { cookie: "secret" } },
+  });
+  assert.equal(
+    validateIncomingMessage(leakedData, { id: EXT_ID, tab: { id: 9 }, url: UMS_URL }, EXT_ID, {
+      requireContentTab: true,
+      expectedTabId: 9,
+    }).error.code,
+    ERROR_CODES.UNAUTHORIZED_SENDER
+  );
+  const leakedHtmlData = createResponse(MESSAGE_TYPES.EXTRACT_PAGE_RESPONSE, "cid-2", {
+    ok: true,
+    data: { rawHtml: "<form></form>" },
+  });
+  assert.equal(validateIncomingMessage(leakedHtmlData, { id: EXT_ID }, EXT_ID).error.code, ERROR_CODES.UNAUTHORIZED_SENDER);
+
+  const leakedError = createResponse(MESSAGE_TYPES.EXTRACT_PAGE_RESPONSE, "cid-3", {
+    ok: false,
+    error: { code: "X", message: "m", authorization: "bearer" },
+  });
+  assert.equal(validateIncomingMessage(leakedError, { id: EXT_ID }, EXT_ID).error.code, ERROR_CODES.UNAUTHORIZED_SENDER);
+
+  assert.equal(
+    validateIncomingMessage(valid, { id: EXT_ID, tab: { id: 9 }, url: UMS_URL }, EXT_ID, { forbidContentTab: true }).error
+      .code,
+    ERROR_CODES.UNAUTHORIZED_SENDER
+  );
   assert.equal(
     validateIncomingMessage(valid, { id: EXT_ID, tab: { id: 9 }, url: "https://example.com/" }, EXT_ID, {
       requireContentTab: true,
@@ -115,7 +145,7 @@ test("ext-v2 protocol: origin check, page hint, and strict incoming validation",
   );
 });
 
-test("ext-v2 sw router: synchronous sidePanel.open, tabRemoved event, and CLEAR_SESSION_ACK", async () => {
+test("ext-v2 sw router: synchronous sidePanel.open, tab lifecycle events, sender blocking, error catching, and CLEAR_SESSION_ACK", async () => {
   const chromeApi = makeMockChrome({ tab: { id: 7, url: UMS_URL } });
   const router = createRouter(chromeApi);
 
@@ -124,17 +154,46 @@ test("ext-v2 sw router: synchronous sidePanel.open, tabRemoved event, and CLEAR_
   assert.deepEqual(chromeApi.calls[0], ["sidePanel.open", { tabId: 7 }]);
 
   router.handleTabRemoved(7);
-  assert.equal(chromeApi.calls[1][0], "runtime.sendMessage");
   assert.equal(chromeApi.calls[1][1].type, MESSAGE_TYPES.TAB_CONTEXT_CHANGED);
   assert.equal(chromeApi.calls[1][1].payload.reason, "closed");
   assert.equal(chromeApi.calls[1][1].payload.tabId, 7);
+
+  router.handleTabActivated({ tabId: 8 });
+  assert.equal(chromeApi.calls[2][1].payload.reason, "tab_switched");
+  assert.equal(chromeApi.calls[2][1].payload.tabId, 8);
+
+  router.handleTabUpdated(7, { title: "Only Title Changed" });
+  assert.equal(chromeApi.calls.length, 3);
+  router.handleTabUpdated(7, { status: "loading" });
+  assert.equal(chromeApi.calls[3][1].payload.reason, "navigated");
+  assert.equal(chromeApi.calls[3][1].payload.tabId, 7);
+  router.handleTabUpdated(7, { url: `${ALLOWED_ORIGIN}/giangvien/Teaching/CourseList` });
+  assert.equal(chromeApi.calls[4][1].payload.reason, "navigated");
+
+  const fromContentScript = await router.handleMessage(
+    createMessage(MESSAGE_TYPES.PING_CONTEXT),
+    { id: EXT_ID, tab: { id: 7 }, url: UMS_URL }
+  );
+  assert.equal(fromContentScript.ok, false);
+  assert.equal(fromContentScript.error.code, ERROR_CODES.UNAUTHORIZED_SENDER);
 
   const clr = await router.handleMessage(
     createMessage(MESSAGE_TYPES.CLEAR_SESSION_ACK, {}, { targetTabId: 7 }),
     { id: EXT_ID }
   );
   assert.equal(clr.ok, true);
-  assert.deepEqual(clr.data, { cleared: true, tabId: 7 });
+  assert.deepEqual(clr.data, { acknowledged: true, tabId: 7 });
+
+  const failingRouter = createRouter(
+    makeMockChrome({
+      tabsQueryImpl: () => {
+        throw new Error("tabs.query boom");
+      },
+    })
+  );
+  const boomRes = await failingRouter.handleMessage(createMessage(MESSAGE_TYPES.PING_CONTEXT), { id: EXT_ID });
+  assert.equal(boomRes.ok, false);
+  assert.equal(boomRes.error.code, ERROR_CODES.CONTENT_SCRIPT_DISCONNECTED);
 });
 
 test("ext-v2 sw router: PING_CONTEXT handles UMS, non-UMS, and missing tab.url", async () => {
@@ -157,7 +216,7 @@ test("ext-v2 sw router: PING_CONTEXT handles UMS, non-UMS, and missing tab.url",
   assert.equal(noPermRes.data.permissionRequired, true);
 });
 
-test("ext-v2 sw router: EXTRACT_PAGE_REQUEST happy path and error branches", async () => {
+test("ext-v2 sw router: EXTRACT_PAGE_REQUEST happy path, mid-extract tab switch, and error branches", async () => {
   const sender = { id: EXT_ID };
   const req = createMessage(MESSAGE_TYPES.EXTRACT_PAGE_REQUEST, {}, { targetTabId: 5 });
 
@@ -169,6 +228,22 @@ test("ext-v2 sw router: EXTRACT_PAGE_REQUEST happy path and error branches", asy
   assert.equal(okRes.version, PROTOCOL_VERSION);
   assert.equal(okChrome.calls[0][0], "scripting.executeScript");
   assert.equal(okChrome.calls[0][1].world, undefined);
+
+  let activeTab = { id: 5, url: UMS_URL };
+  const switchedMidExtract = await createRouter(
+    makeMockChrome({
+      tabsQueryImpl: () => [activeTab],
+      sendMessageImpl: async (_tabId, msg) => {
+        activeTab = { id: 99, url: "https://example.com/" };
+        return createResponse(MESSAGE_TYPES.EXTRACT_PAGE_RESPONSE, msg.correlationId, {
+          ok: true,
+          data: { pageType: "MiddleCourseMarkInput", rowCount: 15 },
+        });
+      },
+    })
+  ).handleMessage(req, sender);
+  assert.equal(switchedMidExtract.ok, false);
+  assert.equal(switchedMidExtract.error.code, ERROR_CODES.TAB_NOT_FOUND);
 
   const badOrigin = await createRouter(makeMockChrome({ tab: { id: 5, url: "https://example.com/" } })).handleMessage(req, sender);
   assert.equal(badOrigin.error.code, ERROR_CODES.ORIGIN_NOT_ALLOWED);
@@ -203,7 +278,91 @@ test("ext-v2 sw router: EXTRACT_PAGE_REQUEST happy path and error branches", asy
   assert.equal(discRes.error.code, ERROR_CODES.CONTENT_SCRIPT_DISCONNECTED);
 });
 
-test("ext-v2 build reproducibility: two builds produce identical ZIP SHA-256 and pass verify:v2", () => {
+test("ext-v2 sidepanel controller: clears stale snapshot on tab switch/ping and drops late race responses", async () => {
+  const sampleSnap = { pageType: "MiddleCourseMarkInput", path: "/p", title: "Class A", rowCount: 10 };
+  let pingData = { allowedOrigin: true, permissionRequired: false, tabId: 1, pageHint: "MiddleCourseMarkInput" };
+  let deferredExtract = null;
+
+  const ctrl = createPanelController({
+    runtimeId: EXT_ID,
+    sendMessage: async (msg) => {
+      if (msg.type === MESSAGE_TYPES.PING_CONTEXT) {
+        return createResponse(MESSAGE_TYPES.PING_CONTEXT, msg.correlationId, { ok: true, data: pingData });
+      }
+      if (msg.type === MESSAGE_TYPES.EXTRACT_PAGE_REQUEST) {
+        if (deferredExtract) return deferredExtract.promise;
+        return createResponse(MESSAGE_TYPES.EXTRACT_PAGE_RESPONSE, msg.correlationId, { ok: true, data: sampleSnap });
+      }
+      return createResponse(MESSAGE_TYPES.CLEAR_SESSION_ACK, msg.correlationId, {
+        ok: true,
+        data: { acknowledged: true, tabId: msg.targetTabId },
+      });
+    },
+  });
+
+  // 1. Bind & extract tab 1, then ping tab 2 -> snapshot must clear.
+  await ctrl.handlePing();
+  await ctrl.handleExtract();
+  assert.equal(ctrl.state.boundTabId, 1);
+  assert.deepEqual(ctrl.state.snapshot, sampleSnap);
+
+  pingData = { allowedOrigin: true, permissionRequired: false, tabId: 2, pageHint: "CourseList" };
+  await ctrl.handlePing();
+  assert.equal(ctrl.state.boundTabId, 2);
+  assert.equal(ctrl.state.snapshot, null);
+
+  // 2. Ping returning permissionRequired or non-UMS clears snapshot.
+  await ctrl.handleExtract();
+  assert.deepEqual(ctrl.state.snapshot, sampleSnap);
+  pingData = { allowedOrigin: false, permissionRequired: true, tabId: 2, pageHint: "Unsupported" };
+  await ctrl.handlePing();
+  assert.equal(ctrl.state.snapshot, null);
+
+  // 3. Re-bind tab 2, validate broadcast ignores spoofing & unrelated tab navigation.
+  pingData = { allowedOrigin: true, permissionRequired: false, tabId: 2, pageHint: "CourseList" };
+  await ctrl.handlePing();
+  const switchEvt = createMessage(MESSAGE_TYPES.TAB_CONTEXT_CHANGED, { tabId: 9, reason: "tab_switched" });
+  assert.equal(ctrl.handleBroadcast(switchEvt, { id: "wrong-ext" }), false);
+  assert.equal(ctrl.handleBroadcast(switchEvt, { id: EXT_ID, tab: { id: 2 } }), false);
+  assert.equal(ctrl.handleBroadcast({ ...switchEvt, version: 99 }, { id: EXT_ID }), false);
+  assert.equal(
+    ctrl.handleBroadcast(createMessage(MESSAGE_TYPES.TAB_CONTEXT_CHANGED, { tabId: 999, reason: "navigated" }), { id: EXT_ID }),
+    false
+  );
+
+  // 4. Race condition A: in-flight Extract A resolves late after tab_switched -> ignored.
+  let resolveA;
+  deferredExtract = { promise: new Promise((r) => { resolveA = r; }) };
+  const inFlightA = ctrl.handleExtract();
+  assert.equal(ctrl.state.busy, true);
+  assert.equal(ctrl.handleBroadcast(switchEvt, { id: EXT_ID }), true);
+  assert.equal(ctrl.state.boundTabId, null);
+  assert.equal(ctrl.state.snapshot, null);
+  assert.equal(ctrl.state.busy, false);
+  resolveA(createResponse(MESSAGE_TYPES.EXTRACT_PAGE_RESPONSE, "late", { ok: true, data: sampleSnap }));
+  await inFlightA;
+  assert.equal(ctrl.state.snapshot, null);
+  assert.equal(ctrl.state.busy, false);
+
+  // 5. Race condition B: in-flight Extract resolves late after handleClear() -> ignored.
+  let resolveB;
+  deferredExtract = { promise: new Promise((r) => { resolveB = r; }) };
+  const inFlightB = ctrl.handleExtract();
+  await ctrl.handleClear();
+  assert.equal(ctrl.state.snapshot, null);
+  resolveB(createResponse(MESSAGE_TYPES.EXTRACT_PAGE_RESPONSE, "late2", { ok: true, data: sampleSnap }));
+  await inFlightB;
+  assert.equal(ctrl.state.snapshot, null);
+});
+
+test("ext-v2 build reproducibility and TDY_DIST_DIR safety guard", () => {
+  assert.throws(() => {
+    execFileSync(process.execPath, ["scripts/build-ext-v2.mjs"], {
+      env: { ...process.env, TDY_DIST_DIR: "." },
+      stdio: "pipe",
+    });
+  });
+
   const pkgVer = JSON.parse(fs.readFileSync(path.join(process.cwd(), "version.json"), "utf8"));
   const zipName = `TdyTools-UMS-Grade-Helper-v2-readonly-${pkgVer.file_tag}.zip`;
   const tmp1 = fs.mkdtempSync(path.join(os.tmpdir(), "tdy-v2-b1-"));
