@@ -9,6 +9,8 @@
     "start": "node server.js",
     "build": "node scripts/build.mjs",
     "verify": "node scripts/verify.mjs",
+    "build:v2": "node scripts/build-ext-v2.mjs",
+    "verify:v2": "node scripts/verify-ext-v2.mjs",
     "test:preview": "node --test preview/preview-logic.test.mjs",
     "sync:docs": "node scripts/build.mjs --sync-docs --sync-latest",
     "release": "node scripts/build.mjs --sync-docs --sync-latest && npm run verify",
@@ -19,6 +21,7 @@
     "node": ">=22.0.0"
   },
   "devDependencies": {
+    "esbuild": "0.28.2",
     "terser": "5.51.4"
   },
   "dependencies": {

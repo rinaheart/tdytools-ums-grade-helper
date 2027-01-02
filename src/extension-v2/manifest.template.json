@@ -1,0 +1,36 @@
+{
+  "manifest_version": 3,
+  "minimum_chrome_version": "116",
+  "name": "TdyTools v2 (Read-Only) - UMS Grade Helper",
+  "short_name": "TdyTools v2",
+  "version": "__TDY_VERSION__",
+  "version_name": "__TDY_VERSION_NAME__-v2-alpha",
+  "description": "Trợ lý Side Panel chỉ-đọc (v2.0 Alpha) hỗ trợ kiểm tra ngữ cảnh và đối chiếu điểm UMS.",
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "sidePanel"
+  ],
+  "action": {
+    "default_title": "Mở TdyTools v2 (Read-Only)",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "background": {
+    "service_worker": "background/sw.js",
+    "type": "module"
+  },
+  "side_panel": {
+    "default_path": "sidepanel/index.html"
+  }
+}
