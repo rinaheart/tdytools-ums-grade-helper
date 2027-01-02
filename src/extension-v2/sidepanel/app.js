@@ -1,11 +1,26 @@
 import {
   ERROR_CODES,
   MESSAGE_TYPES,
+  PROTOCOL,
+  PROTOCOL_VERSION,
   createMessage,
   validateIncomingMessage,
 } from "../../../packages/core/protocol/messages.js";
 
+function isValidResponse(res, expectedType, expectedCorrelationId) {
+  return Boolean(
+    res &&
+      typeof res === "object" &&
+      !Array.isArray(res) &&
+      res.protocol === PROTOCOL &&
+      res.version === PROTOCOL_VERSION &&
+      res.type === expectedType &&
+      res.correlationId === expectedCorrelationId
+  );
+}
+
 export function createPanelController({ sendMessage, runtimeId, onRender = () => {} }) {
+  const pendingTabEvents = new Map();
   const state = {
     boundTabId: null,
     snapshot: null,
@@ -23,6 +38,7 @@ export function createPanelController({ sendMessage, runtimeId, onRender = () =>
   }
 
   function invalidateContext(statusText, alertText, logCode, logDetail) {
+    pendingTabEvents.clear();
     state.generation += 1;
     state.boundTabId = null;
     state.snapshot = null;
@@ -35,26 +51,57 @@ export function createPanelController({ sendMessage, runtimeId, onRender = () =>
 
   async function handlePing() {
     if (state.busy) return;
+    pendingTabEvents.clear();
     const reqGen = ++state.generation;
     const prevTabId = state.boundTabId;
+    const req = createMessage(MESSAGE_TYPES.PING_CONTEXT);
     state.busy = true;
     state.alert = null;
     onRender(state);
 
     try {
-      const res = await sendMessage(createMessage(MESSAGE_TYPES.PING_CONTEXT));
+      const res = await sendMessage(req);
       if (reqGen !== state.generation) return;
 
-      if (!res?.ok) {
+      if (!isValidResponse(res, MESSAGE_TYPES.PING_CONTEXT, req.correlationId)) {
+        state.snapshot = null;
+        state.boundTabId = null;
+        state.statusText = "Phản hồi kiểm tra tab không hợp lệ.";
+        state.alert = { message: "Phiên bản giao thức hoặc mã đối chiếu không khớp.", isError: true };
+        pushLog(ERROR_CODES.PROTOCOL_MISMATCH, "Phản hồi PING_CONTEXT không hợp lệ.");
+        return;
+      }
+
+      if (!res.ok) {
         state.snapshot = null;
         state.boundTabId = null;
         state.statusText = "Không kiểm tra được tab hiện tại.";
-        state.alert = { message: res?.error?.message || "Lỗi kết nối Service Worker.", isError: true };
-        pushLog(res?.error?.code || "PING_FAILED", "Không xác định được tab.");
+        state.alert = { message: res.error?.message || "Lỗi kết nối Service Worker.", isError: true };
+        pushLog(res.error?.code || "PING_FAILED", "Không xác định được tab.");
         return;
       }
 
       const d = res.data;
+      const pendingReason = pendingTabEvents.get(d?.tabId);
+      if (pendingReason === "navigated") {
+        invalidateContext(
+          "Trang UMS đang tải lại hoặc chuyển trang.",
+          "Dữ liệu cũ đã được xóa. Bấm lại biểu tượng TdyTools v2 để cấp quyền đọc trang mới.",
+          "TAB_NAVIGATED",
+          "Hủy kết quả kiểm tra do tab vừa điều hướng."
+        );
+        return;
+      }
+      if (pendingReason === "closed") {
+        invalidateContext(
+          "Tab UMS đã đóng.",
+          "Dữ liệu liên kết đã được ngắt. Hãy mở trang UMS khác và kiểm tra lại tab.",
+          "TAB_CLOSED",
+          "Hủy kết quả kiểm tra do tab vừa đóng."
+        );
+        return;
+      }
+
       state.boundTabId = d.tabId;
       if (d.tabId !== prevTabId || d.permissionRequired || !d.allowedOrigin) {
         state.snapshot = null;
@@ -84,6 +131,7 @@ export function createPanelController({ sendMessage, runtimeId, onRender = () =>
       pushLog("SW_ERROR", "Không gửi được PING_CONTEXT.");
     } finally {
       if (reqGen === state.generation) {
+        pendingTabEvents.clear();
         state.busy = false;
         onRender(state);
       }
@@ -94,24 +142,31 @@ export function createPanelController({ sendMessage, runtimeId, onRender = () =>
     if (state.busy) return;
     const reqGen = ++state.generation;
     const targetTabId = state.boundTabId;
+    const req = createMessage(MESSAGE_TYPES.EXTRACT_PAGE_REQUEST, {}, { targetTabId });
     state.busy = true;
     state.alert = null;
     onRender(state);
 
     try {
-      const res = await sendMessage(
-        createMessage(MESSAGE_TYPES.EXTRACT_PAGE_REQUEST, {}, { targetTabId })
-      );
+      const res = await sendMessage(req);
       if (reqGen !== state.generation) return;
 
-      if (!res?.ok) {
-        const code = res?.error?.code || "EXTRACT_FAILED";
+      if (!isValidResponse(res, MESSAGE_TYPES.EXTRACT_PAGE_RESPONSE, req.correlationId)) {
+        state.snapshot = null;
+        state.statusText = "Phản hồi trích xuất không hợp lệ.";
+        state.alert = { message: "Phiên bản giao thức hoặc mã đối chiếu không khớp.", isError: true };
+        pushLog(ERROR_CODES.PROTOCOL_MISMATCH, "Phản hồi EXTRACT_PAGE_RESPONSE không hợp lệ.");
+        return;
+      }
+
+      if (!res.ok) {
+        const code = res.error?.code || "EXTRACT_FAILED";
         const isPerm = code === ERROR_CODES.PERMISSION_REQUIRED;
         if (code === ERROR_CODES.TAB_NOT_FOUND || code === ERROR_CODES.ORIGIN_NOT_ALLOWED || isPerm) {
           state.snapshot = null;
         }
         state.statusText = isPerm ? "Cần cấp lại quyền đọc trang." : "Không thể trích xuất trang UMS.";
-        state.alert = { message: res?.error?.message || "Lỗi trích xuất dữ liệu.", isError: !isPerm };
+        state.alert = { message: res.error?.message || "Lỗi trích xuất dữ liệu.", isError: !isPerm };
         pushLog(code, "Trích xuất bị từ chối hoặc lỗi.");
         return;
       }
@@ -135,6 +190,7 @@ export function createPanelController({ sendMessage, runtimeId, onRender = () =>
 
   async function handleClear() {
     const prevTabId = state.boundTabId;
+    pendingTabEvents.clear();
     state.generation += 1;
     state.boundTabId = null;
     state.snapshot = null;
@@ -173,24 +229,30 @@ export function createPanelController({ sendMessage, runtimeId, onRender = () =>
       return true;
     }
 
-    if (reason === "navigated" && state.boundTabId !== null && eventTabId === state.boundTabId) {
-      invalidateContext(
-        "Trang UMS đang tải lại hoặc chuyển trang.",
-        "Dữ liệu cũ đã được xóa. Bấm lại biểu tượng TdyTools v2 để cấp quyền đọc trang mới.",
-        "TAB_NAVIGATED",
-        "Xóa phiên khi điều hướng."
-      );
-      return true;
-    }
-
-    if (reason === "closed" && state.boundTabId !== null && eventTabId === state.boundTabId) {
-      invalidateContext(
-        "Tab UMS đã đóng.",
-        "Dữ liệu liên kết đã được ngắt. Hãy mở trang UMS khác và kiểm tra lại tab.",
-        "TAB_CLOSED",
-        "Đã ngắt liên kết phiên."
-      );
-      return true;
+    if (reason === "navigated" || reason === "closed") {
+      if (state.boundTabId !== null && eventTabId === state.boundTabId) {
+        if (reason === "navigated") {
+          invalidateContext(
+            "Trang UMS đang tải lại hoặc chuyển trang.",
+            "Dữ liệu cũ đã được xóa. Bấm lại biểu tượng TdyTools v2 để cấp quyền đọc trang mới.",
+            "TAB_NAVIGATED",
+            "Xóa phiên khi điều hướng."
+          );
+        } else {
+          invalidateContext(
+            "Tab UMS đã đóng.",
+            "Dữ liệu liên kết đã được ngắt. Hãy mở trang UMS khác và kiểm tra lại tab.",
+            "TAB_CLOSED",
+            "Đã ngắt liên kết phiên."
+          );
+        }
+        return true;
+      }
+      // Track events for pending initial PING without canceling it when an unrelated background tab changes.
+      if (state.boundTabId === null && state.busy && typeof eventTabId === "number") {
+        pendingTabEvents.set(eventTabId, reason);
+        return true;
+      }
     }
 
     return false;

@@ -8,25 +8,63 @@ const ROOT = path.resolve(process.cwd());
 const pkgVer = JSON.parse(fs.readFileSync(path.join(ROOT, "version.json"), "utf8"));
 const distDir = process.env.TDY_DIST_DIR ? path.resolve(ROOT, process.env.TDY_DIST_DIR) : path.join(ROOT, "dist");
 
-function assertSafeDistDir(dir) {
-  const relToRoot = path.relative(dir, ROOT);
-  const isRootOrAncestor = relToRoot === "" || (!relToRoot.startsWith("..") && !path.isAbsolute(relToRoot));
-  if (dir === path.parse(dir).root || dir === path.resolve(os.homedir()) || isRootOrAncestor) {
-    throw new Error(`Refusing unsafe TDY_DIST_DIR: "${dir}"`);
+function resolveCanonicalAncestor(targetPath) {
+  let cur = path.resolve(targetPath);
+  const tail = [];
+  while (!fs.existsSync(cur)) {
+    const parent = path.dirname(cur);
+    if (parent === cur) return path.resolve(cur, ...tail);
+    tail.unshift(path.basename(cur));
+    cur = parent;
   }
+  return path.resolve(fs.realpathSync(cur), ...tail);
 }
-assertSafeDistDir(distDir);
 
-const extDir = path.join(distDir, "extension-v2");
+function assertSafeDistDir(dir) {
+  const resolved = path.resolve(dir);
+  const canonical = resolveCanonicalAncestor(resolved);
+  const rawTmp = path.resolve(os.tmpdir());
+  const realTmp = fs.existsSync(rawTmp) ? fs.realpathSync(rawTmp) : rawTmp;
+  const expectedResolved =
+    resolved === rawTmp || resolved.startsWith(rawTmp + path.sep)
+      ? path.join(realTmp, path.relative(rawTmp, resolved))
+      : resolved;
+  if (canonical !== expectedResolved) {
+    throw new Error(`Refusing symlinked TDY_DIST_DIR: "${resolved}" -> "${canonical}"`);
+  }
+
+  const realRoot = fs.realpathSync(ROOT);
+  const realHome = fs.existsSync(os.homedir()) ? fs.realpathSync(os.homedir()) : path.resolve(os.homedir());
+  const relToRoot = path.relative(canonical, realRoot);
+  const isRootOrAncestor = relToRoot === "" || (!relToRoot.startsWith("..") && !path.isAbsolute(relToRoot));
+  if (canonical === path.parse(canonical).root || canonical === realHome || isRootOrAncestor) {
+    throw new Error(`Refusing unsafe TDY_DIST_DIR: "${canonical}"`);
+  }
+  return canonical;
+}
+
+const safeDistDir = assertSafeDistDir(distDir);
+const extDir = path.join(safeDistDir, "extension-v2");
 const zipName = `TdyTools-UMS-Grade-Helper-v2-readonly-${pkgVer.file_tag}.zip`;
-const zipPath = path.join(distDir, zipName);
+const zipPath = path.join(safeDistDir, zipName);
 
 // Only clean v2 outputs so frozen v1 artifacts in dist/ remain untouched.
-fs.mkdirSync(distDir, { recursive: true });
+fs.mkdirSync(safeDistDir, { recursive: true });
+try {
+  if (fs.lstatSync(extDir).isSymbolicLink()) {
+    throw new Error(`Refusing to remove symlinked output directory: "${extDir}"`);
+  }
+} catch (err) {
+  if (err?.code !== "ENOENT") throw err;
+}
 fs.rmSync(extDir, { recursive: true, force: true });
-for (const name of fs.readdirSync(distDir)) {
+for (const name of fs.readdirSync(safeDistDir)) {
   if (/^TdyTools-UMS-Grade-Helper-v2-readonly-.*\.zip$/.test(name)) {
-    fs.unlinkSync(path.join(distDir, name));
+    const candidate = path.join(safeDistDir, name);
+    if (fs.lstatSync(candidate).isSymbolicLink()) {
+      throw new Error(`Refusing to unlink symlinked ZIP: "${candidate}"`);
+    }
+    fs.unlinkSync(candidate);
   }
 }
 

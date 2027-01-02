@@ -355,7 +355,138 @@ test("ext-v2 sidepanel controller: clears stale snapshot on tab switch/ping and 
   assert.equal(ctrl.state.snapshot, null);
 });
 
-test("ext-v2 build reproducibility and TDY_DIST_DIR safety guard", () => {
+test("ext-v2 sidepanel controller: pending PING tracks target tab, preserves overlapping busy state, and validates response envelopes", async () => {
+  const queue = [];
+  const sent = [];
+  const ctrl = createPanelController({
+    runtimeId: EXT_ID,
+    sendMessage: (msg) => {
+      sent.push(msg);
+      const next = queue.shift();
+      return next ? next(msg) : Promise.resolve(null);
+    },
+  });
+
+  // 1. Background tab navigates & closes while initial PING is pending -> active tab 1 still binds cleanly.
+  let resolvePing1;
+  queue.push(() => new Promise((r) => { resolvePing1 = r; }));
+  const ping1 = ctrl.handlePing();
+  const cid1 = sent[sent.length - 1].correlationId;
+  ctrl.handleBroadcast(createMessage(MESSAGE_TYPES.TAB_CONTEXT_CHANGED, { tabId: 99, reason: "navigated" }), { id: EXT_ID });
+  ctrl.handleBroadcast(createMessage(MESSAGE_TYPES.TAB_CONTEXT_CHANGED, { tabId: 98, reason: "closed" }), { id: EXT_ID });
+  resolvePing1(
+    createResponse(MESSAGE_TYPES.PING_CONTEXT, cid1, {
+      ok: true,
+      data: { allowedOrigin: true, permissionRequired: false, tabId: 1, pageHint: "CourseList" },
+    })
+  );
+  await ping1;
+  assert.equal(ctrl.state.boundTabId, 1);
+  assert.equal(ctrl.state.busy, false);
+
+  // 2. Active tab 1 navigates while initial PING (boundTabId === null) is pending -> invalidated.
+  await ctrl.handleClear();
+  let resolvePing2;
+  queue.push(() => new Promise((r) => { resolvePing2 = r; }));
+  const ping2 = ctrl.handlePing();
+  const cid2 = sent[sent.length - 1].correlationId;
+  ctrl.handleBroadcast(createMessage(MESSAGE_TYPES.TAB_CONTEXT_CHANGED, { tabId: 1, reason: "navigated" }), { id: EXT_ID });
+  resolvePing2(
+    createResponse(MESSAGE_TYPES.PING_CONTEXT, cid2, {
+      ok: true,
+      data: { allowedOrigin: true, permissionRequired: false, tabId: 1, pageHint: "CourseList" },
+    })
+  );
+  await ping2;
+  assert.equal(ctrl.state.boundTabId, null);
+  assert.equal(ctrl.state.snapshot, null);
+
+  // 3. Active tab 1 closes while initial PING is pending -> invalidated.
+  let resolvePing3;
+  queue.push(() => new Promise((r) => { resolvePing3 = r; }));
+  const ping3 = ctrl.handlePing();
+  const cid3 = sent[sent.length - 1].correlationId;
+  ctrl.handleBroadcast(createMessage(MESSAGE_TYPES.TAB_CONTEXT_CHANGED, { tabId: 1, reason: "closed" }), { id: EXT_ID });
+  resolvePing3(
+    createResponse(MESSAGE_TYPES.PING_CONTEXT, cid3, {
+      ok: true,
+      data: { allowedOrigin: true, permissionRequired: false, tabId: 1, pageHint: "CourseList" },
+    })
+  );
+  await ping3;
+  assert.equal(ctrl.state.boundTabId, null);
+  assert.equal(ctrl.state.snapshot, null);
+
+  // 4. Overlapping PING A -> tab_switched -> PING B: late A finally must NOT clear busy while B is pending.
+  let resolvePingA;
+  let resolvePingB;
+  queue.push(() => new Promise((r) => { resolvePingA = r; }));
+  queue.push(() => new Promise((r) => { resolvePingB = r; }));
+  const pingA = ctrl.handlePing();
+  const cidA = sent[sent.length - 1].correlationId;
+  assert.equal(ctrl.state.busy, true);
+  ctrl.handleBroadcast(createMessage(MESSAGE_TYPES.TAB_CONTEXT_CHANGED, { tabId: 2, reason: "tab_switched" }), { id: EXT_ID });
+  assert.equal(ctrl.state.busy, false);
+
+  const pingB = ctrl.handlePing();
+  const cidB = sent[sent.length - 1].correlationId;
+  assert.equal(ctrl.state.busy, true);
+
+  resolvePingA(
+    createResponse(MESSAGE_TYPES.PING_CONTEXT, cidA, {
+      ok: true,
+      data: { allowedOrigin: true, permissionRequired: false, tabId: 1, pageHint: "CourseList" },
+    })
+  );
+  await pingA;
+  assert.equal(ctrl.state.busy, true);
+  assert.equal(ctrl.state.boundTabId, null);
+
+  resolvePingB(
+    createResponse(MESSAGE_TYPES.PING_CONTEXT, cidB, {
+      ok: true,
+      data: { allowedOrigin: true, permissionRequired: false, tabId: 2, pageHint: "MiddleCourseMarkInput" },
+    })
+  );
+  await pingB;
+  assert.equal(ctrl.state.busy, false);
+  assert.equal(ctrl.state.boundTabId, 2);
+
+  // 5. Response envelope mismatch on PING and EXTRACT is rejected with PROTOCOL_MISMATCH.
+  queue.push((msg) => ({
+    ...createResponse(MESSAGE_TYPES.PING_CONTEXT, "wrong-cid", {
+      ok: true,
+      data: { allowedOrigin: true, permissionRequired: false, tabId: 2, pageHint: "CourseList" },
+    }),
+    _req: msg,
+  }));
+  await ctrl.handlePing();
+  assert.equal(ctrl.state.boundTabId, null);
+  assert.equal(ctrl.state.snapshot, null);
+  assert.match(ctrl.state.logs[0], /PROTOCOL_MISMATCH/);
+
+  queue.push((msg) =>
+    createResponse(MESSAGE_TYPES.PING_CONTEXT, msg.correlationId, {
+      ok: true,
+      data: { allowedOrigin: true, permissionRequired: false, tabId: 2, pageHint: "CourseList" },
+    })
+  );
+  await ctrl.handlePing();
+  assert.equal(ctrl.state.boundTabId, 2);
+
+  queue.push((msg) => ({
+    ...createResponse(MESSAGE_TYPES.EXTRACT_PAGE_RESPONSE, msg.correlationId, {
+      ok: true,
+      data: { pageType: "CourseList", rowCount: 5 },
+    }),
+    version: 99,
+  }));
+  await ctrl.handleExtract();
+  assert.equal(ctrl.state.snapshot, null);
+  assert.match(ctrl.state.logs[0], /PROTOCOL_MISMATCH/);
+});
+
+test("ext-v2 build reproducibility and TDY_DIST_DIR symlink/safety guards", () => {
   assert.throws(() => {
     execFileSync(process.execPath, ["scripts/build-ext-v2.mjs"], {
       env: { ...process.env, TDY_DIST_DIR: "." },
@@ -367,9 +498,44 @@ test("ext-v2 build reproducibility and TDY_DIST_DIR safety guard", () => {
   const zipName = `TdyTools-UMS-Grade-Helper-v2-readonly-${pkgVer.file_tag}.zip`;
   const tmp1 = fs.mkdtempSync(path.join(os.tmpdir(), "tdy-v2-b1-"));
   const tmp2 = fs.mkdtempSync(path.join(os.tmpdir(), "tdy-v2-b2-"));
+  const symBase = fs.mkdtempSync(path.join(os.tmpdir(), "tdy-v2-sym-"));
   const latestPath = path.join(process.cwd(), "docs/latest.json");
   const latestBefore = crypto.createHash("sha256").update(fs.readFileSync(latestPath)).digest("hex");
   try {
+    // Symlinked TDY_DIST_DIR (direct & nested child under symlinked parent) and symlinked extension-v2 must fail closed.
+    const realTarget = path.join(symBase, "real-target");
+    const realExt = path.join(realTarget, "extension-v2");
+    fs.mkdirSync(realExt, { recursive: true });
+    const sentinel = path.join(realExt, "sentinel.txt");
+    fs.writeFileSync(sentinel, "keep-me", "utf8");
+    const directLink = path.join(symBase, "direct-link");
+    fs.symlinkSync(realTarget, directLink, "dir");
+
+    assert.throws(() => {
+      execFileSync(process.execPath, ["scripts/build-ext-v2.mjs"], {
+        env: { ...process.env, TDY_DIST_DIR: directLink },
+        stdio: "pipe",
+      });
+    });
+    assert.throws(() => {
+      execFileSync(process.execPath, ["scripts/build-ext-v2.mjs"], {
+        env: { ...process.env, TDY_DIST_DIR: path.join(directLink, "nested") },
+        stdio: "pipe",
+      });
+    });
+    assert.equal(fs.readFileSync(sentinel, "utf8"), "keep-me");
+
+    const realDist = path.join(symBase, "real-dist");
+    fs.mkdirSync(realDist, { recursive: true });
+    fs.symlinkSync(realExt, path.join(realDist, "extension-v2"), "dir");
+    assert.throws(() => {
+      execFileSync(process.execPath, ["scripts/build-ext-v2.mjs"], {
+        env: { ...process.env, TDY_DIST_DIR: realDist },
+        stdio: "pipe",
+      });
+    });
+    assert.equal(fs.readFileSync(sentinel, "utf8"), "keep-me");
+
     execFileSync(process.execPath, ["scripts/build-ext-v2.mjs"], { env: { ...process.env, TDY_DIST_DIR: tmp1 } });
     execFileSync(process.execPath, ["scripts/verify-ext-v2.mjs"], { env: { ...process.env, TDY_DIST_DIR: tmp1 } });
     execFileSync(process.execPath, ["scripts/build-ext-v2.mjs"], { env: { ...process.env, TDY_DIST_DIR: tmp2 } });
@@ -381,5 +547,6 @@ test("ext-v2 build reproducibility and TDY_DIST_DIR safety guard", () => {
   } finally {
     fs.rmSync(tmp1, { recursive: true, force: true });
     fs.rmSync(tmp2, { recursive: true, force: true });
+    fs.rmSync(symBase, { recursive: true, force: true });
   }
 });
